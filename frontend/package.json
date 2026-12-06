@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b --noEmit"
+    "typecheck": "tsc -b --noEmit",
+    "generate:api": "node scripts/generate-api.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -18,9 +19,9 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.1",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4.1.0",
     "typescript": "^5.8.2",
     "vite": "^6.2.5"
   }
 }
-

@@ -36,6 +36,7 @@ bookinistic-studio/
 ├── start.command                # Запуск на macOS (с caffeinate)
 ├── start.bat                    # Запуск на Windows (UTF-8, без сна и QuickEdit)
 ├── scripts/
+│   ├── export_openapi.py        # Выгрузка OpenAPI JSON из app.openapi() для генерации TS-типов
 │   ├── probe_ozon.py            # Шаг 1: разведка 4-го тестового кабинета Ozon
 │   └── build_release.py         # Сборка релизного бандла с готовым frontend/dist для Windows
 ├── backend/

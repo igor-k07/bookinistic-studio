@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import type { components } from "./api/schema";
 
-interface HealthResponse {
-  status: "ok";
-  app: string;
-  version: string;
-  timezone: string;
-  frontend_built: boolean;
-}
+type HealthResponse = components["schemas"]["HealthResponse"];
 
 type LoadState =
   | { kind: "loading" }
