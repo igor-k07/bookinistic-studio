@@ -6,13 +6,15 @@
 ---
 
 ## Фаза 0. Инициализация окружения и каркас репозитория
-- [x] **0.1.** Инициализировать проект Python 3.12 через `uv` (`pyproject.toml`, `uv.lock`) с зависимостями: `fastapi`, `uvicorn`, `python-multipart`, `sqlalchemy[asyncio]`, `aiosqlite`, `alembic`, `pydantic-settings`, `httpx[socks]`, `openai`, `pillow`, `pillow-heif`, `zxing-cpp`, `rapidfuzz`, `qrcode`, `pytest`, `pytest-asyncio`. *(Итог: создан `pyproject.toml`, `uv.lock` на 47 пакетов, закреплён `.python-version` = `3.12`, настроен `pytest-asyncio`; импорт всех ключевых библиотек проверен на Python 3.12.16.)*
-- [ ] **0.2.** Развернуть минимальный каркас `backend/` (FastAPI + `/api/health` + загрузка всех переменных `.env.example` через `config.py`) и `frontend/` (Vite + React + TypeScript + Tailwind) со сборкой в `frontend/dist` и раздачей через FastAPI на `:8000` (строгий SPA fallback: изоляция `/api/*` и `/media/*`, `Cache-Control: no-cache` для `index.html`, защита от path traversal).
+
+- [x] **0.1.** Инициализировать проект Python 3.12 через `uv` (`pyproject.toml`, `uv.lock`) с зависимостями: `fastapi`, `uvicorn`, `python-multipart`, `sqlalchemy[asyncio]`, `aiosqlite`, `alembic`, `pydantic-settings`, `httpx[socks]`, `openai`, `pillow`, `pillow-heif`, `zxing-cpp`, `rapidfuzz`, `qrcode`, `pytest`, `pytest-asyncio`. _(Итог: создан `pyproject.toml`, `uv.lock` на 47 пакетов, закреплён `.python-version` = `3.12`, настроен `pytest-asyncio`; импорт всех ключевых библиотек проверен на Python 3.12.16.)_
+- [x] **0.2.** Развернуть минимальный каркас `backend/` (FastAPI + `/api/health` + загрузка всех переменных `.env.example` через `config.py`) и `frontend/` (Vite + React + TypeScript + Tailwind) со сборкой в `frontend/dist` и раздачей через FastAPI на `:8000` (строгий SPA fallback: изоляция `/api/*` и `/media/*`, `Cache-Control: no-cache` для `index.html`, защита от path traversal). _(Итог: созданы `backend/config.py`, `backend/main.py`, `frontend/` на Vite + React 19 + TS + Tailwind v4 со сборкой в `frontend/dist`; покрыто 14 тестами `pytest`.)_
 - [ ] **0.3.** Настроить генерацию TypeScript-типов из `app.openapi()` FastAPI через `openapi-typescript` (`npm run generate:api`, без поднятия сервера) и базовый запуск `uv run pytest`.
 
 ---
 
 ## Фаза 1. Разведка 4-го тестового кабинета Ozon API (КРИТИЧЕСКИЙ ШАГ)
+
 - [ ] **1.1.** Написать разведочный скрипт `scripts/probe_ozon.py` (строго против `OZON_TEST_*` из `.env`), который сохраняет реальные JSON-ответы в `docs/ozon-samples/` и проверяет:
   - дерево категорий (`description_category_id`, `type_id`) и полный список атрибутов (обязательность, коллекции, `dictionary_id`) для всех 5 категорий: книг (`BK`), журналов (`MG`), винила (`VN`), кассет (`CS`), CD/DVD (`CD`) + лимиты `name` и переносы строк в «Аннотации»;
   - работу серверного поиска по справочникам (`/v1/description-category/attribute/values/search`): доступность ключу, минимальная длина строки, чувствительность к регистру/`ё`, точный формат записи ФИО авторов в Ozon и реальные размеры словарей;
@@ -24,6 +26,7 @@
 ---
 
 ## Фаза 2. База данных, миграции, артикулы, воркер и бэкапы
+
 - [ ] **2.1.** Реализовать модели SQLAlchemy 2.0 (`users`, `items` с `field_meta_json`, `book_details`, `item_isbns`, `item_raw_snapshots`, `item_photos`, `ozon_accounts`, `ozon_listings`, `sku_counters`, `sku_allocations`, `sku_history`, `category_profiles`, `ozon_category_attributes`, `ozon_dictionary_cache`, `ozon_dictionary_misses`, `aliases`, `background_jobs` с partial unique индексом активных задач, `work_log`, `ai_usage_log`) и первую миграцию Alembic.
 - [ ] **2.2.** Настроить SQLite PRAGMAs (`WAL`, `busy_timeout=5000`, `foreign_keys=ON`), диалектные хелперы SQLite/PostgreSQL, мягкое удаление (`deleted_at`), попольный `PATCH` (field-level merge без ложных `409 Conflict` против фоновых воркеров) и `SearchRepository` на FTS5 (нормализация `ё→е`).
 - [ ] **2.3.** Реализовать сервис артикулов (`services/sku.py`): транзакционный инкремент (`BEGIN IMMEDIATE` / `FOR UPDATE`), бронирование пула номеров (`pool_start..pool_end` на переходный период с Excel с переносом остатка и стопом на границе), проверка занятости локально (4 таблицы) и через протокол `RemoteSkuChecker`, сводка смены (диапазон + остаток пула + восстановления со старым артикулом), двухфазная смена `pending_offer_id → sku_history`. Покрыть тестами `pytest`.
@@ -32,6 +35,7 @@
 ---
 
 ## Фаза 3. Доступ, кабинеты Ozon и экран «Настройки»
+
 - [ ] **3.1.** Реализовать вход «PIN из `.env` + выбор имени сотрудника» с HMAC-подписанной (`APP_SECRET_KEY` / `DATA_DIR/.secret_key`) HttpOnly cookie на 30 дней и API управления пользователями.
 - [ ] **3.2.** Реализовать API и UI настроек + шапку активного магазина:
   - `ozon_accounts` (4 кабинета, цветная шапка, `vat_rate`, формула и порог `old_price`, без хранения ключей в БД) + стартовый сид для тестового кабинета (`TS` + `BK/MG/VN/CS/CD`) + блок управления пулом артикулов смены для Excel;
@@ -40,24 +44,28 @@
 ---
 
 ## Фаза 4. Медиа-пайплайн, базовый CRUD карточек и мобильная приёмка
+
 - [ ] **4.1.** Реализовать `services/media.py` (пофайловый приём вне event loop под единым семафором `MEDIA_MAX_CONCURRENT_JOBS`, `register_heif_opener()`, `with Image.open()` против `WinError 32`, хранение в `uploads/{YYYY-MM}/{photo_uuid}/` с `as_posix()`, `thumb_400` и `ai_1600`, SHA-256 дедупликация, перенос фото с автообложкой и пересчётом `photos_hash`, адаптер `MediaPublisher`) и базовый `api/items.py` + `services/templates.py` (создание черновика сразу с `ozon_listings` активного кабинета, попольный `PATCH`, постановка в очередь `recognize_item`).
 - [ ] **4.2.** Сверстать мобильный экран «+ Новая книга» (React + Tailwind): короткая напоминалка ракурсов, пофайловая загрузка пачки с прогрессом/повтором, ввод физических полей прямо с телефона (габариты/пресеты, вес, цена с пресетами и мягкими проверками, чипы дефектов, тумблер «Комплект (N шт.)» со встроенным сумматором страниц), кнопка «Распознать и следующая».
 
 ---
 
 ## Фаза 5. Импорт и синхронизация каталога Ozon + Поиск
+
 - [ ] **5.1.** Реализовать `services/ozon_client.py` (асинхронный `httpx`, подключение к `RemoteSkuChecker` из 2.3) и `services/ozon_sync.py` в `worker.py`: фоновый импорт активных и архивных карточек выбранного кабинета (`ozon_remote` ссылки фото, `dimensions_include_packaging=True`, `raw_ozon_payload` в `item_raw_snapshots`, автонаполнение `ozon_dictionary_cache` с `used_in_shop=True`, автопереход `ozon_needs_photos → ready` при появлении живых CDN-фото).
 - [ ] **5.2.** Добавить кнопку «Обновить каталог с Ozon» (без затирания открытых локальных черновиков восстановления), точечную кнопку «Проверить фото» для карточек в статусе `ozon_needs_photos` и единый поиск (приоритет: `item_isbns` / `isbn_clean` / `offer_id` / `sku_history` → FTS5 → `RapidFuzz` + фильтр «Только архив»).
 
 ---
 
 ## Фаза 6. Конвейер распознавания и ИИ-адаптер
+
 - [ ] **6.1.** Реализовать `services/ai_adapter.py` (`AsyncOpenAI` + `httpx[socks]` с `AI_BASE_URL`, `AI_PROXY_URL`, `Structured Outputs`, 2 автоповтора, `ai_usage_log`, дневной лимит `AI_DAILY_REQUEST_LIMIT` по `APP_TIMEZONE`, параллельность `AI_MAX_CONCURRENT_JOBS` в `worker.py`).
 - [ ] **6.2.** Реализовать `services/recognition.py`: `zxing-cpp` по `PIL.Image` в памяти (строго 978/979 + контрольная цифра + сохранение нескольких ISBN в `item_isbns` без дописывания в аннотацию) → локальная БД + Google Books/OpenLibrary (таймаут 3–4 сек) → комбинированный Vision/LLM запрос (поля + `annotation_plot` + `warnings`, жёсткий запрет на `price`) → слияние по приоритету «Человек → Фото → Базы» с `manual_locks_json`, автоотменой устаревших задач по `photos_hash`, чистым перераспознаванием (2 режима) и лёгкой кнопкой «Пересобрать аннотацию». Покрыть тестами `pytest`.
 
 ---
 
 ## Фаза 7. Справочники Ozon и экран проверки на ПК
+
 - [ ] **7.1.** Реализовать `services/dictionaries.py`: гибридный подбор по цепочке (`aliases` → `ozon_dictionary_cache` с приоритетом `used_in_shop` → точечный Ozon API → `ozon_dictionary_misses` с TTL 60 дней), сохранение выбранных `dictionary_value_id` в `field_meta_json`, проверка каждого соавтора отдельно, `RapidFuzz` + защита от однофамильцев, самолечение `is_stale`, кнопка «Проверить снова». Покрыть тестами `pytest`.
 - [ ] **7.2.** Сверстать рабочее пространство на ПК (React):
   - список смены активного кабинета со статусами, фильтрами («Сегодня», «Требуют внимания», «Ждут фото», «Корзина»), переносом черновика в другой кабинет до выгрузки и split-кнопкой `Создать похожую | ▾` (`POST /api/items/{id}/clone` с гибким выбором копируемых полей, без фото и артикула);
@@ -66,6 +74,7 @@
 ---
 
 ## Фаза 8. Выгрузка по `task_id`, «Восстановление» и запуск в 1 клик
+
 - [ ] **8.1.** Реализовать `services/upload_restore.py`:
   - одиночная выгрузка и строгий пакетный режим («Выбрать все готовые» — только зелёные или подтверждённые `review_confirmed=True`, отправка очередью по одной);
   - автоопрос `task_id` (`3 → 10 → 30 сек`, далее `ozon_processing` раз в 2 мин до 15 мин + ручная кнопка);
