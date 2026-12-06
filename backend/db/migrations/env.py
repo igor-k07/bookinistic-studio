@@ -6,16 +6,20 @@ import asyncio
 import concurrent.futures
 from collections.abc import Coroutine
 from logging.config import fileConfig
-from pathlib import Path
 from typing import Any
 
 from alembic import context
-from sqlalchemy import create_engine, event, pool
+from sqlalchemy import create_engine, pool
 from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from backend.config import PROJECT_ROOT, get_settings
+from backend.config import get_settings
 from backend.db.models import Base
+from backend.db.session import (
+    configure_sqlite_pragmas,
+    ensure_sqlite_parent_dir,
+    include_alembic_name,
+)
 
 config = context.config
 
@@ -33,36 +37,13 @@ def _resolve_database_url() -> str:
     return get_settings().database_url
 
 
-def _ensure_sqlite_parent_dir(db_url: str) -> None:
-    """Create parent directory for file-backed SQLite DBs so clean checkouts migrate smoothly."""
-    url = make_url(db_url)
-    if not url.drivername.startswith("sqlite"):
-        return
-    database = url.database
-    if not database or database == ":memory:" or database.startswith("file:"):
-        return
-
-    db_path = Path(database)
-    if not db_path.is_absolute():
-        db_path = (PROJECT_ROOT / db_path).resolve()
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-
-
-def _enable_sqlite_foreign_keys(dbapi_connection: Any, _connection_record: Any) -> None:
-    """Ensure SQLite enforces foreign keys during migrations."""
-    cursor = dbapi_connection.cursor()
-    try:
-        cursor.execute("PRAGMA foreign_keys=ON")
-    finally:
-        cursor.close()
-
-
 def do_run_migrations(connection: Connection) -> None:
     """Configure Alembic context and execute migrations on a synchronous Connection."""
     is_sqlite = connection.dialect.name == "sqlite"
     context.configure(
         connection=connection,
         target_metadata=target_metadata,
+        include_name=include_alembic_name,
         compare_type=True,
         compare_server_default=True,
         render_as_batch=is_sqlite,
@@ -82,8 +63,7 @@ async def run_async_migrations(db_url: str) -> None:
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
-    if connectable.dialect.name == "sqlite":
-        event.listen(connectable.sync_engine, "connect", _enable_sqlite_foreign_keys)
+    configure_sqlite_pragmas(connectable)
 
     try:
         async with connectable.connect() as connection:
@@ -111,6 +91,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_name=include_alembic_name,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
@@ -130,7 +111,7 @@ def run_migrations_online() -> None:
         return
 
     db_url = _resolve_database_url()
-    _ensure_sqlite_parent_dir(db_url)
+    ensure_sqlite_parent_dir(db_url)
     parsed = make_url(db_url)
 
     # Async drivers (sqlite+aiosqlite, postgresql+asyncpg)
@@ -142,8 +123,7 @@ def run_migrations_online() -> None:
 
     # Fallback for synchronous URLs (e.g. sqlite:///... or postgresql+psycopg://...)
     connectable = create_engine(db_url, poolclass=pool.NullPool)
-    if connectable.dialect.name == "sqlite":
-        event.listen(connectable, "connect", _enable_sqlite_foreign_keys)
+    configure_sqlite_pragmas(connectable)
 
     try:
         with connectable.connect() as connection:
@@ -156,4 +136,3 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
-

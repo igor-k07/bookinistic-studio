@@ -1,4 +1,4 @@
-"""Database package exporting declarative Base and all SQLAlchemy 2.0 models."""
+"""Database package exporting declarative Base, models, session helpers, and SearchRepository."""
 
 from backend.db.models import (
     ACTIVE_ACCOUNT_JOB_WHERE_SQL,
@@ -40,6 +40,36 @@ from backend.db.models import (
     generate_uuid_str,
     utcnow,
 )
+from backend.db.search import (
+    SearchMatch,
+    SearchRepository,
+    build_fts5_match_query,
+    clean_isbn_query,
+    compose_item_search_text,
+    ensure_sqlite_fts5_schema,
+    extract_search_tokens,
+    get_heavy_cpu_semaphore,
+    normalize_search_text,
+)
+from backend.db.session import (
+    SQLITE_BUSY_TIMEOUT_MS,
+    begin_immediate_if_sqlite,
+    configure_sqlite_pragmas,
+    create_db_engine,
+    create_session_factory,
+    dispose_app_db,
+    ensure_sqlite_parent_dir,
+    for_update_if_supported,
+    get_db_session,
+    get_dialect_name,
+    include_alembic_name,
+    init_app_db,
+    is_postgresql,
+    is_sqlite,
+    is_sqlite_fts_shadow_or_table,
+    lock_for_write,
+    sqlite_vacuum_into,
+)
 
 __all__ = [
     "ACTIVE_ACCOUNT_JOB_WHERE_SQL",
@@ -52,6 +82,7 @@ __all__ = [
     "OZON_STATUSES",
     "PHOTO_ROLES",
     "RESTORE_STAGES",
+    "SQLITE_BUSY_TIMEOUT_MS",
     "STOCK_STATUSES",
     "STORAGE_LOCATIONS",
     "USER_ROLES",
@@ -73,12 +104,36 @@ __all__ = [
     "OzonDictionaryCache",
     "OzonDictionaryMiss",
     "OzonListing",
+    "SearchMatch",
+    "SearchRepository",
     "SkuAllocation",
     "SkuCounter",
     "SkuHistory",
     "User",
     "WorkLog",
+    "begin_immediate_if_sqlite",
+    "build_fts5_match_query",
+    "clean_isbn_query",
+    "compose_item_search_text",
+    "configure_sqlite_pragmas",
+    "create_db_engine",
+    "create_session_factory",
+    "dispose_app_db",
+    "ensure_sqlite_fts5_schema",
+    "ensure_sqlite_parent_dir",
+    "extract_search_tokens",
+    "for_update_if_supported",
     "generate_uuid_str",
+    "get_db_session",
+    "get_dialect_name",
+    "get_heavy_cpu_semaphore",
+    "include_alembic_name",
+    "init_app_db",
+    "is_postgresql",
+    "is_sqlite",
+    "is_sqlite_fts_shadow_or_table",
+    "lock_for_write",
+    "normalize_search_text",
+    "sqlite_vacuum_into",
     "utcnow",
 ]
-

@@ -1,0 +1,46 @@
+"""Domain services package for Bookinistic / Ozon Studio."""
+
+from backend.services.item_patch import (
+    AI_PHYSICAL_PROTECTED_FIELDS,
+    ALL_DIRECT_EDITABLE_FIELDS,
+    BOOK_DETAILS_EDITABLE_FIELDS,
+    ITEM_EDITABLE_FIELDS,
+    InvalidPatchFieldError,
+    ItemConflictError,
+    ItemDeletedError,
+    ItemNotFoundError,
+    ItemServiceError,
+    PatchResult,
+    PriceForbiddenForWorkerError,
+    WorkerMergeResult,
+    apply_soft_delete_filter,
+    apply_worker_fields,
+    calculate_old_price,
+    compute_photos_hash,
+    patch_item,
+    restore_deleted_item,
+    soft_delete_item,
+)
+
+__all__ = [
+    "AI_PHYSICAL_PROTECTED_FIELDS",
+    "ALL_DIRECT_EDITABLE_FIELDS",
+    "BOOK_DETAILS_EDITABLE_FIELDS",
+    "ITEM_EDITABLE_FIELDS",
+    "InvalidPatchFieldError",
+    "ItemConflictError",
+    "ItemDeletedError",
+    "ItemNotFoundError",
+    "ItemServiceError",
+    "PatchResult",
+    "PriceForbiddenForWorkerError",
+    "WorkerMergeResult",
+    "apply_soft_delete_filter",
+    "apply_worker_fields",
+    "calculate_old_price",
+    "compute_photos_hash",
+    "patch_item",
+    "restore_deleted_item",
+    "soft_delete_item",
+]
+

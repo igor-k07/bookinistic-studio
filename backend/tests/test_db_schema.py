@@ -46,6 +46,8 @@ from backend.db import (
     SkuHistory,
     User,
     WorkLog,
+    include_alembic_name,
+    is_sqlite_fts_shadow_or_table,
 )
 
 EXPECTED_TABLES: set[str] = {
@@ -129,12 +131,17 @@ def test_alembic_upgrade_downgrade_cycle_and_zero_metadata_drift(
     sync_engine = sa.create_engine(f"sqlite:///{db_path.as_posix()}")
     try:
         with sync_engine.connect() as conn:
-            tables_after_up = set(inspect(conn).get_table_names()) - {"alembic_version"}
-            assert tables_after_up == EXPECTED_TABLES
+            all_db_tables = set(inspect(conn).get_table_names()) - {"alembic_version"}
+            assert "items_fts" in all_db_tables
+            orm_tables_after_up = {
+                t for t in all_db_tables if not is_sqlite_fts_shadow_or_table(t)
+            }
+            assert orm_tables_after_up == EXPECTED_TABLES
 
             migration_ctx = MigrationContext.configure(
                 conn,
                 opts={
+                    "include_name": include_alembic_name,
                     "compare_type": True,
                     "compare_server_default": True,
                     "render_as_batch": True,
@@ -152,7 +159,11 @@ def test_alembic_upgrade_downgrade_cycle_and_zero_metadata_drift(
         # 3. Clean re-upgrade to head
         command.upgrade(cfg, "head")
         with sync_engine.connect() as conn:
-            re_up_tables = set(inspect(conn).get_table_names()) - {"alembic_version"}
+            re_up_all = set(inspect(conn).get_table_names()) - {"alembic_version"}
+            assert "items_fts" in re_up_all
+            re_up_tables = {
+                t for t in re_up_all if not is_sqlite_fts_shadow_or_table(t)
+            }
             assert re_up_tables == EXPECTED_TABLES
     finally:
         sync_engine.dispose()

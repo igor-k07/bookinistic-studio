@@ -50,6 +50,7 @@ bookinistic-studio/
 │   │   └── migrations/          # Alembic migrations
 │   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs)
 │   ├── services/
+│   │   ├── item_patch.py        # Попольный PATCH, слияние с фоновыми воркерами, manual_locks, мягкое удаление
 │   │   ├── media.py             # HEIC→JPEG, EXIF, thumbs/ai-copies, SHA-256, MediaPublisher adapter
 │   │   ├── sku.py               # Генерация артикулов, пулы для Excel, пакетная проверка в Ozon, сводка смены
 │   │   ├── templates.py         # Детерминированная сборка заголовка (дефект) и annotation_final
@@ -97,7 +98,7 @@ bookinistic-studio/
 | **1. Физическое ядро и медиа** *(не зависит от Ozon)* | `users`, `items`, `book_details`, `item_isbns`, `item_raw_snapshots`, `item_photos` | Конкретный физический экземпляр на руках (цена, замеры, дефекты, авторы, все ISBN комплекта, локальные/удалённые фото и изолированные тяжёлые JSON-слепки). |
 | **2. Витрина, кабинеты и артикулы Ozon** | `ozon_accounts`, `ozon_listings`, `sku_counters`, `sku_allocations`, `sku_history` | Настройки 4 магазинов (без ключей в БД), карточка товара в конкретном кабинете (чекпоинты восстановления и защита живых фото), счётчики, пулы Excel и невозвратный журнал выданных номеров. |
 | **3. Профили категорий и гибридные словари** *(общие на 4 кабинета)* | `category_profiles`, `ozon_category_attributes`, `ozon_dictionary_cache`, `ozon_dictionary_misses`, `aliases` | Правила 5 категорий (`BK`/`MG`/`VN`/`CS`/`CD`, эпохи, подтипы, шаблоны), схема атрибутов Ozon, локальный кэш значений `dictionary_value_id`, отрицательный кэш (60 дней) и личные синонимы. |
-| **4. Фоновая очередь и операционные логи** | `background_jobs`, `work_log`, `ai_usage_log` *(+ `items_fts` на Шаге 2.2)* | Персистентная очередь задач ИИ/Ozon с защитой от двойного клика, журнал выработки смены и учёт токенов/лимита ИИ. |
+| **4. Фоновая очередь и операционные логи** | `background_jobs`, `work_log`, `ai_usage_log` *(+ виртуальный `items_fts`)* | Персистентная очередь задач ИИ/Ozon с защитой от двойного клика, журнал выработки смены и учёт токенов/лимита ИИ. |
 
 ```mermaid
 erDiagram
