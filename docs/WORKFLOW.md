@@ -327,7 +327,7 @@
 
 Выполни Шаг 5.1 из docs/PLAN.md.
 Прочитай AGENTS.md, docs/ARCHITECTURE.md (разделы 3.2, 5, 6), docs/DECISIONS.md (ADR-013..ADR-017) и docs/ozon-samples/.
-Реализуй services/ozon_client.py (асинхронный httpx с автоповторами на RemoteProtocolError/ReadTimeout/429, учёт разных контрактов /v3/product/info/list без "result" и с primary_image: list[str] против /v4/product/info/attributes с primary_image: str, подключение к RemoteSkuChecker через 1 запрос /v3/product/info/list) и services/ozon_sync.py в worker.py: фоновый 2-проходной импорт каталога (visibility="ALL" + visibility="ARCHIVED" с дедупликацией по product_id и проверкой archived/is_archived) + автосинхронизацию category_dependent-словарей (8229, 22232, 9236, 9300, 22405, 20688/22958) по (description_category_id, type_id).
+Реализуй services/ozon_client.py (асинхронный httpx с автоповторами на RemoteProtocolError/ReadTimeout/429, учёт разных контрактов /v3/product/info/list без "result" и с primary_image: list[str] против /v4/product/info/attributes с primary_image: str, подключение к RemoteSkuChecker через 1 запрос /v3/product/info/list, проверка прав текущего ограниченного ключа на POST /v1/barcode/generate для опции auto_generate_barcode) и services/ozon_sync.py в worker.py: фоновый 2-проходной импорт каталога (visibility="ALL" + visibility="ARCHIVED" с дедупликацией по product_id и проверкой archived/is_archived) + автосинхронизацию category_dependent-словарей (8229, 22232, 9236, 9300, 22405, 20688/22958) по (description_category_id, type_id).
 Обязательно учти 3 реальных нюанса живого букинистического каталога Ozon:
 1) Конвертируй dimension_unit (cm → mm) и weight_unit (kg → g), ставь dimensions_include_packaging=True.
 2) Очищай base_title от старой пометки `(дефект)` и аккуратно разделяй/помечай старую аннотацию Ozon, чтобы при восстановлении не дублировался подвал магазина.
@@ -387,11 +387,11 @@
 Шаг 6.2 — Конвейер распознавания и слияния (recognition.py)
 
 Выполни Шаг 6.2 из docs/PLAN.md.
-Прочитай AGENTS.md (инварианты #4, #8, #9, #12) и docs/ARCHITECTURE.md (раздел 5).
+Прочитай AGENTS.md (инварианты #4, #8, #9, #12), docs/ARCHITECTURE.md (разделы 5 и 6.1) и docs/DECISIONS.md (ADR-014).
 Реализуй services/recognition.py:
 1) zxing-cpp по PIL.Image в памяти (префиксы 978/979 + контрольная цифра + конвертация ISBN-10↔13 + сохранение всех найденных ISBN в item_isbns).
 2) Модульный поиск по ISBN: локальная БД (флаг/баннер «Найдено в архиве/активных/базе») → Google Books / OpenLibrary (таймаут 3–4 сек, интерфейс провайдеров легко расширяемый под РГБ). Поддержать режим 0 фото (если ISBN введён вручную / USB-сканером без фото).
-3) Один комбинированный Vision/LLM запрос (поля + annotation_plot + warnings; поддержать также не-книги MG/VN/CS/CD; жёсткий запрет на price и додумывание сюжета).
+3) Один комбинированный Vision/LLM запрос (поля + передача компактных кэшированных словарей вроде 23273 «Направление» [56 значений] в промпт + предложение «Коллектив авторов» для сборников + annotation_plot + warnings; поддержать также не-книги MG/VN/CS/CD; жёсткий запрет на price и додумывание сюжета).
 4) Слияние строго по приоритету «Человек (manual_locks) → Фото → Базы», автоотмена устаревшей задачи при смене photos_hash, 2 режима перераспознавания и лёгкая текстовая кнопка «Пересобрать аннотацию».
 Покрой всё жёсткими pytest-тестами (защита manual_locks, отмена по photos_hash, 0 фото, запрет price).
 НЕ коммить сразу: объясни, как сливаются данные из 3 источников, и дай мне прогнать распознавание на 1 реальной книге, затем дождись подтверждения.
@@ -456,7 +456,7 @@
 Выполни Шаг 8.1 из docs/PLAN.md.
 Прочитай AGENTS.md (инварианты #4, #5, #6, #12), docs/ARCHITECTURE.md (разделы 6.4–6.5) и docs/DECISIONS.md (ADR-011, ADR-015, ADR-016).
 Реализуй services/upload_restore.py, обработчики в worker.py и кнопки выгрузки/восстановления в UI:
-- локальную предвалидацию (name ≤ 500, vat="0", точные пороги old_price: ≥ price+21 при ≤400 ₽, ≥ floor(price/0.95)+1 при 400..10000 ₽, ≥ price+501 при >10000 ₽, правила магазина field_rules_json, пустой верхнеуровневый barcode — ISBN только в 4184);
+- локальную предвалидацию (name ≤ 500, vat="0", точные пороги old_price: ≥ price+21 при ≤400 ₽, ≥ floor(price/0.95)+1 при 400..10000 ₽, ≥ price+501 при >10000 ₽, правила магазина field_rules_json, отключение «Отзывов за баллы» promotions=[{"is_enabled": false, "type": "REVIEWS_PROMO"}], пустой верхнеуровневый barcode — ISBN только в 4184);
 - одиночную и строгую пакетную выгрузку («Выбрать все готовые» — только зелёные или review_confirmed=True, отправка по одной);
 - автоопрос task_id (3 → 10 → 30с, затем раз в 2 мин до 15 мин + ручная кнопка; status="skipped" с errors=[] — штатный no-op) + обязательную пост-проверку в /v3/product/info/list (status_failed=="", проверка цены с точечным фолбэком на /v1/product/import/prices с auto_action_enabled="DISABLED", детекция «Карантина цен» reason id=17, фиксация last_pushed_template_cdn_url) и русский маппер ошибок Ozon по ozon_category_attributes + спойлер «Техдетали»;
 - пошаговое «Восстановление» с идемпотентными чекпоинтами restore_stage (сверка по ozon_product_id, unarchived → attributes_submitted под старым offer_id с ожиданием task_id и проверкой /v3/product/info/list → offer_id_updated с проверкой errors[] → финал) + запасную кнопку создания новой карточки при отказе API;

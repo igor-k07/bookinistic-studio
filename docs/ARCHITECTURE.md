@@ -68,6 +68,7 @@ bookinistic-studio/
     ├── ARCHITECTURE.md
     ├── PLAN.md
     ├── DECISIONS.md
+    ├── WORKFLOW.md
     ├── ozon-samples/
     └── notes/
 ```
