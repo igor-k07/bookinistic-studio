@@ -1,0 +1,909 @@
+{
+  "probed_at_utc": "2026-12-06T12:05:58.500109+00:00",
+  "probe_offer_id_initial": "TSBK99002",
+  "probe_offer_id_renamed": "TSBK99003",
+  "step_4_1_create": {
+    "endpoint": "/v3/product/import",
+    "status_code": 200,
+    "ok": true,
+    "elapsed_ms": 116,
+    "request_payload": {
+      "items": [
+        {
+          "description_category_id": 200001485,
+          "type_id": 971445087,
+          "offer_id": "TSBK99002",
+          "name": "Тестовая разведка API: Сборник повестей (1984)",
+          "price": "504",
+          "currency_code": "RUB",
+          "vat": "0",
+          "depth": 215,
+          "width": 145,
+          "height": 25,
+          "dimension_unit": "mm",
+          "weight": 350,
+          "weight_unit": "g",
+          "attributes": [
+            {
+              "id": 85,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 972978037,
+                  "value": "ДЕТГИЗ"
+                }
+              ]
+            },
+            {
+              "id": 7,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 426074,
+                  "value": "ДЕТГИЗ"
+                }
+              ]
+            },
+            {
+              "id": 105,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 10296497,
+                  "value": "Гуннемарк Эрик В."
+                }
+              ]
+            },
+            {
+              "id": 4182,
+              "complex_id": 0,
+              "values": [
+                {
+                  "value": "Александр Пушкин"
+                }
+              ]
+            },
+            {
+              "id": 4081,
+              "complex_id": 0,
+              "values": [
+                {
+                  "value": "1984"
+                }
+              ]
+            },
+            {
+              "id": 9356,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 75706,
+                  "value": "Твердый переплет"
+                }
+              ]
+            },
+            {
+              "id": 9236,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 15632820,
+                  "value": "Букинистика"
+                }
+              ]
+            },
+            {
+              "id": 4189,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 57294,
+                  "value": "Русский"
+                }
+              ]
+            },
+            {
+              "id": 4051,
+              "complex_id": 0,
+              "values": [
+                {
+                  "value": "256"
+                }
+              ]
+            },
+            {
+              "id": 8857,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 28292,
+                  "value": "Хорошая"
+                }
+              ]
+            },
+            {
+              "id": 23273,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 972842193,
+                  "value": "Проза"
+                }
+              ]
+            },
+            {
+              "id": 22232,
+              "complex_id": 0,
+              "values": [
+                {
+                  "dictionary_value_id": 971398243,
+                  "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные"
+                }
+              ]
+            },
+            {
+              "id": 4191,
+              "complex_id": 0,
+              "values": [
+                {
+                  "value": "Строка 1: тестовый сюжет букинистического издания.\n\nСостояние: хорошее, лёгкие потёртости обложки.\nКомплектация: 1 книга."
+                }
+              ]
+            },
+            {
+              "id": 4180,
+              "complex_id": 0,
+              "values": [
+                {
+                  "value": "Тестовая разведка API: Сборник повестей (1984)"
+                }
+              ]
+            }
+          ],
+          "old_price": "630",
+          "images": [
+            "https://placehold.co/800x800/eeeeee/333333.jpg?text=Test+Book+Cover"
+          ]
+        }
+      ]
+    },
+    "response": {
+      "result": {
+        "task_id": 6213765066
+      }
+    }
+  },
+  "step_4_1_create_poll": {
+    "task_id": 6213765066,
+    "total_elapsed_sec": 3.58,
+    "polls": [
+      {
+        "elapsed_sec": 0.34,
+        "http": 200,
+        "statuses": [
+          "pending"
+        ]
+      },
+      {
+        "elapsed_sec": 3.58,
+        "http": 200,
+        "statuses": [
+          "imported"
+        ]
+      }
+    ],
+    "final_response": {
+      "endpoint": "/v1/product/import/info",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 1231,
+      "request_payload": {
+        "task_id": 6213765066
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "offer_id": "TSBK99002",
+              "product_id": 7260026149,
+              "status": "imported",
+              "errors": []
+            }
+          ],
+          "total": 1
+        }
+      }
+    }
+  },
+  "product_id": 7260026149,
+  "step_4_2_price_updates": {
+    "v1_import_prices": {
+      "endpoint": "/v1/product/import/prices",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 290,
+      "request_payload": {
+        "prices": [
+          {
+            "offer_id": "TSBK99002",
+            "product_id": 7260026149,
+            "price": "554",
+            "old_price": "700",
+            "currency_code": "RUB",
+            "auto_action_enabled": "DISABLED"
+          }
+        ]
+      },
+      "response": {
+        "result": [
+          {
+            "product_id": 7260026149,
+            "offer_id": "TSBK99002",
+            "updated": true,
+            "errors": [],
+            "warnings": []
+          }
+        ]
+      }
+    },
+    "product_info_after_v1_import_prices": {
+      "endpoint": "/v3/product/info/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 88,
+      "request_payload": {
+        "product_id": [
+          7260026149
+        ]
+      },
+      "response": {
+        "items": [
+          {
+            "id": 7260026149,
+            "name": "Тестовая разведка API: Сборник повестей (1984)",
+            "offer_id": "TSBK99002",
+            "is_archived": false,
+            "is_autoarchived": false,
+            "barcodes": [],
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "created_at": "2026-12-06T12:06:02.154702Z",
+            "images": [
+              "https://placehold.co/800x800/eeeeee/333333.jpg?text=Test+Book+Cover"
+            ],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "700.00",
+            "price": "554.00",
+            "sources": [],
+            "model_info": {
+              "model_id": 0,
+              "count": 0
+            },
+            "commissions": [],
+            "is_prepayment_allowed": false,
+            "volume_weight": 0.4,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [],
+            "updated_at": "2026-12-06T12:06:02.154702Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [],
+            "statuses": {
+              "status": "offer_validated",
+              "status_failed": "",
+              "moderate_status": "",
+              "validation_status": "success",
+              "status_name": "Не продаётся",
+              "status_description": "Создаётся",
+              "is_created": false,
+              "status_tooltip": "",
+              "status_updated_at": "2026-12-06T12:06:08.553590Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": false,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 0,
+            "availabilities": [],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          }
+        ]
+      }
+    },
+    "v3_import_price_update": {
+      "endpoint": "/v3/product/import",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 114,
+      "request_payload": {
+        "items": [
+          {
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "offer_id": "TSBK99002",
+            "name": "Тестовая разведка API: Сборник повестей (1984)",
+            "price": "544",
+            "currency_code": "RUB",
+            "vat": "0",
+            "depth": 215,
+            "width": 145,
+            "height": 25,
+            "dimension_unit": "mm",
+            "weight": 350,
+            "weight_unit": "g",
+            "attributes": [
+              {
+                "id": 85,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972978037,
+                    "value": "ДЕТГИЗ"
+                  }
+                ]
+              },
+              {
+                "id": 7,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 426074,
+                    "value": "ДЕТГИЗ"
+                  }
+                ]
+              },
+              {
+                "id": 105,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 10296497,
+                    "value": "Гуннемарк Эрик В."
+                  }
+                ]
+              },
+              {
+                "id": 4182,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "value": "Александр Пушкин"
+                  }
+                ]
+              },
+              {
+                "id": 4081,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "value": "1984"
+                  }
+                ]
+              },
+              {
+                "id": 9356,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 75706,
+                    "value": "Твердый переплет"
+                  }
+                ]
+              },
+              {
+                "id": 9236,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 15632820,
+                    "value": "Букинистика"
+                  }
+                ]
+              },
+              {
+                "id": 4189,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 57294,
+                    "value": "Русский"
+                  }
+                ]
+              },
+              {
+                "id": 4051,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "value": "256"
+                  }
+                ]
+              },
+              {
+                "id": 8857,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 28292,
+                    "value": "Хорошая"
+                  }
+                ]
+              },
+              {
+                "id": 23273,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972842193,
+                    "value": "Проза"
+                  }
+                ]
+              },
+              {
+                "id": 22232,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971398243,
+                    "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные"
+                  }
+                ]
+              },
+              {
+                "id": 4191,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "value": "Строка 1: тестовый сюжет букинистического издания.\n\nСостояние: хорошее, лёгкие потёртости обложки.\nКомплектация: 1 книга."
+                  }
+                ]
+              },
+              {
+                "id": 4180,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "value": "Тестовая разведка API: Сборник повестей (1984)"
+                  }
+                ]
+              }
+            ],
+            "old_price": "680",
+            "images": [
+              "https://placehold.co/800x800/eeeeee/333333.jpg?text=Test+Book+Cover"
+            ]
+          }
+        ]
+      },
+      "response": {
+        "result": {
+          "task_id": 6213767612
+        }
+      }
+    },
+    "v3_import_price_poll": {
+      "task_id": 6213767612,
+      "total_elapsed_sec": 0.33,
+      "polls": [
+        {
+          "elapsed_sec": 0.33,
+          "http": 200,
+          "statuses": [
+            "imported"
+          ]
+        }
+      ],
+      "final_response": {
+        "endpoint": "/v1/product/import/info",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 81,
+        "request_payload": {
+          "task_id": 6213767612
+        },
+        "response": {
+          "result": {
+            "items": [
+              {
+                "offer_id": "TSBK99002",
+                "product_id": 7260026149,
+                "status": "imported",
+                "errors": []
+              }
+            ],
+            "total": 1
+          }
+        }
+      }
+    },
+    "product_info_after_v3_import": {
+      "endpoint": "/v3/product/info/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 79,
+      "request_payload": {
+        "product_id": [
+          7260026149
+        ]
+      },
+      "response": {
+        "items": [
+          {
+            "id": 7260026149,
+            "name": "Тестовая разведка API: Сборник повестей (1984)",
+            "offer_id": "TSBK99002",
+            "is_archived": false,
+            "is_autoarchived": false,
+            "barcodes": [],
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "created_at": "2026-12-06T12:06:02.154702Z",
+            "images": [
+              "https://placehold.co/800x800/eeeeee/333333.jpg?text=Test+Book+Cover"
+            ],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "680.00",
+            "price": "544.00",
+            "sources": [],
+            "model_info": {
+              "model_id": 0,
+              "count": 0
+            },
+            "commissions": [],
+            "is_prepayment_allowed": false,
+            "volume_weight": 0.4,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [],
+            "updated_at": "2026-12-06T12:06:29.467693Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [],
+            "statuses": {
+              "status": "imported",
+              "status_failed": "",
+              "moderate_status": "",
+              "validation_status": "pending",
+              "status_name": "Не продаётся",
+              "status_description": "Создаётся",
+              "is_created": false,
+              "status_tooltip": "",
+              "status_updated_at": "2026-12-06T12:06:29.467693Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": false,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 0,
+            "availabilities": [],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "step_4_3_archive": {
+    "archive_call": {
+      "endpoint": "/v1/product/archive",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 85,
+      "request_payload": {
+        "product_id": [
+          7260026149
+        ]
+      },
+      "response": {
+        "result": true
+      }
+    },
+    "archived_confirmed": true,
+    "confirmed_in_sec": 0.68
+  },
+  "step_4_4_rename_while_archived": {
+    "endpoint": "/v1/product/update/offer-id",
+    "status_code": 200,
+    "ok": true,
+    "elapsed_ms": 145,
+    "request_payload": {
+      "update_offer_id": [
+        {
+          "offer_id": "TSBK99002",
+          "new_offer_id": "TSBK99003"
+        }
+      ]
+    },
+    "response": {
+      "errors": []
+    }
+  },
+  "step_4_5_unarchive_and_rename": {
+    "unarchive_call": {
+      "endpoint": "/v1/product/unarchive",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 123,
+      "request_payload": {
+        "product_id": [
+          7260026149
+        ]
+      },
+      "response": {
+        "result": true
+      }
+    },
+    "rename_succeeded": true,
+    "rename_attempts": [
+      {
+        "attempt": 1,
+        "elapsed_since_unarchive_sec": 0.37,
+        "call": {
+          "endpoint": "/v1/product/update/offer-id",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 193,
+          "request_payload": {
+            "update_offer_id": [
+              {
+                "offer_id": "TSBK99003",
+                "new_offer_id": "TSBK99003R"
+              }
+            ]
+          },
+          "response": {
+            "errors": []
+          }
+        }
+      }
+    ],
+    "product_info_after": {
+      "endpoint": "/v3/product/info/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 100,
+      "request_payload": {
+        "product_id": [
+          7260026149
+        ]
+      },
+      "response": {
+        "items": [
+          {
+            "id": 7260026149,
+            "name": "Тестовая разведка API: Сборник повестей (1984)",
+            "offer_id": "TSBK99003R",
+            "is_archived": false,
+            "is_autoarchived": false,
+            "barcodes": [],
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "created_at": "2026-12-06T12:06:02.154702Z",
+            "images": [
+              "https://placehold.co/800x800/eeeeee/333333.jpg?text=Test+Book+Cover"
+            ],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "680.00",
+            "price": "544.00",
+            "sources": [],
+            "model_info": {
+              "model_id": 0,
+              "count": 0
+            },
+            "commissions": [],
+            "is_prepayment_allowed": false,
+            "volume_weight": 0.4,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [],
+            "updated_at": "2026-12-06T12:06:36.220210Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [],
+            "statuses": {
+              "status": "imported",
+              "status_failed": "",
+              "moderate_status": "",
+              "validation_status": "pending",
+              "status_name": "Не продаётся",
+              "status_description": "Создаётся",
+              "is_created": false,
+              "status_tooltip": "",
+              "status_updated_at": "2026-12-06T12:06:35.144994Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": false,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 0,
+            "availabilities": [],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "step_4_6_rename_error_codes": {
+    "collision_with_existing": {
+      "endpoint": "/v1/product/update/offer-id",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 85,
+      "request_payload": {
+        "update_offer_id": [
+          {
+            "offer_id": "TSBK99003R",
+            "new_offer_id": "TEST-BOOK-002"
+          }
+        ]
+      },
+      "response": {
+        "errors": [
+          {
+            "offer_id": "TSBK99003R",
+            "message": "Товар с артикулом TEST-BOOK-002 уже существует."
+          }
+        ]
+      }
+    },
+    "empty_new_offer_id": {
+      "endpoint": "/v1/product/update/offer-id",
+      "status_code": 400,
+      "ok": false,
+      "elapsed_ms": 85,
+      "request_payload": {
+        "update_offer_id": [
+          {
+            "offer_id": "TSBK99003R",
+            "new_offer_id": ""
+          }
+        ]
+      },
+      "response": {
+        "code": 3,
+        "message": "Request validation error: invalid ProductUpdateOfferIdRequest.UpdateOfferId[0]: embedded message failed validation | caused by: invalid ProductUpdateOfferIdRequest_UpdateOfferId.NewOfferId: value length must be between 1 and 50 runes, inclusive"
+      }
+    }
+  },
+  "step_4_7_pictures_import_permission": {
+    "endpoint": "/v1/product/pictures/import",
+    "status_code": 404,
+    "ok": false,
+    "elapsed_ms": 75,
+    "request_payload": {
+      "product_id": 7260026149,
+      "images": [
+        "https://picsum.photos/id/24/800/800.jpg"
+      ]
+    },
+    "response": {
+      "raw_text": "404 page not found\n"
+    }
+  },
+  "cleanup_archive": {
+    "endpoint": "/v1/product/archive",
+    "status_code": 200,
+    "ok": true,
+    "elapsed_ms": 113,
+    "request_payload": {
+      "product_id": [
+        7260004861,
+        7260026149
+      ]
+    },
+    "response": {
+      "result": true
+    }
+  }
+}

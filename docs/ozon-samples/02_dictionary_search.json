@@ -1,0 +1,1873 @@
+{
+  "probed_at_utc": "2026-12-06T12:02:01.256325+00:00",
+  "description_category_id": 200001485,
+  "type_id": 971445087,
+  "search_probes": {
+    "author": {
+      "attribute_id": 105,
+      "name": "Автор",
+      "dictionary_id": 9,
+      "queries": {
+        "len_0_empty": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 400,
+          "ok": false,
+          "elapsed_ms": 82,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "",
+            "limit": 10
+          },
+          "response": {
+            "code": 3,
+            "message": "Request validation error: invalid SearchAttributeValuesRequest.Value: value length must be at least 2 runes"
+          }
+        },
+        "len_1": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 400,
+          "ok": false,
+          "elapsed_ms": 71,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "П",
+            "limit": 10
+          },
+          "response": {
+            "code": 3,
+            "message": "Request validation error: invalid SearchAttributeValuesRequest.Value: value length must be at least 2 runes"
+          }
+        },
+        "len_2": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 122,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Пу",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 11297897,
+                "value": "Пуавер М.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10088796,
+                "value": "Пуавре Аннетта",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 5027481,
+                "value": "Пуадац Клементин",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11367473,
+                "value": "Пуайе Луи",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 4493787,
+                "value": "Пуайен Жак",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11261586,
+                "value": "Пуайен Жанна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 756174,
+                "value": "Пуанкаре Анри",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970623893,
+                "value": "Пуанкаре Жюль Анри",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11279762,
+                "value": "Пуанкаре Люсьен",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10284287,
+                "value": "Пуанкаре Раймон",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "len_3": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 99,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Пуш",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 138758447,
+                "value": "Пушакова Анна Эдуардовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10066324,
+                "value": "Пуш Александр Валентинович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11342344,
+                "value": "Пуш Валентин Эрвинович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971080434,
+                "value": "Пуше Виктор",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11207648,
+                "value": "Пуше Наташа",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11077552,
+                "value": "Пушечникова София Яковлевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971323108,
+                "value": "Пушечников Иван",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11300727,
+                "value": "Пушешников И.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10748547,
+                "value": "Пушешников Н.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11360558,
+                "value": "Пушешников Николай А.",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "case_title": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 77,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Пушкин",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 971856027,
+                "value": "Пушкина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 754070,
+                "value": "Пушкина А. В.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 243978140,
+                "value": "Пушкина Александра",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972779310,
+                "value": "Пушкина Александра",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971985566,
+                "value": "Пушкина Александра Николаевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972803908,
+                "value": "Пушкина Анастасия Альбертовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11299236,
+                "value": "Пушкина Анна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971152714,
+                "value": "Пушкина Анна Викторовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972807941,
+                "value": "Пушкина Арина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 788792,
+                "value": "Пушкин А. В.",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "case_lower": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 91,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "пушкин",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 971856027,
+                "value": "Пушкина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 754070,
+                "value": "Пушкина А. В.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 243978140,
+                "value": "Пушкина Александра",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972779310,
+                "value": "Пушкина Александра",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971985566,
+                "value": "Пушкина Александра Николаевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972803908,
+                "value": "Пушкина Анастасия Альбертовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11299236,
+                "value": "Пушкина Анна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971152714,
+                "value": "Пушкина Анна Викторовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972807941,
+                "value": "Пушкина Арина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 788792,
+                "value": "Пушкин А. В.",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "case_upper": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 94,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "ПУШКИН",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 971856027,
+                "value": "Пушкина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 754070,
+                "value": "Пушкина А. В.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 243978140,
+                "value": "Пушкина Александра",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972779310,
+                "value": "Пушкина Александра",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971985566,
+                "value": "Пушкина Александра Николаевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972803908,
+                "value": "Пушкина Анастасия Альбертовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11299236,
+                "value": "Пушкина Анна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971152714,
+                "value": "Пушкина Анна Викторовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972807941,
+                "value": "Пушкина Арина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 788792,
+                "value": "Пушкин А. В.",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "fmt_initials": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 104,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Пушкин А. С.",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 567390,
+                "value": "Пушкин Александр Сергеевич",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/5a71feb4-8b49-453b-8c3e-1ff02d6a6c45.jpg"
+              }
+            ]
+          }
+        },
+        "fmt_fio_last_first_pat": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 132,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Пушкин Александр Сергеевич",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 567390,
+                "value": "Пушкин Александр Сергеевич",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/5a71feb4-8b49-453b-8c3e-1ff02d6a6c45.jpg"
+              }
+            ]
+          }
+        },
+        "fmt_first_last": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 95,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Александр Пушкин",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 567390,
+                "value": "Пушкин Александр Сергеевич",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/5a71feb4-8b49-453b-8c3e-1ff02d6a6c45.jpg"
+              }
+            ]
+          }
+        },
+        "fmt_first_pat_last": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 121,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Александр Сергеевич Пушкин",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 567390,
+                "value": "Пушкин Александр Сергеевич",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/5a71feb4-8b49-453b-8c3e-1ff02d6a6c45.jpg"
+              }
+            ]
+          }
+        },
+        "yo_fedorov_e": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 147,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Федоров",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 11018053,
+                "value": "Федоров",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 794607,
+                "value": "Федоров А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11285219,
+                "value": "Федоров А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184832428,
+                "value": "Федоров А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184835480,
+                "value": "Федоров А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 804323,
+                "value": "Федоров А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184728390,
+                "value": "Федоров А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11142158,
+                "value": "Федорова А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 941460,
+                "value": "Федорова А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184832438,
+                "value": "Федорова А. А.",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "yo_fedorov_yo": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 94,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Фёдоров",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 972037318,
+                "value": "Фёдоров А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 973063415,
+                "value": "Фёдорова Алина Валерьевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972810345,
+                "value": "Фёдорова Алиса",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971426317,
+                "value": "Фёдорова Алла",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11365640,
+                "value": "Фёдорова Анастасия",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971424052,
+                "value": "Фёдорова-Бакушева Инна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970875597,
+                "value": "Фёдорова Вера",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 4637620,
+                "value": "Фёдорова Е. В.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971084258,
+                "value": "Фёдорова Елена Алексеевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10598553,
+                "value": "Фёдорова Ирина Александровна",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "yo_korolev_e": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 96,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Королев",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 971098252,
+                "value": "Королева",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 782827,
+                "value": "Королев А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184721564,
+                "value": "Королев А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10574629,
+                "value": "Королева А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184726763,
+                "value": "Королева А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11239338,
+                "value": "Королева А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184729352,
+                "value": "Королева А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11152345,
+                "value": "Королева А. В.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184741658,
+                "value": "Королева А. В.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970637460,
+                "value": "Королева Алена",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "yo_korolev_yo": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 96,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Королёв",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 970729662,
+                "value": "Королёва Аксиния",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10592861,
+                "value": "Королёва Альбина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11381459,
+                "value": "Королёва Анастасия",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11363809,
+                "value": "Королёва Виктория",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11381203,
+                "value": "Королёва Виктория Дмитриевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971428614,
+                "value": "Королёва Дарья Фёдоровна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971306741,
+                "value": "Королёва Екатерина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970723310,
+                "value": "Королёва Елена",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970662489,
+                "value": "Королёва Елена Федоровна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970976252,
+                "value": "Королёва И. А.",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "yo_semenov_e": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 421,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Семенов",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 184819356,
+                "value": "Семенов А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184820864,
+                "value": "Семенов А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184828378,
+                "value": "Семенов А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184830823,
+                "value": "Семенов А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184835992,
+                "value": "Семенов А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184836516,
+                "value": "Семенов А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 296577210,
+                "value": "Семенов А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 4637041,
+                "value": "Семенов А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184750379,
+                "value": "Семенов А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184839647,
+                "value": "Семенов А. А.",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "yo_semenov_yo": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 86,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Семёнов",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 971224073,
+                "value": "Семёнова Алёна",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/f13c9edc-c84a-48f0-8d6e-d4e7888e5c55.jpg"
+              },
+              {
+                "id": 4646569,
+                "value": "Семёнова Вероника",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 5031892,
+                "value": "Семёнова Галина Ивановна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971224531,
+                "value": "Семёнов А. Д.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971411574,
+                "value": "Семёнова Дарья",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971289656,
+                "value": "Семёнова Доминика",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970634277,
+                "value": "Семёнова Евгения",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971033596,
+                "value": "Семёнова Екатерина",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11291590,
+                "value": "Семёнова Елена",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11346324,
+                "value": "Семёнова Елена Владимировна",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "tolstoy": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 73,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Толстой",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 973029925,
+                "value": "ТОЛСТОЙ",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 733751,
+                "value": "Толстой А. Д.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971103019,
+                "value": "Толстой Александр",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11291665,
+                "value": "Толстой Александр Дмитриевич",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10131890,
+                "value": "Толстой Александр Иванович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 840607,
+                "value": "Толстой Алексей Дмитриевич",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 578274,
+                "value": "Толстой Алексей Константинович",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/88119afe-3645-4934-b29c-b3aa22d8246b.jpg"
+              },
+              {
+                "id": 553686,
+                "value": "Толстой Алексей Николаевич",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/c8b7edf0-8a90-4a60-bd20-e8c04abc1e64.jpg"
+              },
+              {
+                "id": 970831959,
+                "value": "Толстой Андрей",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10988901,
+                "value": "Толстой Андрей Владимирович",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "dostoevsky": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 87,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Достоевский",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 11059030,
+                "value": "Достоевский Алеша",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10354937,
+                "value": "Достоевский Андрей Михайлович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11373854,
+                "value": "Достоевский Антон",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10816456,
+                "value": "Достоевский М.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 798150,
+                "value": "Достоевский Милий Федорович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10893945,
+                "value": "Достоевский Михаил Михайлович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 553009,
+                "value": "Достоевский Федор Михайлович",
+                "info": "",
+                "picture": "https://ir.ozone.ru/multimedia/1004524925.jpg"
+              },
+              {
+                "id": 972929698,
+                "value": "Федор Достоевский",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "bulgakov": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 83,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Булгаков",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 922349,
+                "value": "Булгаков А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184833139,
+                "value": "Булгаков А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184732907,
+                "value": "Булгаков А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 184743613,
+                "value": "Булгаков А. А.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971993293,
+                "value": "Булгакова Алиса Валерьевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10583895,
+                "value": "Булгакова Алифтина Ивановна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970699406,
+                "value": "Булгакова Анастасия",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10508481,
+                "value": "Булгакова Анастасия Алексеевна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971845264,
+                "value": "Булгакова Анастасия Борисовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 354280728,
+                "value": "Булгакова Анастасия Васильевна",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "strugatsky": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 83,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Стругацкий",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 435304,
+                "value": "Стругацкий Аркадий Натанович",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/06f9ce22-475c-4b2a-8a9c-a3930d80d066.jpg"
+              },
+              {
+                "id": 435380,
+                "value": "Стругацкий Борис Натанович",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/6c959191-13d5-4c5e-890e-66d5aa1f1775.jpg"
+              },
+              {
+                "id": 11013628,
+                "value": "Стругацкий Виргиний Михайлович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 11191987,
+                "value": "Стругацкий Владимир И.",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 783750,
+                "value": "Стругацкий Михаил Константинович",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 10582288,
+                "value": "Витицкий (Стругацкий Б.) С",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "nonexistent": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 76,
+          "request_payload": {
+            "attribute_id": 105,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Зыбкошмыгловскийнесуществующий123",
+            "limit": 10
+          },
+          "response": {
+            "result": []
+          }
+        }
+      }
+    },
+    "publisher": {
+      "attribute_id": 7,
+      "name": "Издательство",
+      "dictionary_id": 7,
+      "queries": {
+        "eksmo": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 98,
+          "request_payload": {
+            "attribute_id": 7,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Эксмо",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 125449,
+                "value": "Эксмо",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/12a2c44a-d80e-43a4-9303-5378e70e5120.jpg"
+              },
+              {
+                "id": 634435512,
+                "value": "Эксмодетство",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/cd15c0d3-0464-4399-b9dd-7e2b184d9e16.jpg"
+              },
+              {
+                "id": 971849446,
+                "value": "Эксмо, Домино",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 125733,
+                "value": "Эксмо-Маркет",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970826329,
+                "value": "Эксмо. Премьера",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 124206,
+                "value": "Эксмо-Пресс",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/a0283e6d-5d85-4ab8-a71d-8e93ee95e5f1.jpg"
+              },
+              {
+                "id": 126347,
+                "value": "ЭКСМОС",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 138476,
+                "value": "Эксмо-Сидиком",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/db44e67a-2e00-426f-922a-584c3dbcff86.jpg"
+              },
+              {
+                "id": 146679,
+                "value": "Канц-Эксмо",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 157567,
+                "value": "Правообладатель ЛА Денис Шевчук в Эксмо",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "eksmo_lower": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 87,
+          "request_payload": {
+            "attribute_id": 7,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "эксмо",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 125449,
+                "value": "Эксмо",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/12a2c44a-d80e-43a4-9303-5378e70e5120.jpg"
+              },
+              {
+                "id": 634435512,
+                "value": "Эксмодетство",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/cd15c0d3-0464-4399-b9dd-7e2b184d9e16.jpg"
+              },
+              {
+                "id": 971849446,
+                "value": "Эксмо, Домино",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 125733,
+                "value": "Эксмо-Маркет",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970826329,
+                "value": "Эксмо. Премьера",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 124206,
+                "value": "Эксмо-Пресс",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/a0283e6d-5d85-4ab8-a71d-8e93ee95e5f1.jpg"
+              },
+              {
+                "id": 126347,
+                "value": "ЭКСМОС",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 138476,
+                "value": "Эксмо-Сидиком",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/db44e67a-2e00-426f-922a-584c3dbcff86.jpg"
+              },
+              {
+                "id": 146679,
+                "value": "Канц-Эксмо",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 157567,
+                "value": "Правообладатель ЛА Денис Шевчук в Эксмо",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "ast": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 102,
+          "request_payload": {
+            "attribute_id": 7,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "АСТ",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 123815,
+                "value": "АСТ",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/467b1325-467f-428e-b5f3-05a1d99e9e22.jpg"
+              },
+              {
+                "id": 428166,
+                "value": "АСТ_Yspenskii",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 413027,
+                "value": "Аста",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 273929,
+                "value": "Астана",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972762167,
+                "value": "Астана иностранная пресса",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971650410,
+                "value": "Астапенко Анна Викторовна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971650416,
+                "value": "Астапенко Анна Владимировна",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 123841,
+                "value": "Аста-Пресс",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 123933,
+                "value": "АСТАРТА",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 132606,
+                "value": "АСТ-Аудиокнига",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "nauka": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 91,
+          "request_payload": {
+            "attribute_id": 7,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Наука",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 124027,
+                "value": "Наука",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 971313896,
+                "value": "Наука i освiта",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 420253297,
+                "value": "Наука-Дагестан",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 125931,
+                "value": "Наука и Жизнь",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 135865,
+                "value": "Наука и изкуство",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 130374,
+                "value": "Наука и искусство",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 178497,
+                "value": "Наука и кооперативное образование",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 125165,
+                "value": "Наука. Интерпериодика",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 138659,
+                "value": "Наука и образование",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 268924,
+                "value": "Наука и политика",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "hudlit": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 98,
+          "request_payload": {
+            "attribute_id": 7,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Художественная литература",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 124567,
+                "value": "Художественная литература",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 425738,
+                "value": "Художественная литература имени Гафура Гуляма",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "detgiz": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 90,
+          "request_payload": {
+            "attribute_id": 7,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Детгиз",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 426074,
+                "value": "ДЕТГИЗ",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 135402,
+                "value": "ДЕТГИЗ-Лицей",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 145761,
+                "value": "Околодетгиза",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "prosveschenie_e": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 96,
+          "request_payload": {
+            "attribute_id": 7,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Просвещение",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 124236,
+                "value": "Просвещение",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/5affeb32-00c5-4a60-be1b-1e19499d4259.jpg"
+              },
+              {
+                "id": 129268,
+                "value": "Просвещение. Ленинградское отделение",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 127586,
+                "value": "Просвещение. Санкт-Петербургское отделение",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 970966341,
+                "value": "Просвещение-Союз",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 141967,
+                "value": "Просвещение-Юг",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 130913,
+                "value": "Ассоциация \"Книга. Просвещение. Милосердие\"",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 127847,
+                "value": "Духовное Просвещение",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 126447,
+                "value": "Книгоиздательское Товарищество \"Просвещение\"",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 147269,
+                "value": "Медицинское просвещение",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 139382,
+                "value": "Новое Просвещение",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        }
+      }
+    },
+    "brand": {
+      "attribute_id": 85,
+      "name": "Бренд",
+      "dictionary_id": 28732849,
+      "queries": {
+        "no_brand": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 96,
+          "request_payload": {
+            "attribute_id": 85,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Нет бренда",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 126745801,
+                "value": "Нет бренда",
+                "info": "Товар не имеет бренда",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "detgiz": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 89,
+          "request_payload": {
+            "attribute_id": 85,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "ДЕТГИЗ",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 972978037,
+                "value": "ДЕТГИЗ",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972957104,
+                "value": "ДЕТГИЗ-Лицей",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972965975,
+                "value": "Околодетгиза",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        },
+        "eksmo": {
+          "endpoint": "/v1/description-category/attribute/values/search",
+          "status_code": 200,
+          "ok": true,
+          "elapsed_ms": 87,
+          "request_payload": {
+            "attribute_id": 85,
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "value": "Эксмо",
+            "limit": 10
+          },
+          "response": {
+            "result": [
+              {
+                "id": 971278178,
+                "value": "Эксмо",
+                "info": "Книги, канцелярские товары, хобби и творчество",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/b8f919c4-7a13-4133-aa39-0dc9f4b672d5.jpg"
+              },
+              {
+                "id": 971360014,
+                "value": "Эксмодетство",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/ae6df1f1-9e4b-46e0-a142-5288a2baed0b.jpg"
+              },
+              {
+                "id": 972980547,
+                "value": "Эксмо, Домино",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972949010,
+                "value": "Эксмо-Маркет",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972978853,
+                "value": "Эксмо. Премьера",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972947898,
+                "value": "Эксмо-Пресс",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972949480,
+                "value": "ЭКСМОС",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 972959799,
+                "value": "Эксмо-Сидиком",
+                "info": "",
+                "picture": ""
+              },
+              {
+                "id": 115868135,
+                "value": "Канц-Эксмо",
+                "info": "",
+                "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/9acedd61-ee70-4ea3-a476-64f528a90e84.jpg"
+              },
+              {
+                "id": 972971066,
+                "value": "Правообладатель ЛА Денис Шевчук в Эксмо",
+                "info": "",
+                "picture": ""
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

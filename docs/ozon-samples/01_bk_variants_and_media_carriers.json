@@ -1,0 +1,373 @@
+{
+  "BK_1942_2010_vs_BK_modern_2011_plus": {
+    "only_in_base": [
+      {
+        "id": 7,
+        "name": "Издательство",
+        "is_required": false
+      }
+    ],
+    "only_in_other": [
+      {
+        "id": 4144,
+        "name": "Тип обучающего материала",
+        "is_required": false
+      },
+      {
+        "id": 4149,
+        "name": "Рекомендуемый возраст ребёнка",
+        "is_required": false
+      },
+      {
+        "id": 9135,
+        "name": "Предмет обучения",
+        "is_required": false
+      },
+      {
+        "id": 9138,
+        "name": "Класс",
+        "is_required": false
+      },
+      {
+        "id": 9209,
+        "name": "Изучаемый язык",
+        "is_required": false
+      },
+      {
+        "id": 9809,
+        "name": "Учебные программы (УМК)",
+        "is_required": false
+      },
+      {
+        "id": 10750,
+        "name": "Уровень владения языком",
+        "is_required": false
+      },
+      {
+        "id": 10753,
+        "name": "Год экзамена ЕГЭ, ОГЭ",
+        "is_required": false
+      }
+    ],
+    "changed_common": [
+      {
+        "id": 4184,
+        "name": "ISBN",
+        "diffs": {
+          "is_required": {
+            "base": false,
+            "other": true
+          }
+        }
+      }
+    ]
+  },
+  "BK_1942_2010_vs_BK_antique_pre1941": {
+    "only_in_base": [
+      {
+        "id": 4051,
+        "name": "Количество страниц",
+        "is_required": false
+      },
+      {
+        "id": 8862,
+        "name": "Возрастные ограничения",
+        "is_required": false
+      },
+      {
+        "id": 9205,
+        "name": "Направление бизнес-литературы",
+        "is_required": false
+      },
+      {
+        "id": 9207,
+        "name": "Направление комиксов",
+        "is_required": false
+      },
+      {
+        "id": 9208,
+        "name": "Направление книг о путешествиях",
+        "is_required": false
+      },
+      {
+        "id": 9902,
+        "name": "Вселенная для комиксов",
+        "is_required": false
+      },
+      {
+        "id": 9945,
+        "name": "Направление в саморазвитии и психологии",
+        "is_required": false
+      },
+      {
+        "id": 9960,
+        "name": "Направление в истории",
+        "is_required": false
+      },
+      {
+        "id": 9985,
+        "name": "Направление в религии",
+        "is_required": false
+      },
+      {
+        "id": 9986,
+        "name": "Направление в компьютерной литературе",
+        "is_required": false
+      },
+      {
+        "id": 9987,
+        "name": "Направление в публицистике",
+        "is_required": false
+      },
+      {
+        "id": 9988,
+        "name": "Направление в кулинарных книгах",
+        "is_required": false
+      },
+      {
+        "id": 9990,
+        "name": "Направление в искусстве и культуре",
+        "is_required": false
+      },
+      {
+        "id": 9991,
+        "name": "Направление в эзотерике и спиритизме",
+        "is_required": false
+      },
+      {
+        "id": 9992,
+        "name": "Направление в хобби и творчестве",
+        "is_required": false
+      },
+      {
+        "id": 10038,
+        "name": "Направление в красоте, здоровье, спорте",
+        "is_required": false
+      },
+      {
+        "id": 10177,
+        "name": "Направление в научной и научно-популярной литературе",
+        "is_required": false
+      },
+      {
+        "id": 10310,
+        "name": "Направление энциклопедий, справочников",
+        "is_required": false
+      },
+      {
+        "id": 10329,
+        "name": "Направление в юридической литературе",
+        "is_required": false
+      },
+      {
+        "id": 10435,
+        "name": "Соответствие стандарту (ФГОС)",
+        "is_required": false
+      },
+      {
+        "id": 11154,
+        "name": "Направление в фэнтези",
+        "is_required": false
+      },
+      {
+        "id": 11158,
+        "name": "Направление в фантастике",
+        "is_required": false
+      },
+      {
+        "id": 11205,
+        "name": "Направление в сентиментальной прозе",
+        "is_required": false
+      },
+      {
+        "id": 11210,
+        "name": "Направление в поэзии",
+        "is_required": false
+      },
+      {
+        "id": 11211,
+        "name": "Направление в фольклоре",
+        "is_required": false
+      },
+      {
+        "id": 12604,
+        "name": "Язык программирования",
+        "is_required": false
+      },
+      {
+        "id": 22278,
+        "name": "Направление в прозе",
+        "is_required": false
+      },
+      {
+        "id": 22839,
+        "name": "Направление в медицине",
+        "is_required": false
+      },
+      {
+        "id": 23341,
+        "name": "Направление в книгах о доме и саде",
+        "is_required": false
+      }
+    ],
+    "only_in_other": [],
+    "changed_common": [
+      {
+        "id": 23273,
+        "name": "Направление",
+        "diffs": {
+          "is_required": {
+            "base": true,
+            "other": false
+          }
+        }
+      }
+    ]
+  },
+  "MG_1942_2010_vs_MG_modern_2011_plus": {
+    "only_in_base": [
+      {
+        "id": 7,
+        "name": "Издательство",
+        "is_required": false
+      },
+      {
+        "id": 4184,
+        "name": "ISBN",
+        "is_required": false
+      },
+      {
+        "id": 8857,
+        "name": "Сохранность книги",
+        "is_required": false
+      },
+      {
+        "id": 23273,
+        "name": "Направление",
+        "is_required": false
+      }
+    ],
+    "only_in_other": [
+      {
+        "id": 22440,
+        "name": "ISSN",
+        "is_required": true
+      },
+      {
+        "id": 22443,
+        "name": "Номер выпуска",
+        "is_required": true
+      }
+    ],
+    "changed_common": []
+  },
+  "media_carrier_dictionaries": {
+    "CD_9300_Тип носителя": {
+      "category_code": "CD",
+      "attribute_id": 9300,
+      "attribute_name": "Тип носителя",
+      "is_required": false,
+      "count": 11,
+      "values": [
+        "USB-накопитель",
+        "Мини-винил",
+        "SACD",
+        "Виниловая пластинка",
+        "MP3",
+        "CD",
+        "Audio MC (кассета)",
+        "Blu-ray",
+        "DVD",
+        "Виниловая пластинка Б/У",
+        "Без диска"
+      ]
+    },
+    "CD_film_9305_Формат изображения": {
+      "category_code": "CD_film",
+      "attribute_id": 9305,
+      "attribute_name": "Формат изображения",
+      "is_required": false,
+      "count": 61,
+      "values": [
+        "1080p24 1.37:1",
+        "2.40:1 Anamorphic",
+        "1.66:1",
+        "1080 PsF 1.85:1 Widescreen",
+        "1.77:1",
+        "1.85:1",
+        "10:6",
+        "1080i High Definition 16:9",
+        "1080i High Definition 2.35:1",
+        "1080i High Definition 4:3 (1.33:1)",
+        "1080p High Definition 1.78:1",
+        "1080p High Definition 16:9",
+        "1080p High Definition 2.40:1",
+        "1080p High Definition 4:3 (1.33:1)",
+        "16:9 Anamorphic",
+        "2.00:1",
+        "2.35:1",
+        "2.55:1 Anamorphic Widescreen",
+        "1080 PsF 2.35:1 Widescreen",
+        "4:3",
+        "1.66:1 Anamorphic Widescreen",
+        "1.75:1 Anamorphic Widescreen",
+        "1.77:1 Anamorphic Widescreen",
+        "1.78:1 Anamorphic Widescreen",
+        "1.85:1 Anamorphic Widescreen",
+        "16:9 (1.78:1) Anamorphic Widescreen",
+        "2.20:1 Anamorphic Widescreen",
+        "2.35:1 Anamorphic Widescreen",
+        "2.40:1 Anamorphic Widescreen",
+        "1080 PsF 2.39:1 Widescreen",
+        "1.85:1 Letterbox",
+        "16:9",
+        "16:9 (2.39:1) Letterbox",
+        "2.35:1 Letterbox",
+        "2.40:1 Letterbox",
+        "4:3 Letterbox",
+        "1.66:1 Widescreen",
+        "1.77:1 Widescreen",
+        "1.85:1 Widescreen",
+        "16:9 (1.78:1) Widescreen",
+        "16:9 (2.35:1) Widescreen",
+        "2.35:1 Widescreen",
+        "2.40:1 Widescreen",
+        "720p",
+        "2160 PsF 1.85:1 Widescreen",
+        "1080 PsF 16:9",
+        "2160p 4K-UHD 1.78:1 (16:9)",
+        "1080p High Definition 1.77:1",
+        "4K UHD",
+        "1080p High Definition 2.39:1"
+      ]
+    },
+    "CD_film_9300_Тип носителя": {
+      "category_code": "CD_film",
+      "attribute_id": 9300,
+      "attribute_name": "Тип носителя",
+      "is_required": false,
+      "count": 7,
+      "values": [
+        "USB-накопитель",
+        "UMD-диск",
+        "CD",
+        "3D Blu-ray",
+        "VHS (видеокассета)",
+        "Blu-ray",
+        "DVD"
+      ]
+    },
+    "VN_9300_Тип носителя": {
+      "category_code": "VN",
+      "attribute_id": 9300,
+      "attribute_name": "Тип носителя",
+      "is_required": false,
+      "count": 3,
+      "values": [
+        "Мини-винил",
+        "Виниловая пластинка",
+        "Виниловая пластинка Б/У"
+      ]
+    }
+  }
+}

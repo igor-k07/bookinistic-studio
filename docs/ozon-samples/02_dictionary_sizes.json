@@ -1,0 +1,4484 @@
+{
+  "probed_at_utc": "2026-12-06T12:02:01.262160+00:00",
+  "description_category_id": 200001485,
+  "type_id": 971445087,
+  "total_dictionary_attributes": 45,
+  "dictionaries": [
+    {
+      "attribute_id": 85,
+      "name": "Бренд",
+      "dictionary_id": 28732849,
+      "is_required": true,
+      "is_collection": false,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 6000,
+      "has_next_after_cap": true,
+      "pages_fetched": 3,
+      "sample_values": [
+        {
+          "id": 5059252,
+          "value": "Blizzard",
+          "info": "Видеоигры и игровая атрибутика",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/be08ba89-bd3a-492d-b70e-02e76d816694.jpg"
+        },
+        {
+          "id": 5061580,
+          "value": "Дрофа-Медиа",
+          "info": "Настольные игры",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/5616a1ad-0744-4243-a1ce-e61e832cf3c3.jpg"
+        },
+        {
+          "id": 5068632,
+          "value": "Bawi",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5069237,
+          "value": "Kodak",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/783fa6cc-b6ac-4857-ad4b-128bc3ecce5e.jpg"
+        },
+        {
+          "id": 5069685,
+          "value": "Министерство связи СССР",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5069918,
+          "value": "Ленизокомбинат",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5071003,
+          "value": "Ivo",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5071749,
+          "value": "Плакат",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5073356,
+          "value": "Ritzenhoff & Breker",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5073389,
+          "value": "William Levene",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5074417,
+          "value": "KEF",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/6621bcfb-4204-4f5f-b37a-cb62e9ff76dd.jpg"
+        },
+        {
+          "id": 5074585,
+          "value": "teNeues",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5074684,
+          "value": "Cutipol",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/6c20f672-894e-4efe-82b9-71b66b42e1f6.jpg"
+        },
+        {
+          "id": 5075889,
+          "value": "Jacob Zeidler & Co",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5076255,
+          "value": "The Original Book Works Limited",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5076787,
+          "value": "Ocean Extreme",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5077287,
+          "value": "Народное искусство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5077379,
+          "value": "Zyliss",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5077421,
+          "value": "Септември",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5078102,
+          "value": "Федоскино",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/13b5475e-c0f0-4f6a-8761-8871c4bbdc4b.jpg"
+        },
+        {
+          "id": 5078351,
+          "value": "Euro Album",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5079161,
+          "value": "Raphael Tuck & Sons \"Oilette\"",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5079395,
+          "value": "Dormann",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 5079826,
+          "value": "Ravensburger",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/2e23b969-4bdd-4035-93c4-2b590cc297a6.jpg"
+        },
+        {
+          "id": 5080453,
+          "value": "Sheffield",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 8229,
+      "name": "Тип",
+      "dictionary_id": 1960,
+      "is_required": true,
+      "is_collection": false,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 1,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 971445087,
+          "value": "Печатная книга",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 22232,
+      "name": "ТН ВЭД коды ЕАЭС",
+      "dictionary_id": 124412395,
+      "is_required": true,
+      "is_collection": false,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 8,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 971398231,
+          "value": "4823200009 - Бумага и картон фильтровальные, прочие",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971398241,
+          "value": "4901100000 - Книги, брошюры, листовки и аналогичные печатные издания в виде отдельных листов, сфальцованные или несфальцованные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971398242,
+          "value": "4901910000 - Прочие словари, энциклопедии и их серийные выпуски",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971398243,
+          "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971398244,
+          "value": "4902900000 - Газеты, журналы и прочие периодические издания, иллюстрированные или неиллюстрированные, содержащие или не содержащие рекламный материал",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971986204,
+          "value": "4707301000 - Старые и непроданные газеты и журналы, телефонные справочники, брошюры и печатная рекламная продукция",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972191969,
+          "value": "4904000000 - Ноты, печатные или рукописные, в переплете или непереплетенные, иллюстрированные или неиллюстрированные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972260323,
+          "value": "4905200000 - Карты географические и гидрографические или аналогичные карты всех видов, включая атласы, настенные карты, топографические планы и глобусы, отпечатанные, в виде книг",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 23273,
+      "name": "Направление",
+      "dictionary_id": 124413162,
+      "is_required": true,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 56,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 972841915,
+          "value": "Комикс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972841917,
+          "value": "Пособие для школы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972841919,
+          "value": "Бизнес",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972841922,
+          "value": "Детектив",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972841923,
+          "value": "Хобби и творчество",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972841924,
+          "value": "Драматургия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972841927,
+          "value": "Информационные технологии",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842186,
+          "value": "Красота и здоровье",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842187,
+          "value": "Любовный роман",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842189,
+          "value": "Научная и научно-популярная литература",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842191,
+          "value": "Поэзия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842192,
+          "value": "Приключения",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842193,
+          "value": "Проза",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842195,
+          "value": "Психология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842196,
+          "value": "Публицистика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842199,
+          "value": "Ужасы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842200,
+          "value": "Фантастика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842202,
+          "value": "Эпос и фольклор",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842203,
+          "value": "Фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842209,
+          "value": "Энциклопедия, справочник",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842211,
+          "value": "Право и юриспруденция",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842212,
+          "value": "Путешествия и туризм",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842216,
+          "value": "История",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842218,
+          "value": "Искусство и культура",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972842219,
+          "value": "Медицина",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 1,
+      "name": "Серия",
+      "dictionary_id": 4,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 6000,
+      "has_next_after_cap": true,
+      "pages_fetched": 3,
+      "sample_values": [
+        {
+          "id": 146220,
+          "value": "Феникс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146222,
+          "value": "Библиотека авантюрного и фантастического романа",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146224,
+          "value": "Параметры судьбы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146226,
+          "value": "Вершины",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146228,
+          "value": "История цивилизации",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146230,
+          "value": "Русская литература ХХ века",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146234,
+          "value": "Живи с умом",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146236,
+          "value": "Мастерим бумажный город",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146240,
+          "value": "Столицы туризма",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146242,
+          "value": "Уроки колдовства",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/18084ead-b141-4c8b-80aa-48858077a56c.jpg"
+        },
+        {
+          "id": 146244,
+          "value": "Это вы можете",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146246,
+          "value": "Славяне",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/32703ea2-263d-4cd5-9869-f27488739997.jpg"
+        },
+        {
+          "id": 146248,
+          "value": "Весь мир моды",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146250,
+          "value": "Millennium - Тысячелетие",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/37dcbffa-eb59-45fc-995d-2459f095a0c7.jpg"
+        },
+        {
+          "id": 146252,
+          "value": "XXL. Мужской журнал (журнал)",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146254,
+          "value": "Анатомия истории",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146256,
+          "value": "Хрестоматия школьника",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146258,
+          "value": "Коллекция Афродиты",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146260,
+          "value": "Библиотека приключений и фантастики. АСТ",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146262,
+          "value": "Библиотека журнала `Бобок`",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146264,
+          "value": "Гармония",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146266,
+          "value": "Марш Турецкого",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146270,
+          "value": "Urbi et orbi",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146272,
+          "value": "Книги нашего детства",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 146274,
+          "value": "Домашняя кладовая",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 7,
+      "name": "Издательство",
+      "dictionary_id": 7,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 6000,
+      "has_next_after_cap": true,
+      "pages_fetched": 3,
+      "sample_values": [
+        {
+          "id": 123791,
+          "value": "Не указано",
+          "info": "",
+          "picture": "https://ir.ozone.ru/multimedia/ "
+        },
+        {
+          "id": 123792,
+          "value": "Издательский дом \"Нева\"",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123793,
+          "value": "Золотой век",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123794,
+          "value": "Лимбус Пресс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123796,
+          "value": "Филинъ",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123797,
+          "value": "ГРИФ-Ф Лтд.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123798,
+          "value": "ИКПА",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123799,
+          "value": "Объединение ЛК",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123800,
+          "value": "Вагриус",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/92d86b4d-5327-4b7c-b979-e3ade2b10f7f.jpg"
+        },
+        {
+          "id": 123801,
+          "value": "Оболонь",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123802,
+          "value": "Юридическая литература",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123804,
+          "value": "Зевс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123805,
+          "value": "Сигма-пресс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123806,
+          "value": "Аэлита",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123807,
+          "value": "Аквариум ЛТД",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123808,
+          "value": "Глаголъ",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123809,
+          "value": "БАДППР",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123810,
+          "value": "КАПИК",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123811,
+          "value": "Прапор",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123812,
+          "value": "Центрполиграф",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123813,
+          "value": "Улей",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123815,
+          "value": "АСТ",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/467b1325-467f-428e-b5f3-05a1d99e9e22.jpg"
+        },
+        {
+          "id": 123816,
+          "value": "Аквилон",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123817,
+          "value": "Совэкспорткнига",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 123818,
+          "value": "PIDP Inc.",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 105,
+      "name": "Автор",
+      "dictionary_id": 9,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 6000,
+      "has_next_after_cap": true,
+      "pages_fetched": 3,
+      "sample_values": [
+        {
+          "id": 411840,
+          "value": "Дмитриева О.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 411871,
+          "value": "Порошина Наталья",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 411886,
+          "value": "Радзинский Эдвард Станиславович",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/0f43a3d8-171e-4f2d-a8ad-b19a56ad1bae.jpg"
+        },
+        {
+          "id": 411906,
+          "value": "Некрасов В.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 411939,
+          "value": "Жилин А.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 411973,
+          "value": "Рязанов Эльдар Александрович",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/7fc5f55d-6b3f-4a93-aa1a-209e4e8e4c6c.jpg"
+        },
+        {
+          "id": 412003,
+          "value": "Саган Франсуаза",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/bfe5c2b8-5988-4333-9ea9-d0f9610e813a.jpg"
+        },
+        {
+          "id": 412057,
+          "value": "Таривердиев Микаэл",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/e24f70a6-e43f-425f-ab1e-53b810f68d98.jpg"
+        },
+        {
+          "id": 412267,
+          "value": "Аркетт Розанна",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/6e70096e-ed1e-43cb-9289-f9745de197be.jpg"
+        },
+        {
+          "id": 412385,
+          "value": "Льоса Луис",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412433,
+          "value": "Харра Верна",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412467,
+          "value": "Литтл Кэрол",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412498,
+          "value": "Раскин Сюзан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412531,
+          "value": "Бауэр Ганс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412563,
+          "value": "Кэш Джим",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412597,
+          "value": "Эппс - младший Джек",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412632,
+          "value": "Батлер Билл",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412698,
+          "value": "Петруччелли Кирк М.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412762,
+          "value": "Конти Уолт",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412794,
+          "value": "Нельсон Джон",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412992,
+          "value": "Трехо Дэнни",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/ab3b23de-4e5b-45cf-ae7a-f7258095cc2e.jpg"
+        },
+        {
+          "id": 413059,
+          "value": "Келли Брайан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413114,
+          "value": "Пиплз Дэвид",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413145,
+          "value": "Кроненвет Джордан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413192,
+          "value": "Полл Лоуренс Г.",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 112,
+      "name": "Переводчик",
+      "dictionary_id": 9,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 6000,
+      "has_next_after_cap": true,
+      "pages_fetched": 3,
+      "sample_values": [
+        {
+          "id": 411840,
+          "value": "Дмитриева О.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412030,
+          "value": "Писарев Игорь А.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412267,
+          "value": "Аркетт Розанна",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/6e70096e-ed1e-43cb-9289-f9745de197be.jpg"
+        },
+        {
+          "id": 412385,
+          "value": "Льоса Луис",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412433,
+          "value": "Харра Верна",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412467,
+          "value": "Литтл Кэрол",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412498,
+          "value": "Раскин Сюзан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412531,
+          "value": "Бауэр Ганс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412563,
+          "value": "Кэш Джим",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412597,
+          "value": "Эппс - младший Джек",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412698,
+          "value": "Петруччелли Кирк М.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412762,
+          "value": "Конти Уолт",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412794,
+          "value": "Нельсон Джон",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413114,
+          "value": "Пиплз Дэвид",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413145,
+          "value": "Кроненвет Джордан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413192,
+          "value": "Полл Лоуренс Г.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413272,
+          "value": "Юричич Ричард",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413290,
+          "value": "Драйер Дэвид",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413416,
+          "value": "Олмос Эдвард Джеймс",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/65271a44-6d7a-4898-a622-17700152b9a1.jpg"
+        },
+        {
+          "id": 413654,
+          "value": "Дрейк Миллер",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413686,
+          "value": "Суини Мэтт",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413818,
+          "value": "Сильверстоун Алисия",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/cf48b097-8156-4b35-81ee-14a4968e18b1.jpg"
+        },
+        {
+          "id": 413984,
+          "value": "Шумахер Джоэл",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/9cc4d3ab-b9a3-4262-9483-da0184341263.jpg"
+        },
+        {
+          "id": 414058,
+          "value": "Голдсмен Акива",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 414194,
+          "value": "Линг Барбара",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 118,
+      "name": "Иллюстратор",
+      "dictionary_id": 9,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 6000,
+      "has_next_after_cap": true,
+      "pages_fetched": 3,
+      "sample_values": [
+        {
+          "id": 411840,
+          "value": "Дмитриева О.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 411906,
+          "value": "Некрасов В.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 411939,
+          "value": "Жилин А.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412385,
+          "value": "Льоса Луис",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412433,
+          "value": "Харра Верна",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412467,
+          "value": "Литтл Кэрол",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412498,
+          "value": "Раскин Сюзан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412531,
+          "value": "Бауэр Ганс",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412563,
+          "value": "Кэш Джим",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412597,
+          "value": "Эппс - младший Джек",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412632,
+          "value": "Батлер Билл",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412698,
+          "value": "Петруччелли Кирк М.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412762,
+          "value": "Конти Уолт",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 412794,
+          "value": "Нельсон Джон",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413114,
+          "value": "Пиплз Дэвид",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413145,
+          "value": "Кроненвет Джордан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413192,
+          "value": "Полл Лоуренс Г.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413272,
+          "value": "Юричич Ричард",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413290,
+          "value": "Драйер Дэвид",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413416,
+          "value": "Олмос Эдвард Джеймс",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/65271a44-6d7a-4898-a622-17700152b9a1.jpg"
+        },
+        {
+          "id": 413654,
+          "value": "Дрейк Миллер",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413686,
+          "value": "Суини Мэтт",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 413818,
+          "value": "Сильверстоун Алисия",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/cf48b097-8156-4b35-81ee-14a4968e18b1.jpg"
+        },
+        {
+          "id": 413984,
+          "value": "Шумахер Джоэл",
+          "info": "",
+          "picture": "https://cdn1.ozonusercontent.com/s3/product-service-meta-media/9cc4d3ab-b9a3-4262-9483-da0184341263.jpg"
+        },
+        {
+          "id": 414058,
+          "value": "Голдсмен Акива",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 4189,
+      "name": "Язык издания",
+      "dictionary_id": 1390,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 139,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 57293,
+          "value": "Английский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57294,
+          "value": "Русский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57295,
+          "value": "Французский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57296,
+          "value": "Немецкий",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57297,
+          "value": "Итальянский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57298,
+          "value": "Испанский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57299,
+          "value": "Не указан",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57300,
+          "value": "Латинский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57301,
+          "value": "Португальский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57302,
+          "value": "Польский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57303,
+          "value": "Украинский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57304,
+          "value": "Датский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57305,
+          "value": "Чешский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57306,
+          "value": "Венгерский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57307,
+          "value": "Шведский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57308,
+          "value": "Нидерландский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57309,
+          "value": "Японский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57310,
+          "value": "Идиш",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57311,
+          "value": "Китайский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57312,
+          "value": "Турецкий",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57313,
+          "value": "Арабский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57314,
+          "value": "Древнегреческий",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57315,
+          "value": "Иврит",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57316,
+          "value": "Румынский",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 57317,
+          "value": "Эстонский",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 4389,
+      "name": "Страна-изготовитель",
+      "dictionary_id": 1935,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 267,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 90295,
+          "value": "Россия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90296,
+          "value": "Китай",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90297,
+          "value": "Не указана",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90298,
+          "value": "Италия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90299,
+          "value": "США",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90300,
+          "value": "Германия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90302,
+          "value": "Великобритания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90303,
+          "value": "Европейский Союз",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90304,
+          "value": "Франция",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90305,
+          "value": "Турция",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90306,
+          "value": "Япония",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90307,
+          "value": "Австрия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90308,
+          "value": "СССР",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90309,
+          "value": "Испания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90310,
+          "value": "Польша",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90311,
+          "value": "Корея",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90312,
+          "value": "Индия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90313,
+          "value": "Молдова",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90314,
+          "value": "Канада",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90315,
+          "value": "Бразилия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90316,
+          "value": "Дания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90317,
+          "value": "Китай (Тайвань)",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90318,
+          "value": "Бельгия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90319,
+          "value": "Украина",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 90320,
+          "value": "Китай (Гонконг)",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 8857,
+      "name": "Сохранность книги",
+      "dictionary_id": 540,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 5,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 28288,
+          "value": "Отличная",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28289,
+          "value": "Очень хорошая",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28290,
+          "value": "Плохая",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28291,
+          "value": "Удовлетворительная",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28292,
+          "value": "Хорошая",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 8862,
+      "name": "Возрастные ограничения",
+      "dictionary_id": 566,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 5,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 28692,
+          "value": "0+",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28694,
+          "value": "12+",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28698,
+          "value": "16+",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28700,
+          "value": "18+",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 28708,
+          "value": "6+",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9205,
+      "name": "Направление бизнес-литературы",
+      "dictionary_id": 1841,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 15,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 82668,
+          "value": "Налогообложение",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82669,
+          "value": "Недвижимость",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82670,
+          "value": "Менеджмент и управление",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82675,
+          "value": "Страхование",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82677,
+          "value": "Бухгалтерский учет",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82679,
+          "value": "Бизнес образование и развитие карьеры",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82680,
+          "value": "Истории успеха",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82681,
+          "value": "Инвестиции",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82682,
+          "value": "Личные финансы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82683,
+          "value": "Маркетинг и продажи",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882640,
+          "value": "Делопроизводство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882641,
+          "value": "Электронная коммерция",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882643,
+          "value": "Управление качеством. Инновации",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863358,
+          "value": "Банковское дело",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863359,
+          "value": "Реклама и PR",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9207,
+      "name": "Направление комиксов",
+      "dictionary_id": 1888,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 15,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 85979,
+          "value": "Исторические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 85980,
+          "value": "Конец света",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 85981,
+          "value": "Манга",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 85982,
+          "value": "Романтические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 85983,
+          "value": "Супергерои",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 85984,
+          "value": "Фантастика и фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628850,
+          "value": "Эротические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628851,
+          "value": "Российские комиксы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628852,
+          "value": "Графические романы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970884319,
+          "value": "Образовательные комиксы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970939232,
+          "value": "Триллеры и ужасы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970939824,
+          "value": "Драма",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970939825,
+          "value": "Комедия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970939826,
+          "value": "Нон-фикшн",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970943658,
+          "value": "Приключения",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9208,
+      "name": "Направление книг о путешествиях",
+      "dictionary_id": 1954,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 32,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 91088,
+          "value": "Польша",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91089,
+          "value": "Нидерланды",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91090,
+          "value": "Россия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91091,
+          "value": "Прибалтика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91092,
+          "value": "Кипр",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91094,
+          "value": "Латинская Америка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91095,
+          "value": "Китай",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91096,
+          "value": "Франция",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91097,
+          "value": "Украина",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91098,
+          "value": "Швейцария",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91099,
+          "value": "Чехия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91100,
+          "value": "США",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91101,
+          "value": "Скандинавия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91102,
+          "value": "Турция",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91103,
+          "value": "Таиланд",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91104,
+          "value": "Великобритания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91105,
+          "value": "Болгария",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91106,
+          "value": "Германия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91107,
+          "value": "Вся Европа",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91108,
+          "value": "Австрия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91109,
+          "value": "Австралия и Океания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91110,
+          "value": "Африка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91111,
+          "value": "Азия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91112,
+          "value": "Индия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 91113,
+          "value": "Заметки о путешествиях",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9236,
+      "name": "Тип книги",
+      "dictionary_id": 222947,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 3,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 15632816,
+          "value": "Печатная книга",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 15632820,
+          "value": "Букинистика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970681437,
+          "value": "Second-hand книга",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9356,
+      "name": "Тип обложки",
+      "dictionary_id": 1712,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 16,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 75705,
+          "value": "Мягкая обложка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75706,
+          "value": "Твердый переплет",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75708,
+          "value": "Твердый переплет, суперобложка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75710,
+          "value": "Интегральный переплет",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75711,
+          "value": "Тканевый переплет",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75712,
+          "value": "Листовое издание",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75714,
+          "value": "Обложка с клапанами",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75716,
+          "value": "Кожаный переплет",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75718,
+          "value": "Мягкая обложка, суперобложка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75719,
+          "value": "Тканевый переплет, суперобложка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75727,
+          "value": "Медный переплет",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75740,
+          "value": "Интегральный переплет, суперобложка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 75748,
+          "value": "Обложка с клапанами, суперобложка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971942706,
+          "value": "Блок для переплета",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972061088,
+          "value": "Полукожаный переплет",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972890093,
+          "value": "Бумвинил",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9902,
+      "name": "Вселенная для комиксов",
+      "dictionary_id": 30855486,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 20,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970628829,
+          "value": "Marvel",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628830,
+          "value": "DC",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628831,
+          "value": "Bubble",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628832,
+          "value": "Disney",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628833,
+          "value": "Vertigo",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628834,
+          "value": "Valiant",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628835,
+          "value": "Dark Horse",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628836,
+          "value": "Image",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628837,
+          "value": "Mirage Studios",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628838,
+          "value": "Boom! Studios",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628839,
+          "value": "IDW Publishing",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628841,
+          "value": "Рик и Морти",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628842,
+          "value": "Ходячие мертвецы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628843,
+          "value": "Звездные войны (Star Wars)",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628844,
+          "value": "Ривердейл",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628845,
+          "value": "Аватар",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628847,
+          "value": "Гравити Фолз (Gravity Falls)",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970628853,
+          "value": "Время Приключений (Adventure Time)",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970658824,
+          "value": "Пацаны (The Boys)",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970659616,
+          "value": "Хранители (Watchmen)",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9945,
+      "name": "Направление в саморазвитии и психологии",
+      "dictionary_id": 31931504,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 16,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970636682,
+          "value": "Психология любви и отношений",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970636683,
+          "value": "Детская психология и воспитание",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970636684,
+          "value": "Психология коммуникации",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970636685,
+          "value": "Управление стрессом",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970636686,
+          "value": "Арт-терапия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970636687,
+          "value": "Психология счастья",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867606,
+          "value": "Психосоматика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970887138,
+          "value": "НЛП и гипноз",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083509,
+          "value": "Мотивация",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083511,
+          "value": "Развитие мозга и памяти",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083512,
+          "value": "Личная эффективность",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083513,
+          "value": "Переговоры и публичные выступления",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083514,
+          "value": "Тайм-менеджмент",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083515,
+          "value": "Эмоциональный интеллект",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083516,
+          "value": "Самооценка и уверенность в себе",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083517,
+          "value": "Лидерство",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9960,
+      "name": "Направление в истории",
+      "dictionary_id": 32324470,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 11,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970637810,
+          "value": "История Древней Руси",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970637811,
+          "value": "История России XIX - начала XX вв",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970637812,
+          "value": "История России до XIX века",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970637813,
+          "value": "История СССР",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970637814,
+          "value": "Современная история России c 1991 г.",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970638012,
+          "value": "Альтернативная история",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678714,
+          "value": "История войн",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970693078,
+          "value": "Античная история",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882662,
+          "value": "Всемирная история",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882663,
+          "value": "История городов и краеведение",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972862979,
+          "value": "Археология",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9985,
+      "name": "Направление в религии",
+      "dictionary_id": 33268839,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 7,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662283,
+          "value": "Христианство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662284,
+          "value": "Ислам",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662285,
+          "value": "Буддизм",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662286,
+          "value": "Иудаизм",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867602,
+          "value": "Религиозные исследования",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867605,
+          "value": "Другие религии",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882670,
+          "value": "Библия. Книги Священного Писания",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9986,
+      "name": "Направление в компьютерной литературе",
+      "dictionary_id": 33267732,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 17,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662273,
+          "value": "Разработка и алгоритмы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662274,
+          "value": "Программирование",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662275,
+          "value": "Графика. Дизайн. Проектирование",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662276,
+          "value": "Анализ данных",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662277,
+          "value": "Базы данных",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662278,
+          "value": "Компьютерные сети",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662279,
+          "value": "Операционные системы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662280,
+          "value": "1С",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662281,
+          "value": "Информационная безопасность",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662282,
+          "value": "Руководства по пользованию программами",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867593,
+          "value": "Машинное обучение",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867594,
+          "value": "Блоги и социальные сети",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867595,
+          "value": "Компьютерные игры",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867596,
+          "value": "Веб-разработка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882646,
+          "value": "Компьютерное железо",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863356,
+          "value": "Менеджмент в IT",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863357,
+          "value": "Искусственный интеллект",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9987,
+      "name": "Направление в публицистике",
+      "dictionary_id": 33270807,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 4,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662315,
+          "value": "Журналистские расследования",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662319,
+          "value": "Эссе и статьи",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970696473,
+          "value": "Интервью",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972078349,
+          "value": "Цитаты и афоризмы",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9988,
+      "name": "Направление в кулинарных книгах",
+      "dictionary_id": 33272801,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 18,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662330,
+          "value": "Напитки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662331,
+          "value": "Кухни мира",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672799,
+          "value": "Выпечка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672800,
+          "value": "Десерты",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672801,
+          "value": "Салаты",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672802,
+          "value": "Закуски",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672803,
+          "value": "Супы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672806,
+          "value": "Соусы. Специи",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672807,
+          "value": "Вегетарианская кухня",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672808,
+          "value": "Фитнес-рецепты",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672809,
+          "value": "Горячие блюда",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672810,
+          "value": "Праздничные блюда",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672811,
+          "value": "Консервирование",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672812,
+          "value": "Блюда на каждый день",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672822,
+          "value": "Восточная кухня",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672823,
+          "value": "Европейская кухня",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672825,
+          "value": "Русская кухня",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867597,
+          "value": "Детское питание",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9990,
+      "name": "Направление в искусстве и культуре",
+      "dictionary_id": 33277296,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 12,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662345,
+          "value": "Живопись и скульптура",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662347,
+          "value": "Музыка и хореография",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662348,
+          "value": "Фотография",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662349,
+          "value": "Кино",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662351,
+          "value": "Музеи",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662352,
+          "value": "Театр",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678687,
+          "value": "Альбомы по искусству",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678688,
+          "value": "Архитектура",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678699,
+          "value": "Рисунок и графика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678700,
+          "value": "Декоративно-прикладное искусство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678701,
+          "value": "Культурология и искусствоведение",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678708,
+          "value": "Ноты",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9991,
+      "name": "Направление в эзотерике и спиритизме",
+      "dictionary_id": 33278088,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 15,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662355,
+          "value": "Эзотерические учения",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662356,
+          "value": "Астрология. Гороскопы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662357,
+          "value": "Нумерология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662358,
+          "value": "Гадание на картах. Таро",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662359,
+          "value": "Гадание на рунах",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662360,
+          "value": "Хиромантия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662361,
+          "value": "Магия и колдовство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662362,
+          "value": "Паранормальные явления",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662363,
+          "value": "Духовные практики",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867609,
+          "value": "Фэн-шуй",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867610,
+          "value": "Пророчества и предсказания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867611,
+          "value": "Парапсихология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867612,
+          "value": "Оккультизм",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882649,
+          "value": "Целительство и рэйки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882650,
+          "value": "Толкование снов. Сонники",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 9992,
+      "name": "Направление в хобби и творчестве",
+      "dictionary_id": 33284837,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 14,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662372,
+          "value": "Шитье, вышивка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662373,
+          "value": "Вязание",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662375,
+          "value": "Изготовление кукол и игрушек",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662378,
+          "value": "Бисероплетение",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662589,
+          "value": "Работы по дереву и металлу",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662593,
+          "value": "Скрапбукинг",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662594,
+          "value": "Рисование",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662595,
+          "value": "Охота и рыбалка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662599,
+          "value": "Коллекционирование",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672765,
+          "value": "Рукоделие и творчество",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882664,
+          "value": "Кроссворды. Сканворды. Головоломки. Игры",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970967187,
+          "value": "Ремонт и эксплуатация автомобилей",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972096320,
+          "value": "Фото- и видеосъемка",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863360,
+          "value": "Шахматы и шашки",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 10038,
+      "name": "Направление в красоте, здоровье, спорте",
+      "dictionary_id": 35964853,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 8,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970672831,
+          "value": "Спорт и фитнес",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672845,
+          "value": "Йога и медитация",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672846,
+          "value": "Диеты и правильное питание",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672848,
+          "value": "Мода и стиль",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672849,
+          "value": "Имидж и уход",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970678755,
+          "value": "Борьба с вредными привычками",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970895726,
+          "value": "Секс и эротика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863355,
+          "value": "Этикет",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 10177,
+      "name": "Направление в научной и научно-популярной литературе",
+      "dictionary_id": 35969073,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 13,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970672855,
+          "value": "Математика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672856,
+          "value": "Естественные науки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672857,
+          "value": "Биологические науки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672858,
+          "value": "Науки о Земле",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672859,
+          "value": "Физика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672860,
+          "value": "Химия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672861,
+          "value": "Экология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672862,
+          "value": "Гуманитарные науки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672865,
+          "value": "Философские науки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672866,
+          "value": "Филологические науки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672874,
+          "value": "Социальные науки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970672887,
+          "value": "Технические науки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970884574,
+          "value": "Сельскохозяйственные науки",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 10310,
+      "name": "Направление энциклопедий, справочников",
+      "dictionary_id": 1967,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 22,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 104576,
+          "value": "Универсальные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104577,
+          "value": "Аграрные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104578,
+          "value": "Биографические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104579,
+          "value": "Биологические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104580,
+          "value": "Богословские",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104581,
+          "value": "Военные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104582,
+          "value": "Географические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104583,
+          "value": "Горные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104585,
+          "value": "Искусствоведческие",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104586,
+          "value": "Исторические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104587,
+          "value": "Лингвистические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104588,
+          "value": "Литературные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104589,
+          "value": "Математические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104590,
+          "value": "Медицинские",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104591,
+          "value": "Мифологические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104592,
+          "value": "Региональные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104593,
+          "value": "Спортивные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104594,
+          "value": "Технические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104595,
+          "value": "Физические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104596,
+          "value": "Философские",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104597,
+          "value": "Химические",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 104598,
+          "value": "Юридические",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 10329,
+      "name": "Направление в юридической литературе",
+      "dictionary_id": 33359657,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 22,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970662676,
+          "value": "Правила дорожного движения",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662681,
+          "value": "Налоговое право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662684,
+          "value": "Таможенное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662687,
+          "value": "Административное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662689,
+          "value": "Гражданское право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662690,
+          "value": "Жилищное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662691,
+          "value": "Земельное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662692,
+          "value": "Конституционное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662693,
+          "value": "Международное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662694,
+          "value": "Государственное и муниципальное управление",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662695,
+          "value": "Охрана труда",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662698,
+          "value": "Теория и история государства и права",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662699,
+          "value": "Трудовое право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970662700,
+          "value": "Уголовное и уголовно-исполнительное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867608,
+          "value": "Криминалистика и правоохранительные органы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882675,
+          "value": "Финансовое право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882676,
+          "value": "Судебная система",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882677,
+          "value": "Экологическое право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972862893,
+          "value": "Интеллектуальное право",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972862951,
+          "value": "Особые виды права",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972862954,
+          "value": "Правоведение",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972862955,
+          "value": "Семейное право",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 10435,
+      "name": "Соответствие стандарту (ФГОС)",
+      "dictionary_id": 1835,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 2,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 82352,
+          "value": "Да",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 82353,
+          "value": "Нет",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 10755,
+      "name": "Тип бумаги в книге",
+      "dictionary_id": 52314701,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 12,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970742421,
+          "value": "Газетная",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970742422,
+          "value": "Дизайнерская",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970742423,
+          "value": "Картон",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970742425,
+          "value": "Мелованная глянцевая",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970742426,
+          "value": "Мелованная матовая",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970742427,
+          "value": "Офсетная",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970742430,
+          "value": "Самоклеющаяся",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970742432,
+          "value": "Типографская",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970859384,
+          "value": "Пухлая",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971154990,
+          "value": "Влагостойкая",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971949006,
+          "value": "Вторичной переработки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972147771,
+          "value": "Картографическая",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 11154,
+      "name": "Направление в фэнтези",
+      "dictionary_id": 60557089,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 8,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970797897,
+          "value": "Городское фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970797898,
+          "value": "Историческое фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970797899,
+          "value": "Любовное фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970797900,
+          "value": "Темное фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970797901,
+          "value": "ЛитРПГ (LitRPG)",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882565,
+          "value": "Героическое фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882566,
+          "value": "Юмористическое фэнтези",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972268367,
+          "value": "Славянское фэнтази",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 11158,
+      "name": "Направление в фантастике",
+      "dictionary_id": 60591180,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 8,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970798135,
+          "value": "Киберпанк",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970798136,
+          "value": "Стимпанк",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970798137,
+          "value": "Альтернативная история",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882568,
+          "value": "Современная фантастика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882569,
+          "value": "Классическая фантастика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970882570,
+          "value": "Боевая фантастика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970988673,
+          "value": "Научная фантастика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970988674,
+          "value": "Социальная фантастика",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 11205,
+      "name": "Направление в сентиментальной прозе",
+      "dictionary_id": 61296664,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 4,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970800409,
+          "value": "Любовные романы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970800412,
+          "value": "Романтические комедии",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970800416,
+          "value": "Эротические романы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970867613,
+          "value": "Любовно-исторические романы",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 11210,
+      "name": "Направление в поэзии",
+      "dictionary_id": 61439403,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 4,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970801052,
+          "value": "Японская поэзия, хокку",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971426590,
+          "value": "Античная поэзия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971426591,
+          "value": "Классическая поэзия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971426593,
+          "value": "Современная поэзия",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 11211,
+      "name": "Направление в фольклоре",
+      "dictionary_id": 61441981,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 5,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970801110,
+          "value": "Пословицы и поговорки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970801111,
+          "value": "Сказки",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970801112,
+          "value": "Мифы и легенды",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972078346,
+          "value": "Анекдоты",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972083102,
+          "value": "Тосты",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 12604,
+      "name": "Язык программирования",
+      "dictionary_id": 78600057,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 37,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 970890554,
+          "value": "Java",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890555,
+          "value": "C",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890556,
+          "value": "Python",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890557,
+          "value": "C++",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890558,
+          "value": "C#",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890559,
+          "value": "Visual Basic .NET",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890560,
+          "value": "JavaScript",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890561,
+          "value": "PHP",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890562,
+          "value": "Swift",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890563,
+          "value": "SQL",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890564,
+          "value": "Ruby",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890565,
+          "value": "Delphi/Object Pascal",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890566,
+          "value": "Objective-C",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890567,
+          "value": "Go",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890568,
+          "value": "Assembly",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890569,
+          "value": "Visual Basic",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890570,
+          "value": "D",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890571,
+          "value": "R",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890572,
+          "value": "Perl",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890573,
+          "value": "MATLAB",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890574,
+          "value": "Lua",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890575,
+          "value": "Node.js",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890576,
+          "value": "HTML/CSS",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890577,
+          "value": "Bash/Shell/PowerShell",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 970890578,
+          "value": "TypeScript",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 22278,
+      "name": "Направление в прозе",
+      "dictionary_id": 124412435,
+      "is_required": false,
+      "is_collection": true,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 6,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 971426604,
+          "value": "Античная проза",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971426605,
+          "value": "Историческая проза",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971426606,
+          "value": "Классическая проза",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971426607,
+          "value": "Проза XX века",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971426608,
+          "value": "Современная проза",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971751484,
+          "value": "Юмор и сатира",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 22391,
+      "name": "Целевая аудитория литературы",
+      "dictionary_id": 124412502,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 2,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 971457441,
+          "value": "Для взрослых",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971457442,
+          "value": "Для детей",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 22839,
+      "name": "Направление в медицине",
+      "dictionary_id": 124412876,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 33,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 971935087,
+          "value": "Акушерство и гинекология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935088,
+          "value": "Гастроэнтерология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935089,
+          "value": "Инфекционные болезни",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935090,
+          "value": "Кардиология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935091,
+          "value": "Дерматология и венерология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935093,
+          "value": "Оториноларингология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935094,
+          "value": "Лучевая диагностика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935096,
+          "value": "Наркология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935097,
+          "value": "Неврология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935098,
+          "value": "Онкология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935099,
+          "value": "Офтальмология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935100,
+          "value": "Педиатрия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935101,
+          "value": "Психиатрия и психотерапия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935103,
+          "value": "Пульмонология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935104,
+          "value": "Сексология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935105,
+          "value": "Сестринское дело",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935106,
+          "value": "Стоматология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935107,
+          "value": "Судебная медицина",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935108,
+          "value": "Урология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935109,
+          "value": "Хирургия и ортопедия",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 971935110,
+          "value": "Эндокринология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972269100,
+          "value": "Фармакология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972269277,
+          "value": "Ветеринария",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972889201,
+          "value": "Анестезиология и реаниматология",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972889213,
+          "value": "Лабораторная диагностика",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 23341,
+      "name": "Направление в книгах о доме и саде",
+      "dictionary_id": 124413219,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": false,
+      "http_status": 200,
+      "fetched_count": 11,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 972863287,
+          "value": "Домашние животные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863288,
+          "value": "Комнатные растения",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863289,
+          "value": "Сад и огород",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863290,
+          "value": "Интерьер и дизайн",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863291,
+          "value": "Ремонт и строительство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863292,
+          "value": "Флористика",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863293,
+          "value": "Домоводство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863294,
+          "value": "Ландшафтный дизайн",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863295,
+          "value": "Пчеловодство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863296,
+          "value": "Сельское хозяйство",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 972863297,
+          "value": "Животноводство",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    },
+    {
+      "attribute_id": 23541,
+      "name": "ОКПД2",
+      "dictionary_id": 124413379,
+      "is_required": false,
+      "is_collection": false,
+      "category_dependent": true,
+      "http_status": 200,
+      "fetched_count": 12,
+      "has_next_after_cap": false,
+      "pages_fetched": 1,
+      "sample_values": [
+        {
+          "id": 973012180,
+          "value": "58.11.11.000 - Учебники печатные общеобразовательного назначения",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012181,
+          "value": "58.11.12.000 - Книги печатные профессиональные, технические и научные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012182,
+          "value": "58.11.13.000 - Книги печатные для детей",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012183,
+          "value": "58.11.14.000 - Словари и энциклопедии печатные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012184,
+          "value": "58.11.15.000 - Атласы и прочие книги с картами печатные",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012186,
+          "value": "58.11.19.000 - Книги, брошюры, листовки печатные прочие и подобные печатные материалы",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012200,
+          "value": "58.12.10.000 - Справочники адресные и списки адресатов, печатные или на физических носителях",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012207,
+          "value": "58.14.11.110 - Журналы печатные для детей",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012209,
+          "value": "58.14.11.190 - Журналы печатные и периодические издания общего интереса прочие",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012210,
+          "value": "58.14.12.000 - Бизнес-журналы, профессиональные и академические журналы и периодические издания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012211,
+          "value": "58.14.19.000 - Журналы печатные прочие и периодические издания",
+          "info": "",
+          "picture": ""
+        },
+        {
+          "id": 973012226,
+          "value": "58.19.19.190 - Продукция издательская печатная прочая, не включенная в другие группировки",
+          "info": "",
+          "picture": ""
+        }
+      ]
+    }
+  ]
+}

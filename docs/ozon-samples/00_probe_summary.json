@@ -1,0 +1,346 @@
+{
+  "blocks_completed": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "5b"
+  ],
+  "categories": {
+    "BK": {
+      "description_category_id": 200001485,
+      "type_id": 971445087,
+      "label": "Книги > Букинистические издания (1942-2010 гг.) > Печатная книга",
+      "total_attributes": 68,
+      "required_attributes": [
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        },
+        {
+          "id": 85,
+          "name": "Бренд",
+          "dictionary_id": 28732849
+        },
+        {
+          "id": 23273,
+          "name": "Направление",
+          "dictionary_id": 124413162
+        },
+        {
+          "id": 4180,
+          "name": "Название",
+          "dictionary_id": 0
+        },
+        {
+          "id": 4182,
+          "name": "Автор на обложке",
+          "dictionary_id": 0
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        }
+      ]
+    },
+    "BK_antique": {
+      "description_category_id": 200001486,
+      "type_id": 971445087,
+      "label": "Книги > Антикварные издания (до 1941 г. включительно) > Печатная книга",
+      "total_attributes": 39,
+      "required_attributes": [
+        {
+          "id": 85,
+          "name": "Бренд",
+          "dictionary_id": 28732849
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 4182,
+          "name": "Автор на обложке",
+          "dictionary_id": 0
+        },
+        {
+          "id": 4180,
+          "name": "Название",
+          "dictionary_id": 0
+        },
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        }
+      ]
+    },
+    "BK_modern": {
+      "description_category_id": 200001483,
+      "type_id": 971445087,
+      "label": "Книги > Современные печатные издания (с 2011 г.) > Печатная книга",
+      "total_attributes": 75,
+      "required_attributes": [
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        },
+        {
+          "id": 4184,
+          "name": "ISBN",
+          "dictionary_id": 0
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 4182,
+          "name": "Автор на обложке",
+          "dictionary_id": 0
+        },
+        {
+          "id": 4180,
+          "name": "Название",
+          "dictionary_id": 0
+        },
+        {
+          "id": 85,
+          "name": "Бренд",
+          "dictionary_id": 28732849
+        },
+        {
+          "id": 23273,
+          "name": "Направление",
+          "dictionary_id": 124413162
+        }
+      ]
+    },
+    "CD": {
+      "description_category_id": 46590429,
+      "type_id": 392547272,
+      "label": "Кино, музыка, видеоигры, софт > Музыкальный диск",
+      "total_attributes": 33,
+      "required_attributes": [
+        {
+          "id": 23536,
+          "name": "Нужен код маркировки",
+          "dictionary_id": 0
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        }
+      ]
+    },
+    "CD_film": {
+      "description_category_id": 46590429,
+      "type_id": 392638730,
+      "label": "Кино, музыка, видеоигры, софт > Фильм",
+      "total_attributes": 45,
+      "required_attributes": [
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 23536,
+          "name": "Нужен код маркировки",
+          "dictionary_id": 0
+        }
+      ]
+    },
+    "CS": {
+      "description_category_id": 17028647,
+      "type_id": 970892542,
+      "label": "Электроника > Аксессуары для фото- и видеотехники > Аудиокассета",
+      "total_attributes": 31,
+      "required_attributes": [
+        {
+          "id": 23536,
+          "name": "Нужен код маркировки",
+          "dictionary_id": 0
+        },
+        {
+          "id": 85,
+          "name": "Бренд",
+          "dictionary_id": 28732849
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        }
+      ]
+    },
+    "CS_video": {
+      "description_category_id": 17028647,
+      "type_id": 970892543,
+      "label": "Электроника > Аксессуары для фото- и видеотехники > Видеокассета",
+      "total_attributes": 31,
+      "required_attributes": [
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        },
+        {
+          "id": 23536,
+          "name": "Нужен код маркировки",
+          "dictionary_id": 0
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 85,
+          "name": "Бренд",
+          "dictionary_id": 28732849
+        }
+      ]
+    },
+    "MG": {
+      "description_category_id": 200001485,
+      "type_id": 971445088,
+      "label": "Книги > Букинистические издания (1942-2010 гг.) > Журнал",
+      "total_attributes": 40,
+      "required_attributes": [
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 85,
+          "name": "Бренд",
+          "dictionary_id": 28732849
+        },
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        },
+        {
+          "id": 4180,
+          "name": "Название",
+          "dictionary_id": 0
+        }
+      ]
+    },
+    "MG_modern": {
+      "description_category_id": 200001483,
+      "type_id": 971445088,
+      "label": "Книги > Современные печатные издания (с 2011 г.) > Журнал",
+      "total_attributes": 38,
+      "required_attributes": [
+        {
+          "id": 4180,
+          "name": "Название",
+          "dictionary_id": 0
+        },
+        {
+          "id": 22443,
+          "name": "Номер выпуска",
+          "dictionary_id": 0
+        },
+        {
+          "id": 22440,
+          "name": "ISSN",
+          "dictionary_id": 0
+        },
+        {
+          "id": 85,
+          "name": "Бренд",
+          "dictionary_id": 28732849
+        },
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        },
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        }
+      ]
+    },
+    "VN": {
+      "description_category_id": 46590429,
+      "type_id": 971888493,
+      "label": "Кино, музыка, видеоигры, софт > Пластинка виниловая",
+      "total_attributes": 35,
+      "required_attributes": [
+        {
+          "id": 22232,
+          "name": "ТН ВЭД коды ЕАЭС",
+          "dictionary_id": 124412395
+        },
+        {
+          "id": 8229,
+          "name": "Тип",
+          "dictionary_id": 1960
+        },
+        {
+          "id": 23536,
+          "name": "Нужен код маркировки",
+          "dictionary_id": 0
+        }
+      ]
+    }
+  },
+  "key_permissions": {
+    "/v1/description-category/tree": true,
+    "/v1/description-category/attribute": true,
+    "/v1/description-category/attribute/values": true,
+    "/v1/description-category/attribute/values/search": true,
+    "/v3/product/list": true,
+    "/v3/product/info/list": true,
+    "/v4/product/info/attributes": true,
+    "/v1/product/info/description": true,
+    "/v2/product/pictures/info": true,
+    "/v3/product/import": true,
+    "/v1/product/import/info": true,
+    "/v1/product/import/prices": true,
+    "/v1/product/archive": true,
+    "/v1/product/unarchive": true,
+    "/v1/product/update/offer-id": true,
+    "/v1/product/pictures/import": false
+  },
+  "verified_constraints": {
+    "dictionary_search_min_len": 2,
+    "dictionary_search_case_sensitive": false,
+    "dictionary_search_yo_sensitive": true,
+    "vat_no_vat_value": "0",
+    "name_max_len": 500,
+    "old_price_le_400_min_diff_rub": 21,
+    "old_price_401_to_10000_min_discount_pct_of_old_price": "> 5%",
+    "old_price_clear_value": "0",
+    "price_update_per_item_rate_limit": "HTTP 429 after ~10 calls/item/window"
+  }
+}

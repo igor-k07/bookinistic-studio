@@ -1,0 +1,623 @@
+{
+  "probed_at_utc": "2026-12-06T12:11:52.208444+00:00",
+  "tsbk99003r_settled_snapshot": {
+    "id": 7260026149,
+    "name": "Тестовая разведка API: Сборник повестей (1984)",
+    "offer_id": "TSBK99003R",
+    "is_archived": true,
+    "is_autoarchived": false,
+    "barcodes": [],
+    "description_category_id": 200001485,
+    "type_id": 971445087,
+    "created_at": "2026-12-06T12:06:02.154702Z",
+    "images": [
+      "https://ir.ozone.ru/s3/multimedia-1-s/21660587740.jpg"
+    ],
+    "currency_code": "RUB",
+    "min_price": "",
+    "old_price": "",
+    "price": "504.00",
+    "sources": [
+      {
+        "sku": 6592910952,
+        "source": "sds",
+        "created_at": "2026-12-06T12:08:45.306501Z",
+        "shipment_type": "SHIPMENT_TYPE_GENERAL",
+        "quant_code": ""
+      }
+    ],
+    "model_info": {
+      "model_id": 6965441700,
+      "count": 1
+    },
+    "commissions": [
+      {
+        "delivery_amount": 25,
+        "percent": 45,
+        "return_amount": 99,
+        "sale_schema": "FBO",
+        "value": 226.8
+      },
+      {
+        "delivery_amount": 25,
+        "percent": 45,
+        "return_amount": 282,
+        "sale_schema": "FBS",
+        "value": 226.8
+      },
+      {
+        "percent": 45,
+        "sale_schema": "RFBS",
+        "value": 226.8
+      },
+      {
+        "percent": 45,
+        "sale_schema": "FBP",
+        "value": 226.8
+      }
+    ],
+    "is_prepayment_allowed": true,
+    "volume_weight": 0.4,
+    "has_discounted_fbo_item": false,
+    "is_discounted": false,
+    "discounted_fbo_stocks": 0,
+    "stocks": {
+      "has_stock": false,
+      "stocks": []
+    },
+    "errors": [],
+    "updated_at": "2026-12-06T12:09:26.703793Z",
+    "vat": "0.00",
+    "visibility_details": {
+      "has_price": true,
+      "has_stock": false
+    },
+    "price_indexes": {
+      "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+      "external_index_data": {
+        "minimal_price": "",
+        "minimal_price_currency": "",
+        "price_index_value": 0
+      },
+      "ozon_index_data": {
+        "minimal_price": "",
+        "minimal_price_currency": "",
+        "price_index_value": 0
+      },
+      "self_marketplaces_index_data": {
+        "minimal_price": "",
+        "minimal_price_currency": "",
+        "price_index_value": 0
+      }
+    },
+    "images360": [],
+    "is_kgt": false,
+    "color_image": [],
+    "primary_image": [
+      "https://ir.ozone.ru/s3/multimedia-1-y/21660588034.jpg"
+    ],
+    "statuses": {
+      "status": "price_sent",
+      "status_failed": "",
+      "moderate_status": "approved",
+      "validation_status": "success",
+      "status_name": "Не продаётся",
+      "status_description": "Убран из продажи",
+      "is_created": true,
+      "status_tooltip": "",
+      "status_updated_at": "2026-12-06T12:11:11.895133Z"
+    },
+    "is_super": false,
+    "is_seasonal": false,
+    "promotions": [
+      {
+        "is_enabled": false,
+        "type": "REVIEWS_PROMO"
+      }
+    ],
+    "sku": 6592910952,
+    "availabilities": [
+      {
+        "availability": "UNAVAILABLE",
+        "reasons": [
+          {
+            "id": 15,
+            "human_text": {
+              "text": "Товар в архиве"
+            }
+          },
+          {
+            "id": 17,
+            "human_text": {
+              "text": "Товар в карантине цен"
+            }
+          }
+        ],
+        "sku": 6592910952,
+        "source": "sds"
+      }
+    ],
+    "declared_price": {
+      "amount": "0",
+      "currency": "RUB"
+    }
+  },
+  "external_url_sent": "https://placehold.co/800x800/eeeeee/333333.jpg",
+  "fix_import_poll": {
+    "task_id": 6213797551,
+    "total_elapsed_sec": 0.35,
+    "polls": [
+      {
+        "elapsed_sec": 0.34,
+        "http": 200,
+        "statuses": [
+          "imported"
+        ]
+      }
+    ],
+    "final_response": {
+      "endpoint": "/v1/product/import/info",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 93,
+      "request_payload": {
+        "task_id": 6213797551
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "status": "imported",
+              "errors": []
+            }
+          ],
+          "total": 1
+        }
+      }
+    }
+  },
+  "old_price_over_400_tests": [
+    {
+      "price": "394",
+      "old_price": "414",
+      "note": "+20 RUB (5.1%) at price=394 <= 400",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 134,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "394",
+              "old_price": "414",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": false,
+              "errors": [
+                {
+                  "code": "discount_for_low_price_is_too_small",
+                  "message": "Предельная цена не выше 400 — скидка должна быть больше 20"
+                }
+              ],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "price": "394",
+      "old_price": "415",
+      "note": "+21 RUB (5.3%) at price=394 <= 400",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 140,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "394",
+              "old_price": "415",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": true,
+              "errors": [],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "price": "504",
+      "old_price": "524",
+      "note": "+20 RUB (4.0%) at price=504 > 400",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 103,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "504",
+              "old_price": "524",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": false,
+              "errors": [
+                {
+                  "code": "discount_for_average_price_is_too_small",
+                  "message": "Предельная цена в промежутке от 400 до 10000 — скидка должна быть больше 5%"
+                }
+              ],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "price": "504",
+      "old_price": "529",
+      "note": "+25 RUB (5.0%) at price=504 > 400",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 154,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "504",
+              "old_price": "529",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": false,
+              "errors": [
+                {
+                  "code": "discount_for_average_price_is_too_small",
+                  "message": "Предельная цена в промежутке от 400 до 10000 — скидка должна быть больше 5%"
+                }
+              ],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "price": "504",
+      "old_price": "531",
+      "note": "+27 RUB (5.4%) at price=504 > 400",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 150,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "504",
+              "old_price": "531",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": true,
+              "errors": [],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "price": "1004",
+      "old_price": "1054",
+      "note": "+50 RUB (5.0%) at price=1004",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 138,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "1004",
+              "old_price": "1054",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": false,
+              "errors": [
+                {
+                  "code": "discount_for_average_price_is_too_small",
+                  "message": "Предельная цена в промежутке от 400 до 10000 — скидка должна быть больше 5%"
+                }
+              ],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "price": "1004",
+      "old_price": "1058",
+      "note": "+54 RUB (5.4%) at price=1004",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 125,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "1004",
+              "old_price": "1058",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": true,
+              "errors": [],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "price": "504",
+      "old_price": "0",
+      "note": "clear old_price with '0'",
+      "call": {
+        "endpoint": "/v1/product/import/prices",
+        "status_code": 200,
+        "ok": true,
+        "elapsed_ms": 219,
+        "request_payload": {
+          "prices": [
+            {
+              "offer_id": "TSBK99001",
+              "product_id": 7260004861,
+              "price": "504",
+              "old_price": "0",
+              "currency_code": "RUB",
+              "auto_action_enabled": "DISABLED"
+            }
+          ]
+        },
+        "response": {
+          "result": [
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "updated": true,
+              "errors": [],
+              "warnings": []
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "external_image_settled": {
+    "waited_sec": 90.29,
+    "pictures_info": {
+      "endpoint": "/v2/product/pictures/info",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 78,
+      "request_payload": {
+        "product_id": [
+          "7260004861"
+        ]
+      },
+      "response": {
+        "items": []
+      }
+    },
+    "product_info": {
+      "endpoint": "/v3/product/info/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 98,
+      "request_payload": {
+        "product_id": [
+          7260004861
+        ]
+      },
+      "response": {
+        "items": [
+          {
+            "id": 7260004861,
+            "name": "Тестовая разведка API: Проверка внешнего фото и old_price",
+            "offer_id": "TSBK99001",
+            "is_archived": false,
+            "is_autoarchived": false,
+            "barcodes": [],
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "created_at": "2026-12-06T12:02:03.168361Z",
+            "images": [],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "",
+            "price": "504.00",
+            "sources": [
+              {
+                "sku": 6592934357,
+                "source": "sds",
+                "created_at": "2026-12-06T12:13:22.349957Z",
+                "shipment_type": "SHIPMENT_TYPE_GENERAL",
+                "quant_code": ""
+              }
+            ],
+            "model_info": {
+              "model_id": 0,
+              "count": 0
+            },
+            "commissions": [],
+            "is_prepayment_allowed": false,
+            "volume_weight": 0.4,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [],
+            "updated_at": "2026-12-06T12:13:22.353716Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [
+              "https://ir.ozone.ru/s3/multimedia-1-7/22113809575.jpg"
+            ],
+            "statuses": {
+              "status": "price_sent",
+              "status_failed": "",
+              "moderate_status": "approved",
+              "validation_status": "success",
+              "status_name": "Не продаётся",
+              "status_description": "Создаётся",
+              "is_created": false,
+              "status_tooltip": "",
+              "status_updated_at": "2026-12-06T12:13:22.889802Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": false,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 6592934357,
+            "availabilities": [
+              {
+                "availability": "AVAILABLE",
+                "reasons": [],
+                "sku": 6592934357,
+                "source": "sds"
+              }
+            ],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "cleanup_archive": {
+    "endpoint": "/v1/product/archive",
+    "status_code": 200,
+    "ok": true,
+    "elapsed_ms": 173,
+    "request_payload": {
+      "product_id": [
+        7260004861
+      ]
+    },
+    "response": {
+      "result": true
+    }
+  }
+}

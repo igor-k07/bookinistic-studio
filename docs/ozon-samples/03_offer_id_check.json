@@ -1,0 +1,1915 @@
+{
+  "probed_at_utc": "2026-12-06T12:06:34.644823+00:00",
+  "tested_offer_ids": [
+    "DP-B-00001",
+    "TEST-BOOK-002",
+    "DP-B-00001-30",
+    "TSBK99002",
+    "TSBK99999"
+  ],
+  "checks": {
+    "v3_list_ALL": {
+      "endpoint": "/v3/product/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 101,
+      "request_payload": {
+        "filter": {
+          "offer_id": [
+            "DP-B-00001",
+            "TEST-BOOK-002",
+            "DP-B-00001-30",
+            "TSBK99002",
+            "TSBK99999"
+          ],
+          "visibility": "ALL"
+        },
+        "limit": 1000
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "product_id": 4876339819,
+              "offer_id": "DP-B-00001-30",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 4550404375
+            },
+            {
+              "product_id": 7101923851,
+              "offer_id": "TEST-BOOK-002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454463372
+            },
+            {
+              "product_id": 7101950606,
+              "offer_id": "DP-B-00001",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454487347
+            },
+            {
+              "product_id": 7260026149,
+              "offer_id": "TSBK99002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 0
+            }
+          ],
+          "total": 4,
+          "last_id": "WzcyNjAwMjYxNDksNzI2MDAyNjE0OV0=",
+          "total_items": 4
+        }
+      }
+    },
+    "v3_list_ARCHIVED": {
+      "endpoint": "/v3/product/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 95,
+      "request_payload": {
+        "filter": {
+          "offer_id": [
+            "DP-B-00001",
+            "TEST-BOOK-002",
+            "DP-B-00001-30",
+            "TSBK99002",
+            "TSBK99999"
+          ],
+          "visibility": "ARCHIVED"
+        },
+        "limit": 1000
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "product_id": 4876339819,
+              "offer_id": "DP-B-00001-30",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 4550404375
+            }
+          ],
+          "total": 1,
+          "last_id": "WzQ4NzYzMzk4MTksNDg3NjMzOTgxOV0=",
+          "total_items": 1
+        }
+      }
+    },
+    "v3_list_INVISIBLE": {
+      "endpoint": "/v3/product/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 89,
+      "request_payload": {
+        "filter": {
+          "offer_id": [
+            "DP-B-00001",
+            "TEST-BOOK-002",
+            "DP-B-00001-30",
+            "TSBK99002",
+            "TSBK99999"
+          ],
+          "visibility": "INVISIBLE"
+        },
+        "limit": 1000
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "product_id": 4876339819,
+              "offer_id": "DP-B-00001-30",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 4550404375
+            },
+            {
+              "product_id": 7101923851,
+              "offer_id": "TEST-BOOK-002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454463372
+            },
+            {
+              "product_id": 7260026149,
+              "offer_id": "TSBK99002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 0
+            }
+          ],
+          "total": 3,
+          "last_id": "WzcyNjAwMjYxNDksNzI2MDAyNjE0OV0=",
+          "total_items": 3
+        }
+      }
+    },
+    "v3_list_NO_VISIBILITY": {
+      "endpoint": "/v3/product/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 80,
+      "request_payload": {
+        "filter": {
+          "offer_id": [
+            "DP-B-00001",
+            "TEST-BOOK-002",
+            "DP-B-00001-30",
+            "TSBK99002",
+            "TSBK99999"
+          ]
+        },
+        "limit": 1000
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "product_id": 4876339819,
+              "offer_id": "DP-B-00001-30",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 4550404375
+            },
+            {
+              "product_id": 7101923851,
+              "offer_id": "TEST-BOOK-002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454463372
+            },
+            {
+              "product_id": 7101950606,
+              "offer_id": "DP-B-00001",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454487347
+            },
+            {
+              "product_id": 7260026149,
+              "offer_id": "TSBK99002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 0
+            }
+          ],
+          "total": 4,
+          "last_id": "WzcyNjAwMjYxNDksNzI2MDAyNjE0OV0=",
+          "total_items": 4
+        }
+      }
+    },
+    "v3_list_ALL_no_offer_filter": {
+      "endpoint": "/v3/product/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 90,
+      "request_payload": {
+        "filter": {
+          "visibility": "ALL"
+        },
+        "limit": 100
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "product_id": 7101923851,
+              "offer_id": "TEST-BOOK-002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454463372
+            },
+            {
+              "product_id": 7101926032,
+              "offer_id": "TEST-BOOK-003",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454465195
+            },
+            {
+              "product_id": 7101950606,
+              "offer_id": "DP-B-00001",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 6454487347
+            },
+            {
+              "product_id": 7260004861,
+              "offer_id": "TSBK99001",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": false,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 0
+            },
+            {
+              "product_id": 7260026149,
+              "offer_id": "TSBK99002",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 0
+            }
+          ],
+          "total": 5,
+          "last_id": "WzcyNjAwMjYxNDksNzI2MDAyNjE0OV0=",
+          "total_items": 5
+        }
+      }
+    },
+    "v3_list_ARCHIVED_no_offer_filter": {
+      "endpoint": "/v3/product/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 85,
+      "request_payload": {
+        "filter": {
+          "visibility": "ARCHIVED"
+        },
+        "limit": 100
+      },
+      "response": {
+        "result": {
+          "items": [
+            {
+              "product_id": 4876339819,
+              "offer_id": "DP-B-00001-30",
+              "has_fbo_stocks": false,
+              "has_fbs_stocks": false,
+              "archived": true,
+              "is_discounted": false,
+              "quants": [],
+              "sku": 4550404375
+            }
+          ],
+          "total": 1,
+          "last_id": "WzQ4NzYzMzk4MTksNDg3NjMzOTgxOV0=",
+          "total_items": 1
+        }
+      }
+    },
+    "v3_info_list_by_offer_id": {
+      "endpoint": "/v3/product/info/list",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 89,
+      "request_payload": {
+        "offer_id": [
+          "DP-B-00001",
+          "TEST-BOOK-002",
+          "DP-B-00001-30",
+          "TSBK99002",
+          "TSBK99999"
+        ]
+      },
+      "response": {
+        "items": [
+          {
+            "id": 7101950606,
+            "name": "Бабушка на яблоне",
+            "offer_id": "DP-B-00001",
+            "is_archived": false,
+            "is_autoarchived": false,
+            "barcodes": [
+              "9785389186125"
+            ],
+            "description_category_id": 200001483,
+            "type_id": 971445087,
+            "created_at": "2026-11-23T22:18:37.697542Z",
+            "images": [
+              "https://ir.ozone.ru/s3/multimedia-1-s/21660587740.jpg",
+              "https://ir.ozone.ru/s3/multimedia-1-y/21660587530.jpg",
+              "https://ir.ozone.ru/s3/multimedia-1-j/21660587875.jpg",
+              "https://ir.ozone.ru/s3/multimedia-1-i/20833792938.jpg"
+            ],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "1406.00",
+            "price": "1004.00",
+            "sources": [
+              {
+                "sku": 6454487347,
+                "source": "sds",
+                "created_at": "2026-11-23T22:20:03.714388Z",
+                "shipment_type": "SHIPMENT_TYPE_GENERAL",
+                "quant_code": ""
+              }
+            ],
+            "model_info": {
+              "model_id": 6870111145,
+              "count": 1
+            },
+            "commissions": [
+              {
+                "delivery_amount": 25,
+                "percent": 45,
+                "return_amount": 97,
+                "sale_schema": "FBO",
+                "value": 451.8
+              },
+              {
+                "delivery_amount": 25,
+                "percent": 45,
+                "return_amount": 245,
+                "sale_schema": "FBS",
+                "value": 451.8
+              },
+              {
+                "percent": 45,
+                "sale_schema": "RFBS",
+                "value": 451.8
+              },
+              {
+                "percent": 45,
+                "sale_schema": "FBP",
+                "value": 451.8
+              }
+            ],
+            "is_prepayment_allowed": true,
+            "volume_weight": 0.3,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [],
+            "updated_at": "2026-11-27T12:02:44.444293Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [
+              "https://ir.ozone.ru/s3/multimedia-1-y/21660588034.jpg"
+            ],
+            "statuses": {
+              "status": "price_sent",
+              "status_failed": "",
+              "moderate_status": "approved",
+              "validation_status": "success",
+              "status_name": "Готов к продаже",
+              "status_description": "Нет на складе",
+              "is_created": true,
+              "status_tooltip": "Можно создать новую поставку или указать количество на своем складе",
+              "status_updated_at": "2026-11-27T12:03:47.261751Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": true,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 6454487347,
+            "availabilities": [
+              {
+                "availability": "AVAILABLE",
+                "reasons": [],
+                "sku": 6454487347,
+                "source": "sds"
+              }
+            ],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          },
+          {
+            "id": 4876339819,
+            "name": "Superполиглот. Искусство изучать языки",
+            "offer_id": "DP-B-00001-30",
+            "is_archived": true,
+            "is_autoarchived": false,
+            "barcodes": [],
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "created_at": "2026-06-02T12:09:36.154727Z",
+            "images": [
+              "https://ir.ozone.ru/s3/multimedia-1-5/11061109625.jpg"
+            ],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "1100.00",
+            "price": "1000.00",
+            "sources": [
+              {
+                "sku": 4550404375,
+                "source": "sds",
+                "created_at": "2026-06-02T12:11:42.062750Z",
+                "shipment_type": "SHIPMENT_TYPE_GENERAL",
+                "quant_code": ""
+              }
+            ],
+            "model_info": {
+              "model_id": 5513688822,
+              "count": 1
+            },
+            "commissions": [
+              {
+                "delivery_amount": 25,
+                "percent": 45,
+                "return_amount": 99,
+                "sale_schema": "FBO",
+                "value": 450
+              },
+              {
+                "delivery_amount": 25,
+                "percent": 45,
+                "return_amount": 305,
+                "sale_schema": "FBS",
+                "value": 450
+              },
+              {
+                "percent": 45,
+                "sale_schema": "RFBS",
+                "value": 450
+              },
+              {
+                "percent": 45,
+                "sale_schema": "FBP",
+                "value": 450
+              }
+            ],
+            "is_prepayment_allowed": true,
+            "volume_weight": 0.3,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [],
+            "updated_at": "2026-06-02T12:42:11.505983Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [
+              "https://ir.ozone.ru/s3/multimedia-1-x/11061112317.jpg"
+            ],
+            "statuses": {
+              "status": "price_sent",
+              "status_failed": "",
+              "moderate_status": "approved",
+              "validation_status": "success",
+              "status_name": "Готов к продаже",
+              "status_description": "Нет на складе",
+              "is_created": true,
+              "status_tooltip": "Можно создать новую поставку или указать количество на своем складе",
+              "status_updated_at": "2026-06-02T12:11:43.581750Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": false,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 4550404375,
+            "availabilities": [
+              {
+                "availability": "UNAVAILABLE",
+                "reasons": [
+                  {
+                    "id": 15,
+                    "human_text": {
+                      "text": "Товар в архиве"
+                    }
+                  }
+                ],
+                "sku": 4550404375,
+                "source": "sds"
+              }
+            ],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          },
+          {
+            "id": 7101923851,
+            "name": "Тестовая книга: Букинистика API",
+            "offer_id": "TEST-BOOK-002",
+            "is_archived": false,
+            "is_autoarchived": false,
+            "barcodes": [],
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "created_at": "2026-11-23T22:03:48.631159Z",
+            "images": [],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "490.00",
+            "price": "350.00",
+            "sources": [
+              {
+                "sku": 6454463372,
+                "source": "sds",
+                "created_at": "2026-11-23T22:05:23.176457Z",
+                "shipment_type": "SHIPMENT_TYPE_GENERAL",
+                "quant_code": ""
+              }
+            ],
+            "model_info": {
+              "model_id": 6870088606,
+              "count": 1
+            },
+            "commissions": [
+              {
+                "delivery_amount": 25,
+                "percent": 45,
+                "return_amount": 99,
+                "sale_schema": "FBO",
+                "value": 157.5
+              },
+              {
+                "delivery_amount": 25,
+                "percent": 45,
+                "return_amount": 282,
+                "sale_schema": "FBS",
+                "value": 157.5
+              },
+              {
+                "percent": 45,
+                "sale_schema": "RFBS",
+                "value": 157.5
+              },
+              {
+                "percent": 45,
+                "sale_schema": "FBP",
+                "value": 157.5
+              }
+            ],
+            "is_prepayment_allowed": true,
+            "volume_weight": 0.3,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [
+              {
+                "code": "image_absent_with_shipment",
+                "field": "pictures",
+                "attribute_id": 4194,
+                "state": "pics_delivered",
+                "level": "ERROR_LEVEL_WARNING",
+                "texts": {
+                  "attribute_name": "Изображение",
+                  "description": "Нет фотографии товара. Вы можете поставлять товары без фото на склад, но покупатели не увидят товар на сайте. Для загрузки карточки на сайт добавьте фото товара по нашим правилам",
+                  "short_description": "",
+                  "params": [
+                    {
+                      "name": "attribute_id",
+                      "value": "4194"
+                    },
+                    {
+                      "name": "attribute_name",
+                      "value": "Изображение"
+                    },
+                    {
+                      "name": "DocURL",
+                      "value": "https://libra-ccd.ozon.ru/redirect?country=COUNTRY_CODE_RU&key=image_absent_with_shipment_hint&language=LANGUAGE_CODE_RU&marketplaceId=1"
+                    }
+                  ],
+                  "hint_code": "image_absent_with_shipment_hint",
+                  "message": "Нет фотографии товара"
+                }
+              }
+            ],
+            "updated_at": "2026-11-23T22:05:29.025088Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [],
+            "statuses": {
+              "status": "price_sent",
+              "status_failed": "",
+              "moderate_status": "approved",
+              "validation_status": "success",
+              "status_name": "Не продаётся",
+              "status_description": "Убран из продажи",
+              "is_created": true,
+              "status_tooltip": "",
+              "status_updated_at": "2026-11-23T22:05:23.835722Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": true,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 6454463372,
+            "availabilities": [
+              {
+                "availability": "HIDDEN",
+                "reasons": [
+                  {
+                    "id": 114,
+                    "human_text": {
+                      "text": "Нет фото в карточке товара"
+                    }
+                  }
+                ],
+                "sku": 6454463372,
+                "source": "sds"
+              }
+            ],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          },
+          {
+            "id": 7260026149,
+            "name": "Тестовая разведка API: Сборник повестей (1984)",
+            "offer_id": "TSBK99002",
+            "is_archived": true,
+            "is_autoarchived": false,
+            "barcodes": [],
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "created_at": "2026-12-06T12:06:02.154702Z",
+            "images": [
+              "https://placehold.co/800x800/eeeeee/333333.jpg?text=Test+Book+Cover"
+            ],
+            "currency_code": "RUB",
+            "min_price": "",
+            "old_price": "680.00",
+            "price": "544.00",
+            "sources": [],
+            "model_info": {
+              "model_id": 0,
+              "count": 0
+            },
+            "commissions": [],
+            "is_prepayment_allowed": false,
+            "volume_weight": 0.4,
+            "has_discounted_fbo_item": false,
+            "is_discounted": false,
+            "discounted_fbo_stocks": 0,
+            "stocks": {
+              "has_stock": false,
+              "stocks": []
+            },
+            "errors": [],
+            "updated_at": "2026-12-06T12:06:31.269780Z",
+            "vat": "0.00",
+            "visibility_details": {
+              "has_price": true,
+              "has_stock": false
+            },
+            "price_indexes": {
+              "color_index": "COLOR_INDEX_WITHOUT_INDEX",
+              "external_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "ozon_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              },
+              "self_marketplaces_index_data": {
+                "minimal_price": "",
+                "minimal_price_currency": "",
+                "price_index_value": 0
+              }
+            },
+            "images360": [],
+            "is_kgt": false,
+            "color_image": [],
+            "primary_image": [],
+            "statuses": {
+              "status": "offer_validated",
+              "status_failed": "",
+              "moderate_status": "",
+              "validation_status": "success",
+              "status_name": "Не продаётся",
+              "status_description": "Создаётся",
+              "is_created": false,
+              "status_tooltip": "",
+              "status_updated_at": "2026-12-06T12:06:33.470861Z"
+            },
+            "is_super": false,
+            "is_seasonal": false,
+            "promotions": [
+              {
+                "is_enabled": false,
+                "type": "REVIEWS_PROMO"
+              }
+            ],
+            "sku": 0,
+            "availabilities": [],
+            "declared_price": {
+              "amount": "0",
+              "currency": "RUB"
+            }
+          }
+        ]
+      }
+    },
+    "v4_info_attributes_ALL": {
+      "endpoint": "/v4/product/info/attributes",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 99,
+      "request_payload": {
+        "filter": {
+          "offer_id": [
+            "DP-B-00001",
+            "TEST-BOOK-002",
+            "DP-B-00001-30",
+            "TSBK99002",
+            "TSBK99999"
+          ],
+          "visibility": "ALL"
+        },
+        "limit": 100
+      },
+      "response": {
+        "result": [
+          {
+            "id": 4876339819,
+            "barcode": "",
+            "name": "Superполиглот. Искусство изучать языки",
+            "offer_id": "DP-B-00001-30",
+            "height": 35,
+            "depth": 225,
+            "width": 150,
+            "dimension_unit": "mm",
+            "weight": 320,
+            "weight_unit": "g",
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "primary_image": "https://ir.ozone.ru/s3/multimedia-1-x/11061112317.jpg",
+            "model_info": {
+              "model_id": 5513688822,
+              "count": 1
+            },
+            "images": [
+              "https://ir.ozone.ru/s3/multimedia-1-5/11061109625.jpg"
+            ],
+            "pdf_list": [],
+            "attributes": [
+              {
+                "id": 9024,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "DP-B-00001-30"
+                  }
+                ]
+              },
+              {
+                "id": 85,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971360014,
+                    "value": "Эксмодетство"
+                  }
+                ]
+              },
+              {
+                "id": 105,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 10296497,
+                    "value": "Гуннемарк Эрик В."
+                  },
+                  {
+                    "dictionary_value_id": 10870572,
+                    "value": "Спивак Дмитрий Леонидович"
+                  }
+                ]
+              },
+              {
+                "id": 4182,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Эрик В. Гуннемарк, Дмитрий Спивак"
+                  }
+                ]
+              },
+              {
+                "id": 7,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 124647,
+                    "value": "Яуза"
+                  },
+                  {
+                    "dictionary_value_id": 634435512,
+                    "value": "Эксмодетство"
+                  }
+                ]
+              },
+              {
+                "id": 4081,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "2007"
+                  }
+                ]
+              },
+              {
+                "id": 9356,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 75706,
+                    "value": "Твердый переплет"
+                  }
+                ]
+              },
+              {
+                "id": 9236,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 15632820,
+                    "value": "Букинистика"
+                  }
+                ]
+              },
+              {
+                "id": 4189,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 57294,
+                    "value": "Русский"
+                  }
+                ]
+              },
+              {
+                "id": 4051,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "288"
+                  }
+                ]
+              },
+              {
+                "id": 4184,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "5-699-19648-X"
+                  }
+                ]
+              },
+              {
+                "id": 8857,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 28292,
+                    "value": "Хорошая"
+                  }
+                ]
+              },
+              {
+                "id": 23273,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972845214,
+                    "value": "Саморазвитие"
+                  }
+                ]
+              },
+              {
+                "id": 22232,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971398243,
+                    "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные"
+                  }
+                ]
+              },
+              {
+                "id": 4180,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Superполиглот. Искусство изучать языки"
+                  }
+                ]
+              }
+            ],
+            "complex_attributes": [],
+            "color_image": "",
+            "sku": 4550404375,
+            "barcodes": [],
+            "attributes_with_defaults": [
+              22806,
+              23120,
+              23121,
+              23133,
+              23134,
+              23137,
+              23138,
+              23183,
+              23184,
+              23185,
+              23186,
+              23187,
+              23188,
+              23379,
+              23380,
+              23524,
+              23975
+            ]
+          },
+          {
+            "id": 7101923851,
+            "barcode": "",
+            "name": "Тестовая книга: Букинистика API",
+            "offer_id": "TEST-BOOK-002",
+            "height": 22,
+            "depth": 215,
+            "width": 140,
+            "dimension_unit": "mm",
+            "weight": 330,
+            "weight_unit": "g",
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "primary_image": "",
+            "model_info": {
+              "model_id": 6870088606,
+              "count": 1
+            },
+            "images": [],
+            "pdf_list": [],
+            "attributes": [
+              {
+                "id": 9024,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "TEST-BOOK-002"
+                  }
+                ]
+              },
+              {
+                "id": 85,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972979184,
+                    "value": "Советский писатель"
+                  }
+                ]
+              },
+              {
+                "id": 4182,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Иван Тестов"
+                  }
+                ]
+              },
+              {
+                "id": 4081,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "1985"
+                  }
+                ]
+              },
+              {
+                "id": 9236,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 15632820,
+                    "value": "Букинистика"
+                  }
+                ]
+              },
+              {
+                "id": 4051,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "240"
+                  }
+                ]
+              },
+              {
+                "id": 23273,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972842193,
+                    "value": "Проза"
+                  }
+                ]
+              },
+              {
+                "id": 22232,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971398243,
+                    "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные"
+                  }
+                ]
+              },
+              {
+                "id": 23536,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "false"
+                  }
+                ]
+              },
+              {
+                "id": 4180,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Тестовая книга: Букинистика API"
+                  }
+                ]
+              }
+            ],
+            "complex_attributes": [],
+            "color_image": "",
+            "sku": 6454463372,
+            "barcodes": [],
+            "attributes_with_defaults": [
+              7,
+              22806,
+              23120,
+              23121,
+              23133,
+              23134,
+              23137,
+              23138,
+              23183,
+              23184,
+              23185,
+              23186,
+              23187,
+              23188,
+              23379,
+              23380,
+              23524,
+              23975
+            ]
+          },
+          {
+            "id": 7101950606,
+            "barcode": "9785389186125",
+            "name": "Бабушка на яблоне",
+            "offer_id": "DP-B-00001",
+            "height": 15,
+            "depth": 205,
+            "width": 130,
+            "dimension_unit": "mm",
+            "weight": 250,
+            "weight_unit": "g",
+            "description_category_id": 200001483,
+            "type_id": 971445087,
+            "primary_image": "https://ir.ozone.ru/s3/multimedia-1-y/21660588034.jpg",
+            "model_info": {
+              "model_id": 6870111145,
+              "count": 1
+            },
+            "images": [
+              "https://ir.ozone.ru/s3/multimedia-1-s/21660587740.jpg",
+              "https://ir.ozone.ru/s3/multimedia-1-y/21660587530.jpg",
+              "https://ir.ozone.ru/s3/multimedia-1-j/21660587875.jpg",
+              "https://ir.ozone.ru/s3/multimedia-1-i/20833792938.jpg"
+            ],
+            "pdf_list": [],
+            "attributes": [
+              {
+                "id": 9024,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "DP-B-00001"
+                  }
+                ]
+              },
+              {
+                "id": 4191,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "В данную книгу известной австрийской писательницы Миры Лобе включены две сказочные повести: «Бабушка на яблоне» и «Как было дело с Мохнаткой». Сюжеты раскрывают мир детских фантазий, искренней дружбы, заботы о животных и гармоничных семейных отношений. Если ребенок чувствует себя одиноким, ему на помощь приходит воображение — выдуманная бабушка, готовая кататься на каруселях, угощать лакомствами и разделять любые веселые приключения. Издание предназначено для детей школьного возраста."
+                  }
+                ]
+              },
+              {
+                "id": 105,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 10764883,
+                    "value": "Лобе Мира"
+                  }
+                ]
+              },
+              {
+                "id": 4182,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Мира Лобе"
+                  }
+                ]
+              },
+              {
+                "id": 112,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 10911922,
+                    "value": "Лунгина Лилианна Зиновьевна"
+                  }
+                ]
+              },
+              {
+                "id": 4081,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "2020"
+                  }
+                ]
+              },
+              {
+                "id": 9356,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 75706,
+                    "value": "Твердый переплет"
+                  }
+                ]
+              },
+              {
+                "id": 9236,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 15632816,
+                    "value": "Печатная книга"
+                  }
+                ]
+              },
+              {
+                "id": 4051,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "144"
+                  }
+                ]
+              },
+              {
+                "id": 4082,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "130x205x15"
+                  }
+                ]
+              },
+              {
+                "id": 4184,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "978-5-389-18612-5"
+                  }
+                ]
+              },
+              {
+                "id": 8857,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 28289,
+                    "value": "Очень хорошая"
+                  }
+                ]
+              },
+              {
+                "id": 8862,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 28692,
+                    "value": "0+"
+                  }
+                ]
+              },
+              {
+                "id": 23273,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972842195,
+                    "value": "Психология"
+                  }
+                ]
+              },
+              {
+                "id": 4183,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Die Omama im Apfelbaum"
+                  }
+                ]
+              },
+              {
+                "id": 4389,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 90295,
+                    "value": "Россия"
+                  }
+                ]
+              },
+              {
+                "id": 22232,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971398243,
+                    "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные"
+                  }
+                ]
+              },
+              {
+                "id": 23536,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "false"
+                  }
+                ]
+              },
+              {
+                "id": 4180,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Бабушка на яблоне"
+                  }
+                ]
+              }
+            ],
+            "complex_attributes": [],
+            "color_image": "",
+            "sku": 6454487347,
+            "barcodes": [
+              "9785389186125"
+            ],
+            "attributes_with_defaults": [
+              85,
+              22806,
+              23120,
+              23121,
+              23133,
+              23134,
+              23137,
+              23138,
+              23183,
+              23184,
+              23185,
+              23186,
+              23187,
+              23188,
+              23379,
+              23380,
+              23524,
+              23975
+            ]
+          },
+          {
+            "id": 7260026149,
+            "barcode": "",
+            "name": "Тестовая разведка API: Сборник повестей (1984)",
+            "offer_id": "TSBK99002",
+            "height": 25,
+            "depth": 215,
+            "width": 145,
+            "dimension_unit": "mm",
+            "weight": 350,
+            "weight_unit": "g",
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "primary_image": "",
+            "model_info": {
+              "model_id": 0,
+              "count": 0
+            },
+            "images": [
+              "https://placehold.co/800x800/eeeeee/333333.jpg?text=Test+Book+Cover"
+            ],
+            "pdf_list": [],
+            "attributes": [
+              {
+                "id": 7,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 426074,
+                    "value": "ДЕТГИЗ"
+                  }
+                ]
+              },
+              {
+                "id": 85,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972978037,
+                    "value": "ДЕТГИЗ"
+                  }
+                ]
+              },
+              {
+                "id": 105,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 10296497,
+                    "value": "Гуннемарк Эрик В."
+                  }
+                ]
+              },
+              {
+                "id": 4051,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "256"
+                  }
+                ]
+              },
+              {
+                "id": 4081,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "1984"
+                  }
+                ]
+              },
+              {
+                "id": 4180,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Тестовая разведка API: Сборник повестей (1984)"
+                  }
+                ]
+              },
+              {
+                "id": 4182,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Александр Пушкин"
+                  }
+                ]
+              },
+              {
+                "id": 4189,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 57294,
+                    "value": "Русский"
+                  }
+                ]
+              },
+              {
+                "id": 4191,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Строка 1: тестовый сюжет букинистического издания.\n\nСостояние: хорошее, лёгкие потёртости обложки.\nКомплектация: 1 книга."
+                  }
+                ]
+              },
+              {
+                "id": 8857,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 28292,
+                    "value": "Хорошая"
+                  }
+                ]
+              },
+              {
+                "id": 9236,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 15632820,
+                    "value": "Букинистика"
+                  }
+                ]
+              },
+              {
+                "id": 9356,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 75706,
+                    "value": "Твердый переплет"
+                  }
+                ]
+              },
+              {
+                "id": 22232,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971398243,
+                    "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные"
+                  }
+                ]
+              },
+              {
+                "id": 23273,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972842193,
+                    "value": "Проза"
+                  }
+                ]
+              },
+              {
+                "id": 9024,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "TSBK99002"
+                  }
+                ]
+              }
+            ],
+            "complex_attributes": [],
+            "color_image": "",
+            "sku": 0,
+            "barcodes": [],
+            "attributes_with_defaults": []
+          }
+        ],
+        "total": 4,
+        "last_id": ""
+      }
+    },
+    "v4_info_attributes_ARCHIVED": {
+      "endpoint": "/v4/product/info/attributes",
+      "status_code": 200,
+      "ok": true,
+      "elapsed_ms": 147,
+      "request_payload": {
+        "filter": {
+          "offer_id": [
+            "DP-B-00001",
+            "TEST-BOOK-002",
+            "DP-B-00001-30",
+            "TSBK99002",
+            "TSBK99999"
+          ],
+          "visibility": "ARCHIVED"
+        },
+        "limit": 100
+      },
+      "response": {
+        "result": [
+          {
+            "id": 4876339819,
+            "barcode": "",
+            "name": "Superполиглот. Искусство изучать языки",
+            "offer_id": "DP-B-00001-30",
+            "height": 35,
+            "depth": 225,
+            "width": 150,
+            "dimension_unit": "mm",
+            "weight": 320,
+            "weight_unit": "g",
+            "description_category_id": 200001485,
+            "type_id": 971445087,
+            "primary_image": "https://ir.ozone.ru/s3/multimedia-1-x/11061112317.jpg",
+            "model_info": {
+              "model_id": 5513688822,
+              "count": 1
+            },
+            "images": [
+              "https://ir.ozone.ru/s3/multimedia-1-5/11061109625.jpg"
+            ],
+            "pdf_list": [],
+            "attributes": [
+              {
+                "id": 9024,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "DP-B-00001-30"
+                  }
+                ]
+              },
+              {
+                "id": 85,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971360014,
+                    "value": "Эксмодетство"
+                  }
+                ]
+              },
+              {
+                "id": 105,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 10296497,
+                    "value": "Гуннемарк Эрик В."
+                  },
+                  {
+                    "dictionary_value_id": 10870572,
+                    "value": "Спивак Дмитрий Леонидович"
+                  }
+                ]
+              },
+              {
+                "id": 4182,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Эрик В. Гуннемарк, Дмитрий Спивак"
+                  }
+                ]
+              },
+              {
+                "id": 7,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 124647,
+                    "value": "Яуза"
+                  },
+                  {
+                    "dictionary_value_id": 634435512,
+                    "value": "Эксмодетство"
+                  }
+                ]
+              },
+              {
+                "id": 4081,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "2007"
+                  }
+                ]
+              },
+              {
+                "id": 9356,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 75706,
+                    "value": "Твердый переплет"
+                  }
+                ]
+              },
+              {
+                "id": 9236,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 15632820,
+                    "value": "Букинистика"
+                  }
+                ]
+              },
+              {
+                "id": 4189,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 57294,
+                    "value": "Русский"
+                  }
+                ]
+              },
+              {
+                "id": 4051,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "288"
+                  }
+                ]
+              },
+              {
+                "id": 4184,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "5-699-19648-X"
+                  }
+                ]
+              },
+              {
+                "id": 8857,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 28292,
+                    "value": "Хорошая"
+                  }
+                ]
+              },
+              {
+                "id": 23273,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 972845214,
+                    "value": "Саморазвитие"
+                  }
+                ]
+              },
+              {
+                "id": 22232,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 971398243,
+                    "value": "4901990000 - Прочие книги, брошюры, листовки, аналогичные печатные издания, сброшюрованные"
+                  }
+                ]
+              },
+              {
+                "id": 4180,
+                "complex_id": 0,
+                "values": [
+                  {
+                    "dictionary_value_id": 0,
+                    "value": "Superполиглот. Искусство изучать языки"
+                  }
+                ]
+              }
+            ],
+            "complex_attributes": [],
+            "color_image": "",
+            "sku": 4550404375,
+            "barcodes": [],
+            "attributes_with_defaults": [
+              22806,
+              23120,
+              23121,
+              23133,
+              23134,
+              23137,
+              23138,
+              23183,
+              23184,
+              23185,
+              23186,
+              23187,
+              23188,
+              23379,
+              23380,
+              23524,
+              23975
+            ]
+          }
+        ],
+        "total": 1,
+        "last_id": ""
+      }
+    }
+  }
+}
