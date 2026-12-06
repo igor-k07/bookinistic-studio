@@ -6,7 +6,7 @@
 ---
 
 ## Фаза 0. Инициализация окружения и каркас репозитория
-- [ ] **0.1.** Инициализировать проект Python 3.12 через `uv` (`pyproject.toml`, `uv.lock`) с зависимостями: `fastapi`, `uvicorn`, `python-multipart`, `sqlalchemy[asyncio]`, `aiosqlite`, `alembic`, `pydantic-settings`, `httpx[socks]`, `openai`, `pillow`, `pillow-heif`, `zxing-cpp`, `rapidfuzz`, `qrcode`, `pytest`, `pytest-asyncio`.
+- [x] **0.1.** Инициализировать проект Python 3.12 через `uv` (`pyproject.toml`, `uv.lock`) с зависимостями: `fastapi`, `uvicorn`, `python-multipart`, `sqlalchemy[asyncio]`, `aiosqlite`, `alembic`, `pydantic-settings`, `httpx[socks]`, `openai`, `pillow`, `pillow-heif`, `zxing-cpp`, `rapidfuzz`, `qrcode`, `pytest`, `pytest-asyncio`. *(Итог: создан `pyproject.toml`, `uv.lock` на 47 пакетов, закреплён `.python-version` = `3.12`, настроен `pytest-asyncio`; импорт всех ключевых библиотек проверен на Python 3.12.16.)*
 - [ ] **0.2.** Развернуть минимальный каркас `backend/` (FastAPI + `/api/health` + загрузка всех переменных `.env.example` через `config.py`) и `frontend/` (Vite + React + TypeScript + Tailwind) со сборкой в `frontend/dist` и раздачей через FastAPI на `:8000` (строгий SPA fallback: изоляция `/api/*` и `/media/*`, `Cache-Control: no-cache` для `index.html`, защита от path traversal).
 - [ ] **0.3.** Настроить генерацию TypeScript-типов из `app.openapi()` FastAPI через `openapi-typescript` (`npm run generate:api`, без поднятия сервера) и базовый запуск `uv run pytest`.
 
