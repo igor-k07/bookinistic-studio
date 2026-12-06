@@ -31,6 +31,7 @@ bookinistic-studio/
 ├── AGENTS.md
 ├── pyproject.toml
 ├── uv.lock
+├── alembic.ini                  # Конфигурация миграций Alembic (backend/db/migrations)
 ├── .env.example
 ├── .gitignore
 ├── start.command                # Запуск на macOS (с caffeinate)
@@ -85,9 +86,71 @@ bookinistic-studio/
 - Короткие транзакции: **никаких сетевых вызовов внутри открытой транзакции БД**.
 - Диалектные операции изолированы за проверкой движка: инкремент счётчика артикулов идёт через `BEGIN IMMEDIATE` на SQLite / `SELECT ... FOR UPDATE` на PostgreSQL; горячий бэкап `VACUUM INTO` выполняется только для SQLite.
 - **Попольный `PATCH` без ложных конфликтов с фоновыми задачами:** `PATCH /api/items/{id}` передаёт только изменённые пользователем поля (`dirty_fields`) + `base_version`. Фоновый воркер (`recognize_item` / `ozon_poll_task`) в финальной короткой транзакции перечитывает актуальный `manual_locks_json` и пишет только в незалоченные поля. Если `version` вырос из-за фоновой задачи, `PATCH` применяет поля пользователя поверх свежей версии (записывая их в `manual_locks_json`) и возвращает новый `version` без `409`; HTTP `409 Conflict` отдаётся только при пересечении правок одного и того же поля между двумя клиентами или во время активной отправки в Ozon. Любая правка, порождающая жёлтое предупреждение, сбрасывает `review_confirmed = False`.
-- Переносимость: стандартные типы SQLAlchemy (UUID как строка 36 символов, даты UTC + расчёт смен/лимитов по `APP_TIMEZONE`, JSON), пути файлов строго `rel_path.as_posix()`. Поиск изолирован в `SearchRepository`.
+- Переносимость: стандартные типы SQLAlchemy (UUID как строка 36 символов, все внешние 64-битные числовые ID Ozon — `BigInteger` против переполнения `INT4` в PostgreSQL, даты UTC + расчёт смен/лимитов по `APP_TIMEZONE`, JSON), пути файлов строго `rel_path.as_posix()`. Поиск изолирован в `SearchRepository`.
 
 ### 3.2. Схема таблиц (нейтральное ядро + модули Ozon/ИИ)
+
+#### Карта 4 смысловых контуров БД (19 таблиц SQLAlchemy + виртуальный FTS5)
+
+| Контур | Таблицы | Назначение простыми словами |
+|---|---|---|
+| **1. Физическое ядро и медиа** *(не зависит от Ozon)* | `users`, `items`, `book_details`, `item_isbns`, `item_raw_snapshots`, `item_photos` | Конкретный физический экземпляр на руках (цена, замеры, дефекты, авторы, все ISBN комплекта, локальные/удалённые фото и изолированные тяжёлые JSON-слепки). |
+| **2. Витрина, кабинеты и артикулы Ozon** | `ozon_accounts`, `ozon_listings`, `sku_counters`, `sku_allocations`, `sku_history` | Настройки 4 магазинов (без ключей в БД), карточка товара в конкретном кабинете (чекпоинты восстановления и защита живых фото), счётчики, пулы Excel и невозвратный журнал выданных номеров. |
+| **3. Профили категорий и гибридные словари** *(общие на 4 кабинета)* | `category_profiles`, `ozon_category_attributes`, `ozon_dictionary_cache`, `ozon_dictionary_misses`, `aliases` | Правила 5 категорий (`BK`/`MG`/`VN`/`CS`/`CD`, эпохи, подтипы, шаблоны), схема атрибутов Ozon, локальный кэш значений `dictionary_value_id`, отрицательный кэш (60 дней) и личные синонимы. |
+| **4. Фоновая очередь и операционные логи** | `background_jobs`, `work_log`, `ai_usage_log` *(+ `items_fts` на Шаге 2.2)* | Персистентная очередь задач ИИ/Ozon с защитой от двойного клика, журнал выработки смены и учёт токенов/лимита ИИ. |
+
+```mermaid
+erDiagram
+    users ||--o{ items : "created_by"
+    users ||--o{ sku_allocations : "user_id"
+    users ||--o{ background_jobs : "triggered_by_user_id"
+    users ||--o{ work_log : "user_id"
+
+    items ||--o| book_details : "1:1 item_id"
+    items ||--o{ item_isbns : "1:N item_id"
+    items ||--o| item_raw_snapshots : "1:1 item_id"
+    items ||--o{ item_photos : "1:N nullable item_id"
+    items ||--o{ ozon_listings : "1:N item_id"
+    items ||--o{ sku_allocations : "item_id"
+    items ||--o{ sku_history : "item_id"
+    items ||--o{ background_jobs : "item_id"
+    items ||--o{ work_log : "item_id"
+    items ||--o{ ai_usage_log : "item_id"
+
+    ozon_accounts ||--o{ ozon_listings : "account_id"
+    ozon_accounts ||--o{ sku_counters : "PK account_id"
+    ozon_accounts ||--o{ sku_allocations : "account_id"
+    ozon_accounts ||--o{ sku_history : "account_id"
+    ozon_accounts ||--o{ background_jobs : "account_id"
+    ozon_accounts ||--o{ work_log : "account_id"
+
+    category_profiles ||--o{ sku_counters : "PK category_code"
+    category_profiles ||--o{ sku_allocations : "category_code"
+
+    ozon_category_attributes {
+        bigint ozon_category_id PK
+        bigint ozon_type_id PK
+        bigint attribute_id PK
+    }
+    ozon_dictionary_cache {
+        bigint ozon_category_id PK
+        bigint ozon_type_id PK
+        bigint attribute_id PK
+        bigint dictionary_value_id PK
+    }
+    ozon_dictionary_misses {
+        bigint ozon_category_id PK
+        bigint ozon_type_id PK
+        bigint attribute_id PK
+        string normalized_query PK
+    }
+    aliases {
+        bigint ozon_category_id PK
+        bigint ozon_type_id PK
+        bigint attribute_id PK
+        string normalized_source_text PK
+    }
+```
 
 1. **`users`** — лёгкий список сотрудников для фиксации авторства:
    - `id`, `name`, `role` (`manager` / `owner` / `admin`), `is_active`, `created_at`.
