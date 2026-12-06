@@ -120,11 +120,19 @@ def test_reserved_prefixes_never_fallback_to_index(
     client: TestClient,
     path: str,
 ) -> None:
-    """/api/* and /media/* must always return real JSON 404, never index.html."""
-    response = client.get(path)
-    assert response.status_code == 404
+    """/api/* and /media/* must always return real JSON 404 for every HTTP method."""
+    for method in ("GET", "POST", "PATCH", "DELETE"):
+        response = client.request(method, path)
+        assert response.status_code == 404, f"{method} {path} returned {response.status_code}"
+        assert "application/json" in response.headers["content-type"]
+        assert "SPA INDEX" not in response.text
+
+
+def test_existing_api_endpoint_returns_405_on_wrong_method(client: TestClient) -> None:
+    """Existing API routes still return 405 Method Not Allowed on unsupported methods."""
+    response = client.post("/api/health")
+    assert response.status_code == 405
     assert "application/json" in response.headers["content-type"]
-    assert "SPA INDEX" not in response.text
 
 
 def test_spa_root_and_client_routes_serve_index_with_no_cache(

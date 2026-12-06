@@ -176,7 +176,7 @@
 
 Выполни Шаг 2.1 из docs/PLAN.md.
 Прочитай AGENTS.md, docs/ARCHITECTURE.md и docs/DECISIONS.md.
-Реализуй все модели SQLAlchemy 2.0 в backend/db/models.py и первую миграцию Alembic строго по ARCHITECTURE.md v1.1 и ADR-013..ADR-017 (включая partial unique index для активных background_jobs, все UNIQUE/CHECK ограничения и новые поля: sku_code, epoch_rules_json, subtype_profiles_json, field_rules_json, annotation_use_br, auto_action_enabled, auto_generate_barcode, profile_overrides_json, ozon_category_id/ozon_type_id, ozon_barcodes_json, last_pushed_template_cdn_url, triggered_by_user_id, has_picture и метаданные ozon_category_attributes).
+Реализуй все модели SQLAlchemy 2.0 в backend/db/models.py и первую миграцию Alembic строго по ARCHITECTURE.md v1.1 и ADR-013..ADR-017 (включая два partial unique индекса для активных background_jobs — по item_id и по account_id для ozon_catalog_sync, PK sku_counters (account_id, category_code), ozon_type_id в ключе aliases, все UNIQUE/CHECK ограничения и поля: sku_code, epoch_rules_json, subtype_profiles_json, field_rules_json, annotation_use_br, auto_action_enabled, auto_generate_barcode, old_price_high_threshold_rub/old_price_high_min_diff_rub, profile_overrides_json, ozon_category_id/ozon_type_id, ozon_barcodes_json, last_pushed_template_cdn_url, triggered_by_user_id, has_picture и метаданные ozon_category_attributes).
 Проверь накат миграции с нуля на чистую БД и напиши базовые тесты схемы.
 НЕ коммить сразу: нарисуй мне понятную текстовую схему связей главных таблиц, скажи как проверить созданный data/app.db и дождись подтверждения.
 ```
@@ -210,7 +210,7 @@
 
 Выполни Шаг 2.3 из docs/PLAN.md.
 Прочитай AGENTS.md (инвариант #3), docs/SPEC.md и docs/ARCHITECTURE.md (разделы 3.2 п.8 и 6.3).
-Реализуй services/sku.py: транзакционный инкремент (BEGIN IMMEDIATE для SQLite / FOR UPDATE для PostgreSQL), бронирование пула номеров (pool_start..pool_end) с переносом остатка и жёсткой блокировкой на границе пула, проверку занятости по 4 локальным таблицам + протокол RemoteSkuChecker, двухфазную смену pending_offer_id → sku_history и генерацию копируемой текстовой сводки смены для коллег в Excel.
+Реализуй services/sku.py: транзакционный инкремент по (account_id, category_code) (BEGIN IMMEDIATE для SQLite / FOR UPDATE для PostgreSQL), резолвинг префикса категории из ozon_accounts.profile_overrides_json с фолбэком на category_profiles.sku_code, бронирование пула номеров (pool_start..pool_end) с переносом остатка и жёсткой блокировкой на границе пула, проверку занятости по 4 локальным таблицам + протокол RemoteSkuChecker, двухфазную смену pending_offer_id → sku_history и генерацию копируемой текстовой сводки смены для коллег в Excel.
 Учти крайний случай: если черновику уже выдали артикул и затем переносят в другой кабинет до выгрузки, старый номер не возвращается в счётчик и помечается в сводке смены.
 Покрой всё жёсткими pytest-тестами (включая параллельную выдачу номеров).
 НЕ коммить сразу: покажи мне пример реального текста «Сводки смены» из теста и объясни защиту от дублей, затем дождись подтверждения.
@@ -265,7 +265,7 @@
 Выполни Шаг 3.2 из docs/PLAN.md.
 Прочитай AGENTS.md (инварианты #1 и #13), docs/SPEC.md и docs/ARCHITECTURE.md.
 Работай последовательно в 2 этапа:
-1) Сначала реализуй API настроек (ozon_accounts без утечки секретов, включая vat_rate="0", auto_action_enabled="DISABLED", auto_generate_barcode, пороги old_price 21 ₽ / >5% и profile_overrides_json; стартовый сид тестового кабинета TS + 5 категорий BK/MG/VN/CS/CD с реальными ID из Шага 1.2; блок управления пулами артикулов смены для Excel; редактирование category_profiles включая sku_code, epoch_rules_json, subtype_profiles_json, field_rules_json [обязательность внутри магазина + скрытие констант], annotation_use_br, пресеты цен/размеров, чипы дефектов, шаблоны и template_image_url) и обнови типы `npm run generate:api`.
+1) Сначала реализуй API настроек (ozon_accounts без утечки секретов, включая vat_rate="0", auto_action_enabled="DISABLED", auto_generate_barcode, пороги old_price 21 ₽ / >5% / 501 ₽ и profile_overrides_json; стартовый сид тестового кабинета TS + 5 категорий BK/MG/VN/CS/CD с реальными ID из Шага 1.2; блок управления пулами артикулов смены для Excel; редактирование category_profiles включая sku_code, epoch_rules_json, subtype_profiles_json, field_rules_json [обязательность внутри магазина + скрытие констант], annotation_use_br, пресеты цен/размеров, чипы дефектов, шаблоны и template_image_url) и обнови типы `npm run generate:api`.
 2) Затем собери удобный интерфейс «Настройки» + глобальную цветную шапку переключения активного кабинета Ozon и проверь экран в браузере (/browser).
 НЕ коммить сразу: напиши, что покликать в Настройках и шапке, и дождись подтверждения.
 ```
@@ -456,7 +456,7 @@
 Выполни Шаг 8.1 из docs/PLAN.md.
 Прочитай AGENTS.md (инварианты #4, #5, #6, #12), docs/ARCHITECTURE.md (разделы 6.4–6.5) и docs/DECISIONS.md (ADR-011, ADR-015, ADR-016).
 Реализуй services/upload_restore.py, обработчики в worker.py и кнопки выгрузки/восстановления в UI:
-- локальную предвалидацию (name ≤ 500, vat="0", точные пороги old_price: ≥ price+21 при ≤400 ₽ и ≥ floor(price/0.95)+1 при 400..10000 ₽, правила магазина field_rules_json, пустой верхнеуровневый barcode — ISBN только в 4184);
+- локальную предвалидацию (name ≤ 500, vat="0", точные пороги old_price: ≥ price+21 при ≤400 ₽, ≥ floor(price/0.95)+1 при 400..10000 ₽, ≥ price+501 при >10000 ₽, правила магазина field_rules_json, пустой верхнеуровневый barcode — ISBN только в 4184);
 - одиночную и строгую пакетную выгрузку («Выбрать все готовые» — только зелёные или review_confirmed=True, отправка по одной);
 - автоопрос task_id (3 → 10 → 30с, затем раз в 2 мин до 15 мин + ручная кнопка; status="skipped" с errors=[] — штатный no-op) + обязательную пост-проверку в /v3/product/info/list (status_failed=="", проверка цены с точечным фолбэком на /v1/product/import/prices с auto_action_enabled="DISABLED", детекция «Карантина цен» reason id=17, фиксация last_pushed_template_cdn_url) и русский маппер ошибок Ozon по ozon_category_attributes + спойлер «Техдетали»;
 - пошаговое «Восстановление» с идемпотентными чекпоинтами restore_stage (сверка по ozon_product_id, unarchived → attributes_submitted под старым offer_id с ожиданием task_id и проверкой /v3/product/info/list → offer_id_updated с проверкой errors[] → финал) + запасную кнопку создания новой карточки при отказе API;

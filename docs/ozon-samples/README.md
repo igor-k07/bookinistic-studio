@@ -75,7 +75,7 @@
 - **`vat` («Не облагается»):** строго строка **`"0"`** (в `/v3/product/info/list` возвращается как `"0.00"`; `"0.0"` → `skipped`, `"NO_VAT"` → `HTTP 400`).
 - **Пороги `old_price` (подтверждены эмпирически):**
   - при `price ≤ 400 ₽` (`discount_for_low_price_is_too_small`): разница строго **`> 20 ₽` (т.е. `≥ 21 ₽`)** — разница ровно `20 ₽` (`104 → 124`, `204 → 224`, `394 → 414`) отклоняется!
-  - при `400 < price ≤ 10000 ₽` (`discount_for_average_price_is_too_small`): `(old_price - price) / old_price > 5%`, т.е. `old_price ≥ ceil(price / 0.95) + 1` (`504 → 529` отклонено, `504 → 531` принято; `1004 → 1054` отклонено, `1004 → 1058` принято).
+  - при `400 < price ≤ 10000 ₽` (`discount_for_average_price_is_too_small`): `(old_price - price) / old_price > 5%`, т.е. `old_price ≥ floor(price / 0.95) + 1` (`504 → 529` отклонено, `504 → 531` принято; `1004 → 1054` отклонено, `1004 → 1058` принято).
   - сброс `old_price`: `"0"` в `/v1/product/import/prices`, `""` в `/v3/product/import`.
 
 ---

@@ -30,6 +30,8 @@ def export_openapi_schema(output_path: Path | None = None) -> dict[str, Any]:
         resolved.parent.mkdir(parents=True, exist_ok=True)
         resolved.write_text(serialized, encoding="utf-8")
     else:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8")
         sys.stdout.write(serialized)
 
     return schema

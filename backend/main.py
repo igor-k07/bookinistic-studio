@@ -5,9 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import FileResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel
+from starlette.routing import Match
+from starlette.types import Scope
 
 from backend.config import DEFAULT_FRONTEND_DIST_DIR, Settings, get_settings
 
@@ -36,6 +39,21 @@ def _is_reserved_path(full_path: str) -> bool:
         if normalized == prefix or normalized.startswith(f"{prefix}/"):
             return True
     return False
+
+
+class _SpaFallbackRoute(APIRoute):
+    """Catch-all SPA route that never matches reserved /api/* or /media/* paths.
+
+    Excluding reserved prefixes at match time guarantees that unknown /api/* and
+    /media/* routes return 404 Not Found for every HTTP method (including POST,
+    PATCH, DELETE) rather than 405 Method Not Allowed, while existing endpoints
+    still return 405 on unsupported methods.
+    """
+
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        if scope["type"] == "http" and _is_reserved_path(scope.get("path", "")):
+            return Match.NONE, {}
+        return super().matches(scope)
 
 
 def _is_assets_path(full_path: str) -> bool:
@@ -96,7 +114,9 @@ def create_app(
             frontend_built=index_path.is_file(),
         )
 
-    @application.api_route(
+    spa_router = APIRouter(route_class=_SpaFallbackRoute)
+
+    @spa_router.api_route(
         "/{full_path:path}",
         methods=["GET", "HEAD"],
         include_in_schema=False,
@@ -135,6 +155,8 @@ def create_app(
             index_file,
             headers={"Cache-Control": INDEX_CACHE_CONTROL},
         )
+
+    application.include_router(spa_router)
 
     return application
 
