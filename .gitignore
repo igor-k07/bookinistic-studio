@@ -1,0 +1,54 @@
+# Секреты и локальные переменные (никогда не коммитить)
+.env
+.env.*
+!.env.example
+
+# Рабочие данные приложения (БД, загруженные фото, бэкапы)
+data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Python и uv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Frontend (React + Vite + TypeScript)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+
+# Логи и временные файлы
+logs/
+tmp/
+*.log
+
+# Obsidian (локальные настройки интерфейса внутри docs/)
+docs/.obsidian/
+.obsidian/
+
+# IDE и редактор
+.vscode/
+.idea/
+
+# Системные файлы macOS и Windows
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
