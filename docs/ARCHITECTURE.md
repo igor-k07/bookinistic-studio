@@ -38,7 +38,7 @@ bookinistic-studio/
 ├── start.bat                    # Запуск на Windows (UTF-8, без сна и QuickEdit)
 ├── scripts/
 │   ├── export_openapi.py        # Выгрузка OpenAPI JSON из app.openapi() для генерации TS-типов
-│   ├── probe_ozon.py            # Шаг 1: разведка 4-го тестового кабинета Ozon
+│   ├── probe_ozon/              # Шаг 1: разведка 4-го тестового кабинета Ozon (client, helpers, block_catalog, block_lifecycle, block_media_pricing, cli + фасад __init__.py и __main__.py)
 │   └── build_release.py         # Сборка релизного бандла с готовым frontend/dist для Windows
 ├── backend/
 │   ├── main.py                  # Точка входа FastAPI, SPA static, lifespan (recovery + backup)
@@ -62,7 +62,7 @@ bookinistic-studio/
 │   │   ├── upload_restore.py    # Выгрузка по task_id, идемпотентный restore_stage, защита live-фото
 │   │   ├── worker/              # Постоянная фоновая очередь на таблице background_jobs (errors, types, queue, recovery, runner + фасад __init__.py)
 │   │   └── backup.py            # Ежедневный горячий бэкап SQLite (VACUUM INTO)
-│   └── tests/                   # pytest (фикстуры из docs/ozon-samples/)
+│   └── tests/                   # pytest: conftest.py, factories.py, доменные тесты (test_db_session, test_item_patch_merge, test_search_fts, test_backup, test_worker, sku/) и фикстуры из docs/ozon-samples/
 ├── frontend/                    # React + TypeScript + Tailwind (Vite + openapi-typescript)
 ├── data/                        # DATA_DIR (в .gitignore): app.db, .secret_key, uploads/, backups/
 └── docs/

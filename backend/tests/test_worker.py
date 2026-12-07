@@ -1,13 +1,9 @@
-"""Tests for Step 2.4: hot SQLite backup (VACUUM INTO), rotation, download API, and worker queue."""
+"""Tests for safe startup recovery, BackgroundWorker lifecycle, and FastAPI lifespan /api/jobs + /api/backups."""
 
 from __future__ import annotations
 
 import asyncio
-import os
-import sqlite3
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -15,24 +11,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from backend.config import Settings
-from backend.db.models import (
-    BackgroundJob,
-    Base,
-    CategoryProfile,
-    Item,
-    OzonAccount,
-    utcnow,
-)
-from backend.db.session import create_db_engine, create_session_factory
+from backend.db.models import BackgroundJob, utcnow
 from backend.main import create_app
-from backend.services.backup import (
-    create_hot_backup,
-    list_backups,
-    normalize_sqlite_backup_path,
-    resolve_backup_file,
-    rotate_backups,
-    run_startup_backup_if_due,
-)
 from backend.services.worker import (
     BackgroundWorker,
     DuplicateActiveJobError,
@@ -43,213 +23,11 @@ from backend.services.worker import (
     enqueue_job,
     recover_interrupted_jobs,
 )
-
-
-async def _init_sqlite_db(db_path: Path):
-    url = f"sqlite+aiosqlite:///{db_path.as_posix()}"
-    engine = create_db_engine(url)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-    factory = create_session_factory(engine)
-    return engine, factory, url
-
-
-async def _seed_item_and_account(factory) -> tuple[str, int]:
-    async with factory() as session:
-        account = OzonAccount(
-            code="TS",
-            name="Test Shop",
-            color_hex="#2563EB",
-            is_test=True,
-            client_id_env="OZON_TEST_CLIENT_ID",
-            api_key_env="OZON_TEST_API_KEY",
-        )
-        profile = CategoryProfile(
-            category_code="BK",
-            sku_code="BK",
-            display_name="Книги",
-            ozon_category_id=200001485,
-            ozon_type_id=971445087,
-        )
-        session.add_all([account, profile])
-        await session.flush()
-
-        item = Item(
-            category_code="BK",
-            title="Тестовая книга для бэкапа и очереди",
-            base_title="Тестовая книга для бэкапа и очереди",
-        )
-        session.add(item)
-        await session.commit()
-        return item.id, account.id
+from backend.tests.factories import init_sqlite_db, seed_item_and_account
 
 
 # ============================================================================
-# 1. Hot SQLite backup (VACUUM INTO), Windows normalization, 24h & rotation
-# ============================================================================
-
-
-def test_normalize_sqlite_backup_path_handles_windows_backslashes_and_quotes(
-    tmp_path: Path,
-) -> None:
-    """Windows paths with backslashes, Cyrillic, and apostrophes are POSIX-normalized."""
-    win_raw = r"C:\Users\Офис\Ozon's Studio\data\backups\app_2026-12-07.db.tmp"
-    normalized = normalize_sqlite_backup_path(win_raw)
-    assert normalized == "C:/Users/Офис/Ozon''s Studio/data/backups/app_2026-12-07.db.tmp"
-    assert "\\" not in normalized
-
-    local_path = tmp_path / "dir's" / "app_2026-12-07.db.tmp"
-    normalized_local = normalize_sqlite_backup_path(local_path)
-    assert "\\" not in normalized_local
-    assert "dir''s/app_2026-12-07.db.tmp" in normalized_local
-
-
-async def test_hot_backup_creates_consistent_sqlite_copy_and_cleans_temp_files(
-    tmp_path: Path,
-) -> None:
-    """VACUUM INTO produces a readable SQLite copy and removes stale .tmp files."""
-    db_path = tmp_path / "app.db"
-    backups_dir = tmp_path / "backups"
-    backups_dir.mkdir(parents=True)
-    stale_tmp = backups_dir / "app_2026-12-01.db.tmp"
-    stale_tmp.write_bytes(b"partial-garbage")
-
-    engine, factory, _ = await _init_sqlite_db(db_path)
-    try:
-        item_id, _ = await _seed_item_and_account(factory)
-
-        fixed_now = datetime(2026, 12, 7, 10, 30, tzinfo=UTC)
-        result = await create_hot_backup(
-            engine,
-            backups_dir,
-            keep_count=14,
-            timezone_name="Europe/Moscow",
-            now=fixed_now,
-        )
-
-        assert result.created is True
-        assert result.backup is not None
-        assert result.backup.filename == "app_2026-12-07.db"
-        assert result.backup.path == backups_dir / "app_2026-12-07.db"
-        assert result.backup.path.is_file()
-        assert result.backup.size_bytes > 0
-        assert stale_tmp in result.cleaned_temp_files
-        assert not stale_tmp.exists()
-        assert not (backups_dir / "app_2026-12-07.db.tmp").exists()
-
-        # Verify the backup file is a valid standalone SQLite database with our seeded row
-        with sqlite3.connect(result.backup.path) as conn:
-            row = conn.execute(
-                "SELECT id, title FROM items WHERE id = ?",
-                (item_id,),
-            ).fetchone()
-        assert row == (item_id, "Тестовая книга для бэкапа и очереди")
-    finally:
-        await engine.dispose()
-
-
-async def test_startup_backup_respects_24_hour_interval_and_non_sqlite_noop(
-    tmp_path: Path,
-) -> None:
-    """Startup backup skips when latest backup is <24h old and runs when >24h old."""
-    db_path = tmp_path / "app.db"
-    backups_dir = tmp_path / "backups"
-    engine, _, _ = await _init_sqlite_db(db_path)
-    try:
-        t0 = datetime(2026, 12, 6, 8, 0, tzinfo=UTC)
-        first = await run_startup_backup_if_due(
-            engine,
-            backups_dir,
-            keep_count=14,
-            timezone_name="Europe/Moscow",
-            now=t0,
-        )
-        assert first.created is True
-        assert first.backup is not None
-        # Set mtime explicitly to t0
-        os.utime(first.backup.path, (t0.timestamp(), t0.timestamp()))
-
-        # 23 hours later -> skipped
-        t23 = t0 + timedelta(hours=23)
-        second = await run_startup_backup_if_due(
-            engine,
-            backups_dir,
-            keep_count=14,
-            timezone_name="Europe/Moscow",
-            now=t23,
-        )
-        assert second.created is False
-        assert second.skipped_reason == "recent_backup_exists"
-        assert second.backup is not None
-        assert second.backup.filename == "app_2026-12-06.db"
-
-        # 25 hours later -> creates a new backup for the next day
-        t25 = t0 + timedelta(hours=25)
-        third = await run_startup_backup_if_due(
-            engine,
-            backups_dir,
-            keep_count=14,
-            timezone_name="Europe/Moscow",
-            now=t25,
-        )
-        assert third.created is True
-        assert third.backup is not None
-        assert third.backup.filename == "app_2026-12-07.db"
-        assert len(list_backups(backups_dir)) == 2
-    finally:
-        await engine.dispose()
-
-    # Non-SQLite dialect (PostgreSQL) is a safe no-op
-    fake_pg_engine = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
-    pg_res = await run_startup_backup_if_due(
-        fake_pg_engine,  # type: ignore[arg-type]
-        backups_dir,
-    )
-    assert pg_res.created is False
-    assert pg_res.skipped_reason == "non_sqlite"
-
-
-def test_rotate_backups_keeps_newest_n_and_ignores_unrelated_files(
-    tmp_path: Path,
-) -> None:
-    """Rotation keeps the newest `BACKUP_KEEP_COUNT` backups and leaves unrelated files alone."""
-    backups_dir = tmp_path / "backups"
-    backups_dir.mkdir()
-
-    for day in range(1, 8):
-        path = backups_dir / f"app_2026-12-0{day}.db"
-        path.write_bytes(b"SQLite format 3\x00")
-        ts = datetime(2026, 12, day, 12, 0, tzinfo=UTC).timestamp()
-        os.utime(path, (ts, ts))
-
-    unrelated = backups_dir / "notes.txt"
-    unrelated.write_text("keep me", encoding="utf-8")
-
-    deleted = rotate_backups(backups_dir, keep_count=3)
-    assert [p.name for p in deleted] == [
-        "app_2026-12-04.db",
-        "app_2026-12-03.db",
-        "app_2026-12-02.db",
-        "app_2026-12-01.db",
-    ]
-    remaining = [b.filename for b in list_backups(backups_dir)]
-    assert remaining == [
-        "app_2026-12-07.db",
-        "app_2026-12-06.db",
-        "app_2026-12-05.db",
-    ]
-    assert unrelated.is_file()
-
-    # Path traversal checks
-    assert resolve_backup_file(backups_dir, "app_2026-12-07.db") == (
-        backups_dir / "app_2026-12-07.db"
-    ).resolve()
-    assert resolve_backup_file(backups_dir, "../notes.txt") is None
-    assert resolve_backup_file(backups_dir, "notes.txt") is None
-
-
-# ============================================================================
-# 2. Safe startup recovery & BackgroundWorker lifecycle
+# 1. Safe startup recovery & BackgroundWorker lifecycle
 # ============================================================================
 
 
@@ -258,9 +36,9 @@ async def test_startup_recovery_requeues_safe_jobs_and_fails_non_idempotent_ozon
 ) -> None:
     """recognize_item & ozon_poll_task -> queued; ozon_upload/ozon_restore/sync -> failed."""
     db_path = tmp_path / "recovery.db"
-    engine, factory, _ = await _init_sqlite_db(db_path)
+    engine, factory, _ = await init_sqlite_db(db_path)
     try:
-        item_id, account_id = await _seed_item_and_account(factory)
+        item_id, account_id = await seed_item_and_account(factory)
 
         async with factory() as session:
             jobs = [
@@ -349,9 +127,9 @@ async def test_startup_recovery_uses_ozon_reconciler_when_registered(
 ) -> None:
     """When an Ozon reconciler is registered, interrupted upload/restore can be reconciled."""
     db_path = tmp_path / "reconcile.db"
-    engine, factory, _ = await _init_sqlite_db(db_path)
+    engine, factory, _ = await init_sqlite_db(db_path)
     try:
-        item_id, account_id = await _seed_item_and_account(factory)
+        item_id, account_id = await seed_item_and_account(factory)
 
         async with factory() as session:
             upload_job = BackgroundJob(
@@ -401,9 +179,9 @@ async def test_worker_lifecycle_duplicate_guard_error_and_cancellation(
 ) -> None:
     """Worker enforces partial unique duplicate guard, runs handlers, handles failures & cancel."""
     db_path = tmp_path / "worker.db"
-    engine, factory, _ = await _init_sqlite_db(db_path)
+    engine, factory, _ = await init_sqlite_db(db_path)
     try:
-        item_id, account_id = await _seed_item_and_account(factory)
+        item_id, account_id = await seed_item_and_account(factory)
 
         # Duplicate active job guard
         async with factory() as session:
@@ -523,9 +301,9 @@ async def test_worker_preserves_external_cancellation_during_execution(
 ) -> None:
     """If a job is cancelled while running, worker finalization does not overwrite it with done."""
     db_path = tmp_path / "cancel_running.db"
-    engine, factory, _ = await _init_sqlite_db(db_path)
+    engine, factory, _ = await init_sqlite_db(db_path)
     try:
-        item_id, account_id = await _seed_item_and_account(factory)
+        item_id, account_id = await seed_item_and_account(factory)
 
         started_event = asyncio.Event()
         release_event = asyncio.Event()
@@ -574,7 +352,7 @@ async def test_worker_preserves_external_cancellation_during_execution(
 
 
 # ============================================================================
-# 3. FastAPI Lifespan + /api/backups + /api/jobs end-to-end integration
+# 2. FastAPI Lifespan + /api/backups + /api/jobs end-to-end integration
 # ============================================================================
 
 
@@ -584,9 +362,9 @@ async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
     """FastAPI lifespan creates hot backup, recovers interrupted jobs, and serves /api/jobs + /api/backups."""
     data_dir = tmp_path / "data"
     db_path = data_dir / "app.db"
-    engine, factory, db_url = await _init_sqlite_db(db_path)
+    engine, factory, db_url = await init_sqlite_db(db_path)
     try:
-        item_id, account_id = await _seed_item_and_account(factory)
+        item_id, account_id = await seed_item_and_account(factory)
 
         # Pre-seed interrupted jobs before app startup
         async with factory() as session:

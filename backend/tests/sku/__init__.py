@@ -1,0 +1,2 @@
+"""SKU service pytest package."""
+
