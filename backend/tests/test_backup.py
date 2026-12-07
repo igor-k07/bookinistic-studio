@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from backend.services.backup import (
+    BackupResult,
+    BackupScheduler,
     create_hot_backup,
     list_backups,
     normalize_sqlite_backup_path,
@@ -176,4 +179,140 @@ def test_rotate_backups_keeps_newest_n_and_ignores_unrelated_files(
     ).resolve()
     assert resolve_backup_file(backups_dir, "../notes.txt") is None
     assert resolve_backup_file(backups_dir, "notes.txt") is None
+
+
+async def test_backup_scheduler_creates_next_day_backup_without_restart(
+    tmp_path: Path,
+) -> None:
+    """Periodic BackupScheduler creates a new daily backup when server stays up > 24h."""
+    db_path = tmp_path / "app.db"
+    backups_dir = tmp_path / "backups"
+    engine, _, _ = await init_sqlite_db(db_path)
+    try:
+        day1 = datetime(2026, 12, 7, 10, 0, tzinfo=UTC)
+        first = await run_startup_backup_if_due(engine, backups_dir, now=day1)
+        assert first.created is True
+        assert first.backup is not None
+        os.utime(first.backup.path, (day1.timestamp(), day1.timestamp()))
+
+        # Simulate clock advancing > 24h while the server keeps running without restart
+        day2 = day1 + timedelta(hours=25)
+        created_event = asyncio.Event()
+        observed: list[BackupResult] = []
+
+        def _on_result(res: BackupResult) -> None:
+            observed.append(res)
+            created_event.set()
+
+        scheduler = BackupScheduler(
+            engine,
+            backups_dir,
+            check_interval_seconds=0.02,
+            now_provider=lambda: day2,
+            on_result=_on_result,
+        )
+        scheduler.start()
+        assert scheduler.is_running is True
+        try:
+            await asyncio.wait_for(created_event.wait(), timeout=2.0)
+        finally:
+            await scheduler.stop()
+
+        assert scheduler.is_running is False
+        assert len(observed) == 1
+        assert observed[0].created is True
+        assert observed[0].backup is not None
+        assert observed[0].backup.filename == "app_2026-12-08.db"
+        assert [b.filename for b in list_backups(backups_dir)] == [
+            "app_2026-12-08.db",
+            "app_2026-12-07.db",
+        ]
+    finally:
+        await engine.dispose()
+
+
+async def test_backup_due_at_exact_24h_boundary_does_not_skip_calendar_day(
+    tmp_path: Path,
+) -> None:
+    """A backup at 23:30 on Dec 7 is due at 23:30 on Dec 8 (exact 24h), never skipping Dec 8."""
+    db_path = tmp_path / "app.db"
+    backups_dir = tmp_path / "backups"
+    engine, _, _ = await init_sqlite_db(db_path)
+    try:
+        # 2026-12-07 23:30 Europe/Moscow == 2026-12-07 20:30 UTC
+        dec7_2330_utc = datetime(2026, 12, 7, 20, 30, tzinfo=UTC)
+        first = await run_startup_backup_if_due(
+            engine,
+            backups_dir,
+            timezone_name="Europe/Moscow",
+            now=dec7_2330_utc,
+        )
+        assert first.created is True
+        assert first.backup is not None
+        assert first.backup.filename == "app_2026-12-07.db"
+        os.utime(first.backup.path, (dec7_2330_utc.timestamp(), dec7_2330_utc.timestamp()))
+
+        # 20 minutes before the 24h boundary, scheduler caps its sleep to 20 min (not 60 min)
+        dec8_2310_utc = dec7_2330_utc + timedelta(hours=23, minutes=40)
+        scheduler = BackupScheduler(
+            engine,
+            backups_dir,
+            timezone_name="Europe/Moscow",
+            check_interval_seconds=3600.0,
+            now_provider=lambda: dec8_2310_utc,
+        )
+        assert scheduler._compute_wait_seconds() == 1200.0
+
+        # At exact 24h boundary (2026-12-08 23:30 MSK), Dec 8 backup is created on Dec 8
+        dec8_2330_utc = dec7_2330_utc + timedelta(hours=24)
+        second = await run_startup_backup_if_due(
+            engine,
+            backups_dir,
+            timezone_name="Europe/Moscow",
+            now=dec8_2330_utc,
+        )
+        assert second.created is True
+        assert second.backup is not None
+        assert second.backup.filename == "app_2026-12-08.db"
+        assert [b.filename for b in list_backups(backups_dir)] == [
+            "app_2026-12-08.db",
+            "app_2026-12-07.db",
+        ]
+    finally:
+        await engine.dispose()
+
+
+async def test_concurrent_manual_and_automatic_backups_do_not_collide(
+    tmp_path: Path,
+) -> None:
+    """Simultaneous manual and automatic backups serialize cleanly without FileNotFoundError."""
+    db_path = tmp_path / "app.db"
+    backups_dir = tmp_path / "backups"
+    engine, factory, _ = await init_sqlite_db(db_path)
+    try:
+        item_id, _ = await seed_item_and_account(factory)
+        now = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+
+        # Run manual + automatic + second manual concurrently
+        results = await asyncio.gather(
+            create_hot_backup(engine, backups_dir, timezone_name="Europe/Moscow", now=now),
+            run_startup_backup_if_due(engine, backups_dir, timezone_name="Europe/Moscow", now=now),
+            create_hot_backup(engine, backups_dir, timezone_name="Europe/Moscow", now=now),
+        )
+        assert results[0].created is True
+        assert results[2].created is True
+        # Automatic check either ran first and created, or ran after manual and skipped cleanly
+        assert results[1].created in (True, False)
+        if not results[1].created:
+            assert results[1].skipped_reason == "recent_backup_exists"
+
+        # No leftover .tmp files and final backup is valid SQLite
+        assert list(backups_dir.glob("*.tmp")) == []
+        backups = list_backups(backups_dir)
+        assert [b.filename for b in backups] == ["app_2026-12-07.db"]
+        with sqlite3.connect(backups[0].path) as conn:
+            row = conn.execute("SELECT id FROM items WHERE id = ?", (item_id,)).fetchone()
+        assert row == (item_id,)
+    finally:
+        await engine.dispose()
 

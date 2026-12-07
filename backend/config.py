@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     # Основные настройки приложения
     app_host: str = "0.0.0.0"
     app_port: int = 8000
-    app_pin: str = "1234"
+    app_pin: str = ""
     app_secret_key: str = ""
     app_timezone: str = "Europe/Moscow"
     database_url: str = "sqlite+aiosqlite:///./data/app.db"

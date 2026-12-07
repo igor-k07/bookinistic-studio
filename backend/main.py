@@ -17,7 +17,12 @@ from starlette.types import Scope
 from backend.api import backups_router, jobs_router
 from backend.config import DEFAULT_FRONTEND_DIST_DIR, Settings, get_settings
 from backend.db.session import dispose_app_db, init_app_db
-from backend.services.backup import run_startup_backup_if_due
+from backend.services.backup import (
+    DEFAULT_BACKUP_CHECK_INTERVAL_SECONDS,
+    BackupResult,
+    BackupScheduler,
+    run_startup_backup_if_due,
+)
 from backend.services.worker import (
     BackgroundWorker,
     JobHandler,
@@ -103,6 +108,7 @@ def create_app(
     job_handlers: Mapping[str, JobHandler] | None = None,
     job_reconciler: OzonRecoveryReconciler | None = None,
     worker_poll_interval_seconds: float = 0.5,
+    backup_check_interval_seconds: float = DEFAULT_BACKUP_CHECK_INTERVAL_SECONDS,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app_settings = settings or get_settings()
@@ -112,14 +118,29 @@ def create_app(
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         session_factory = init_app_db(application, settings=app_settings)
         engine = application.state.db_engine
+        backups_dir = app_settings.resolved_data_dir / "backups"
 
         backup_result = await run_startup_backup_if_due(
             engine,
-            app_settings.resolved_data_dir / "backups",
+            backups_dir,
             keep_count=app_settings.backup_keep_count,
             timezone_name=app_settings.app_timezone,
         )
         application.state.last_startup_backup = backup_result
+
+        def _on_periodic_backup(result: BackupResult) -> None:
+            application.state.last_startup_backup = result
+
+        backup_scheduler = BackupScheduler(
+            engine,
+            backups_dir,
+            keep_count=app_settings.backup_keep_count,
+            timezone_name=app_settings.app_timezone,
+            check_interval_seconds=backup_check_interval_seconds,
+            on_result=_on_periodic_backup,
+        )
+        backup_scheduler.start()
+        application.state.backup_scheduler = backup_scheduler
 
         worker = BackgroundWorker(
             session_factory,
@@ -134,6 +155,7 @@ def create_app(
         try:
             yield
         finally:
+            await backup_scheduler.stop()
             await worker.stop()
             await dispose_app_db(application)
 

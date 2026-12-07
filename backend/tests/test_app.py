@@ -61,7 +61,14 @@ def test_settings_cover_all_env_example_variables() -> None:
 
 
 def test_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Settings should parse typed environment overrides."""
+    """Settings should parse typed environment overrides and never hardcode secrets."""
+    monkeypatch.delenv("APP_PIN", raising=False)
+    monkeypatch.delenv("APP_SECRET_KEY", raising=False)
+    default_settings = Settings(_env_file=None)
+    assert default_settings.app_pin == ""
+    assert default_settings.app_secret_key == ""
+
+    monkeypatch.setenv("APP_PIN", "9876")
     monkeypatch.setenv("APP_PORT", "8080")
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Yekaterinburg")
     monkeypatch.setenv("BACKUP_KEEP_COUNT", "30")
@@ -70,6 +77,7 @@ def test_settings_env_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OZON_NEGATIVE_CACHE_TTL_DAYS", "45")
 
     settings = Settings(_env_file=None)
+    assert settings.app_pin == "9876"
     assert settings.app_port == 8080
     assert settings.app_timezone == "Asia/Yekaterinburg"
     assert settings.backup_keep_count == 30

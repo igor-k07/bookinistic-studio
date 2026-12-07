@@ -36,9 +36,11 @@ logs/
 tmp/
 *.log
 
-# Obsidian (локальные настройки интерфейса внутри docs/)
+# Obsidian (локальные настройки интерфейса и личные черновики внутри docs/)
 docs/.obsidian/
 .obsidian/
+docs/notes/*
+!docs/notes/.gitkeep
 
 # IDE и редактор
 .vscode/

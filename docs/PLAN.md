@@ -52,14 +52,14 @@
 
 ## Фаза 5. Импорт и синхронизация каталога Ozon + Поиск
 
-- [ ] **5.1.** Реализовать `services/ozon_client.py` (асинхронный `httpx` с ретраями на `RemoteProtocolError`/`ReadTimeout`/`429`, подключение к `RemoteSkuChecker` из 2.3, проверка прав ключа на `POST /v1/barcode/generate`) и `services/ozon_sync.py` в `worker.py`: фоновый 2-проходной импорт каталога выбранного кабинета (`ALL` + `ARCHIVED`, `ozon_remote` ссылки фото, `dimensions_include_packaging=True`, `raw_ozon_payload` в `item_raw_snapshots`, автосинхронизация `category_dependent`-словарей, автонаполнение `ozon_dictionary_cache` с `used_in_shop=True` и `has_picture`, автопереход `ozon_needs_photos → ready` строго по `/v3/product/info/list` с учётом `last_pushed_template_cdn_url`).
+- [ ] **5.1.** Реализовать `services/ozon_client.py` (асинхронный `httpx` с ретраями на `RemoteProtocolError`/`ReadTimeout`/`429`, подключение к `RemoteSkuChecker` из 2.3, проверка прав ключа на `POST /v1/barcode/generate`) и `services/ozon_sync.py` в `services/worker/`: фоновый 2-проходной импорт каталога выбранного кабинета (`ALL` + `ARCHIVED`, `ozon_remote` ссылки фото, `dimensions_include_packaging=True`, `raw_ozon_payload` в `item_raw_snapshots`, автосинхронизация `category_dependent`-словарей, автонаполнение `ozon_dictionary_cache` с `used_in_shop=True` и `has_picture`, автопереход `ozon_needs_photos → ready` строго по `/v3/product/info/list` с учётом `last_pushed_template_cdn_url`).
 - [ ] **5.2.** Добавить кнопку «Обновить каталог с Ozon» (без затирания открытых локальных черновиков восстановления), точечную кнопку «Проверить фото» для карточек в статусе `ozon_needs_photos` и единый поиск (приоритет: `item_isbns` / `isbn_clean` / `offer_id` / `sku_history` → FTS5 → `RapidFuzz` + фильтр «Только архив»).
 
 ---
 
 ## Фаза 6. Конвейер распознавания и ИИ-адаптер
 
-- [ ] **6.1.** Реализовать `services/ai_adapter.py` (`AsyncOpenAI` + `httpx[socks]` с `AI_BASE_URL`, `AI_PROXY_URL`, `Structured Outputs`, 2 автоповтора, `ai_usage_log`, дневной лимит `AI_DAILY_REQUEST_LIMIT` по `APP_TIMEZONE`, параллельность `AI_MAX_CONCURRENT_JOBS` в `worker.py`).
+- [ ] **6.1.** Реализовать `services/ai_adapter.py` (`AsyncOpenAI` + `httpx[socks]` с `AI_BASE_URL`, `AI_PROXY_URL`, `Structured Outputs`, 2 автоповтора, `ai_usage_log`, дневной лимит `AI_DAILY_REQUEST_LIMIT` по `APP_TIMEZONE`, параллельность `AI_MAX_CONCURRENT_JOBS` в `services/worker/`).
 - [ ] **6.2.** Реализовать `services/recognition.py`: `zxing-cpp` по `PIL.Image` в памяти (строго 978/979 + контрольная цифра + сохранение нескольких ISBN в `item_isbns` без дописывания в аннотацию) → локальная БД + Google Books/OpenLibrary (таймаут 3–4 сек, поддержка режима 0 фото при ручном/USB-вводе ISBN) → комбинированный Vision/LLM запрос (поля с передачей компактных словарей вроде `23273` «Направление» + `annotation_plot` + `warnings`, жёсткий запрет на `price`) → слияние по приоритету «Человек → Фото → Базы» с `manual_locks_json`, автоотменой устаревших задач по `photos_hash`, чистым перераспознаванием (2 режима) и лёгкой кнопкой «Пересобрать аннотацию». Покрыть тестами `pytest`.
 
 ---
@@ -80,7 +80,7 @@
   - автоопрос `task_id` (`3 → 10 → 30 сек`, далее `ozon_processing` раз в 2 мин до 15 мин + ручная кнопка);
   - понятный маппер ошибок Ozon по `ozon_category_attributes` на поля формы + спойлер «Техдетали»;
   - пошаговое «Восстановление» с идемпотентными чекпоинтами `restore_stage` (предварительная сверка по `ozon_product_id`, `unarchived` → `attributes_submitted` под старым `offer_id` с ожиданием `task_id` и сверкой `/v3/product/info/list` → `offer_id_updated` и финал), запасная кнопка создания новой карточки при отказе API;
-  - защита живых фото перед обновлением **любой** карточки с `ozon_product_id IS NOT NULL` (кроме шага восстановления из архива);
+  - защита живых фото перед обновлением **любой** карточки с `ozon_product_id IS NOT NULL` (кроме явного шага сброса старых фото внутри сценария «Восстановление» из архива);
   - запись операций в `work_log`.
 - [ ] **8.2.** Создать стартовые скрипты `start.command` (macOS + `caffeinate`), `start.bat` (Windows: UTF-8, проверка VC++ Redist, запрет сна и `QuickEdit Mode`), `scripts/build_release.py` (сборка релиза без Node.js для Windows) и экран QR-кода с выбором LAN IP.
 - [ ] **8.3.** Провести сквозной прогон на 4-м тестовом кабинете Ozon (бронь пула артикулов, создание новой книги, комплекта, клонирование партии, пакетная выгрузка, импорт, восстановление из архива, защита живых фото) и зафиксировать готовность MVP.

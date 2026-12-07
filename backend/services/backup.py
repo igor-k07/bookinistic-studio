@@ -11,11 +11,15 @@ Implements ARCHITECTURE.md §7 and AGENTS.md invariants #10, #11:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
+from weakref import WeakKeyDictionary
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.ext.asyncio import AsyncEngine
@@ -27,6 +31,23 @@ logger = logging.getLogger(__name__)
 BACKUP_FILENAME_RE = re.compile(r"^app_(\d{4}-\d{2}-\d{2})\.db$")
 TEMP_BACKUP_GLOB = "app_*.db.tmp"
 DEFAULT_BACKUP_INTERVAL = timedelta(hours=24)
+DEFAULT_BACKUP_CHECK_INTERVAL_SECONDS = 3600.0
+
+_LOOP_BACKUP_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[Path, asyncio.Lock]] = (
+    WeakKeyDictionary()
+)
+
+
+def _get_backup_lock(backups_dir: Path) -> asyncio.Lock:
+    """Return a per-event-loop lock serializing backups for `backups_dir`."""
+    loop = asyncio.get_running_loop()
+    locks = _LOOP_BACKUP_LOCKS.setdefault(loop, {})
+    key = backups_dir.resolve()
+    lock = locks.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        locks[key] = lock
+    return lock
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,13 +157,13 @@ def is_backup_due(
     now: datetime | None = None,
     max_age: timedelta = DEFAULT_BACKUP_INTERVAL,
 ) -> bool:
-    """Return True if no backups exist or the latest backup is older than `max_age`."""
+    """Return True if no backups exist or at least `max_age` elapsed since the latest backup."""
     latest = get_latest_backup(backups_dir)
     if latest is None:
         return True
 
     now_utc = (now or datetime.now(UTC)).astimezone(UTC)
-    return (now_utc - latest.created_at) > max_age
+    return (now_utc - latest.created_at) >= max_age
 
 
 def rotate_backups(backups_dir: Path, keep_count: int) -> list[Path]:
@@ -178,7 +199,7 @@ def resolve_backup_file(backups_dir: Path, filename: str) -> Path | None:
     return candidate
 
 
-async def create_hot_backup(
+async def _create_hot_backup_unlocked(
     engine: AsyncEngine,
     backups_dir: Path,
     *,
@@ -186,14 +207,7 @@ async def create_hot_backup(
     timezone_name: str = "Europe/Moscow",
     now: datetime | None = None,
 ) -> BackupResult:
-    """Create a hot SQLite backup via `VACUUM INTO` and rotate old copies.
-
-    Returns a no-op `BackupResult(created=False, skipped_reason="non_sqlite")`
-    when `engine` is not SQLite (e.g. PostgreSQL).
-    """
-    if not is_sqlite(engine):
-        return BackupResult(created=False, skipped_reason="non_sqlite")
-
+    """Internal hot backup implementation; caller must hold `_get_backup_lock(backups_dir)`."""
     backups_dir.mkdir(parents=True, exist_ok=True)
     cleaned_temps = tuple(cleanup_temp_backups(backups_dir))
 
@@ -202,7 +216,7 @@ async def create_hot_backup(
     date_str = now_utc.astimezone(local_tz).strftime("%Y-%m-%d")
 
     final_path = backups_dir / f"app_{date_str}.db"
-    tmp_path = backups_dir / f"app_{date_str}.db.tmp"
+    tmp_path = backups_dir / f"app_{date_str}.{uuid4().hex[:8]}.db.tmp"
 
     try:
         executed = await sqlite_vacuum_into(engine, tmp_path)
@@ -237,6 +251,34 @@ async def create_hot_backup(
     )
 
 
+async def create_hot_backup(
+    engine: AsyncEngine,
+    backups_dir: Path,
+    *,
+    keep_count: int = 14,
+    timezone_name: str = "Europe/Moscow",
+    now: datetime | None = None,
+) -> BackupResult:
+    """Create a hot SQLite backup via `VACUUM INTO` and rotate old copies.
+
+    Serialized per `backups_dir` so concurrent manual and scheduled backups never
+    clobber each other's temporary files. Returns a no-op
+    `BackupResult(created=False, skipped_reason="non_sqlite")` when `engine` is
+    not SQLite (e.g. PostgreSQL).
+    """
+    if not is_sqlite(engine):
+        return BackupResult(created=False, skipped_reason="non_sqlite")
+
+    async with _get_backup_lock(backups_dir):
+        return await _create_hot_backup_unlocked(
+            engine,
+            backups_dir,
+            keep_count=keep_count,
+            timezone_name=timezone_name,
+            now=now,
+        )
+
+
 async def run_startup_backup_if_due(
     engine: AsyncEngine,
     backups_dir: Path,
@@ -246,32 +288,136 @@ async def run_startup_backup_if_due(
     now: datetime | None = None,
     max_age: timedelta = DEFAULT_BACKUP_INTERVAL,
 ) -> BackupResult:
-    """Run hot SQLite backup at server startup only if > 24h passed since last backup."""
+    """Run hot SQLite backup only if at least `max_age` (24h) passed since last backup."""
     if not is_sqlite(engine):
         return BackupResult(created=False, skipped_reason="non_sqlite")
 
-    cleaned_temps = tuple(cleanup_temp_backups(backups_dir))
-    if not is_backup_due(backups_dir, now=now, max_age=max_age):
-        latest = get_latest_backup(backups_dir)
+    async with _get_backup_lock(backups_dir):
+        cleaned_temps = tuple(cleanup_temp_backups(backups_dir))
+        if not is_backup_due(backups_dir, now=now, max_age=max_age):
+            latest = get_latest_backup(backups_dir)
+            return BackupResult(
+                created=False,
+                backup=latest,
+                cleaned_temp_files=cleaned_temps,
+                skipped_reason="recent_backup_exists",
+            )
+
+        result = await _create_hot_backup_unlocked(
+            engine,
+            backups_dir,
+            keep_count=keep_count,
+            timezone_name=timezone_name,
+            now=now,
+        )
         return BackupResult(
-            created=False,
-            backup=latest,
-            cleaned_temp_files=cleaned_temps,
-            skipped_reason="recent_backup_exists",
+            created=result.created,
+            backup=result.backup,
+            deleted_files=result.deleted_files,
+            cleaned_temp_files=cleaned_temps + result.cleaned_temp_files,
+            skipped_reason=result.skipped_reason,
         )
 
-    result = await create_hot_backup(
-        engine,
-        backups_dir,
-        keep_count=keep_count,
-        timezone_name=timezone_name,
-        now=now,
-    )
-    return BackupResult(
-        created=result.created,
-        backup=result.backup,
-        deleted_files=result.deleted_files,
-        cleaned_temp_files=cleaned_temps + result.cleaned_temp_files,
-        skipped_reason=result.skipped_reason,
-    )
+
+class BackupScheduler:
+    """Periodic background checker ensuring daily SQLite backups on long-running servers."""
+
+    def __init__(
+        self,
+        engine: AsyncEngine,
+        backups_dir: Path,
+        *,
+        keep_count: int = 14,
+        timezone_name: str = "Europe/Moscow",
+        check_interval_seconds: float = DEFAULT_BACKUP_CHECK_INTERVAL_SECONDS,
+        max_age: timedelta = DEFAULT_BACKUP_INTERVAL,
+        now_provider: Callable[[], datetime] | None = None,
+        on_result: Callable[[BackupResult], None] | None = None,
+    ) -> None:
+        self._engine = engine
+        self._backups_dir = backups_dir
+        self._keep_count = keep_count
+        self._timezone_name = timezone_name
+        self._check_interval_seconds = max(0.01, check_interval_seconds)
+        self._max_age = max_age
+        self._now_provider = now_provider
+        self._on_result = on_result
+        self._stop_event: asyncio.Event | None = None
+        self._task: asyncio.Task[None] | None = None
+
+    @property
+    def is_running(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    def start(self) -> None:
+        """Start the periodic backup check task (no-op on non-SQLite engines)."""
+        if self.is_running or not is_sqlite(self._engine):
+            return
+        self._stop_event = asyncio.Event()
+        self._task = asyncio.create_task(
+            self._run_loop(),
+            name="sqlite-daily-backup-scheduler",
+        )
+
+    async def stop(self) -> None:
+        """Stop the periodic backup check task cleanly."""
+        if self._stop_event is not None:
+            self._stop_event.set()
+        if self._task is not None:
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            finally:
+                self._task = None
+                self._stop_event = None
+
+    def _compute_wait_seconds(self) -> float:
+        """Sleep up to `check_interval_seconds`, waking right at the 24h due boundary."""
+        latest = get_latest_backup(self._backups_dir)
+        if latest is None:
+            return self._check_interval_seconds
+        now_utc = (
+            self._now_provider().astimezone(UTC)
+            if self._now_provider is not None
+            else datetime.now(UTC)
+        )
+        remaining = (latest.created_at + self._max_age - now_utc).total_seconds()
+        if remaining <= 0:
+            return self._check_interval_seconds
+        return max(0.01, min(self._check_interval_seconds, remaining))
+
+    async def _run_loop(self) -> None:
+        assert self._stop_event is not None
+        while not self._stop_event.is_set():
+            wait_seconds = self._compute_wait_seconds()
+            try:
+                await asyncio.wait_for(
+                    self._stop_event.wait(),
+                    timeout=wait_seconds,
+                )
+                break
+            except TimeoutError:
+                pass
+
+            if self._stop_event.is_set():
+                break
+
+            try:
+                current_now = self._now_provider() if self._now_provider else None
+                result = await run_startup_backup_if_due(
+                    self._engine,
+                    self._backups_dir,
+                    keep_count=self._keep_count,
+                    timezone_name=self._timezone_name,
+                    now=current_now,
+                    max_age=self._max_age,
+                )
+                if self._on_result is not None and result.created:
+                    self._on_result(result)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Periodic SQLite backup check failed")
+
 
