@@ -175,6 +175,28 @@ def _yellow_warning_signature(field_meta: Mapping[str, Any]) -> dict[str, Any]:
     return sig
 
 
+PRICE_WARNING_CODES = ("price_below_min", "price_above_max", "price_ending_mismatch")
+SHOP_WARNING_CODES = ("shop_required_empty", "shop_recommended_empty")
+
+
+def _normalize_shop_rules(rules: Any) -> dict[str, Mapping[str, Any]]:
+    """Use the same field keys as item PATCH, including bare numeric Ozon IDs."""
+    if not isinstance(rules, Mapping):
+        return {}
+
+    normalized: dict[str, Mapping[str, Any]] = {}
+    for key, rule in rules.items():
+        field = str(key).strip()
+        if field.isascii() and field.isdecimal():
+            field = f"extra_attributes_json.{field}"
+        base, _, suffix = field.partition(".")
+        if isinstance(rule, Mapping) and (
+            field in ALL_DIRECT_EDITABLE_FIELDS or (base == "extra_attributes_json" and suffix)
+        ):
+            normalized[field] = rule
+    return normalized
+
+
 def _resolve_effective_profile_settings(
     item: Item,
     profile: CategoryProfile | None,
@@ -187,8 +209,8 @@ def _resolve_effective_profile_settings(
         "price_must_end_with": (
             profile.price_must_end_with if profile is not None else None
         ),
-        "field_rules_json": (
-            dict(profile.field_rules_json or {}) if profile is not None else {}
+        "field_rules_json": _normalize_shop_rules(
+            profile.field_rules_json if profile is not None else None
         ),
     }
     if account is not None and isinstance(account.profile_overrides_json, Mapping):
@@ -197,10 +219,9 @@ def _resolve_effective_profile_settings(
             for key in ("price_min", "price_max", "price_must_end_with"):
                 if key in cat_override:
                     settings[key] = cat_override[key]
-            if isinstance(cat_override.get("field_rules_json"), Mapping):
-                merged_rules = dict(settings["field_rules_json"])
-                merged_rules.update(cat_override["field_rules_json"])
-                settings["field_rules_json"] = merged_rules
+            settings["field_rules_json"].update(
+                _normalize_shop_rules(cat_override.get("field_rules_json"))
+            )
     return settings
 
 
@@ -210,6 +231,8 @@ def _apply_profile_soft_validations(
     field_meta: dict[str, Any],
     touched_fields: Iterable[str],
     effective_settings: Mapping[str, Any],
+    *,
+    recheck_all_shop_rules: bool = False,
 ) -> None:
     """Evaluate DB-configured soft price checks and `field_rules_json` without magic constants."""
     touched = set(touched_fields)
@@ -245,9 +268,13 @@ def _apply_profile_soft_validations(
                     }
                 )
 
-        if soft_warnings:
-            price_meta["soft_warnings"] = soft_warnings
-            if price_meta.get("status") != "red":
+        other_warnings = [
+            warning for warning in price_meta.get("soft_warnings") or []
+            if not isinstance(warning, Mapping) or warning.get("code") not in PRICE_WARNING_CODES
+        ]
+        if soft_warnings or other_warnings:
+            price_meta["soft_warnings"] = other_warnings + soft_warnings
+            if soft_warnings and price_meta.get("status") != "red":
                 price_meta["status"] = "yellow"
         else:
             price_meta.pop("soft_warnings", None)
@@ -259,56 +286,66 @@ def _apply_profile_soft_validations(
                 price_meta["status"] = "green"
         field_meta["price"] = price_meta
 
-    field_rules = effective_settings.get("field_rules_json") or {}
-    if isinstance(field_rules, Mapping):
-        for fname in touched:
-            rule = field_rules.get(fname)
-            if not isinstance(rule, Mapping):
-                continue
-            level = rule.get("level")
-            if level not in {"shop_recommended", "shop_required"}:
-                continue
+    rules = effective_settings.get("field_rules_json") or {}
+    if recheck_all_shop_rules:
+        touched.update(rules)
+        touched.update(
+            name for name, meta in field_meta.items()
+            if isinstance(meta, Mapping) and any(
+                _is_shop_warning(warning) for warning in meta.get("soft_warnings") or []
+            )
+        )
+    for name in touched:
+        _apply_shop_requirement(item, book_details, field_meta, name, rules.get(name, {}))
 
-            cur_val = _read_current_field_value(item, book_details, fname)
-            is_empty = _is_cleared_value(fname, cur_val)
-            fmeta = dict(field_meta.get(fname) or {})
-            existing_soft = [
-                w
-                for w in (fmeta.get("soft_warnings") or [])
-                if isinstance(w, Mapping)
-                and w.get("code") not in {"shop_recommended_empty", "shop_required_empty"}
-            ]
-            if is_empty:
-                if level == "shop_required":
-                    existing_soft.append(
-                        {
-                            "code": "shop_required_empty",
-                            "message": f"Поле '{fname}' обязательно по стандарту магазина",
-                        }
-                    )
-                    fmeta["soft_warnings"] = existing_soft
-                    fmeta["status"] = "red"
-                else:
-                    existing_soft.append(
-                        {
-                            "code": "shop_recommended_empty",
-                            "message": f"Рекомендуется заполнить поле '{fname}'",
-                        }
-                    )
-                    fmeta["soft_warnings"] = existing_soft
-                    if fmeta.get("status") != "red":
-                        fmeta["status"] = "yellow"
-            else:
-                if existing_soft:
-                    fmeta["soft_warnings"] = existing_soft
-                else:
-                    fmeta.pop("soft_warnings", None)
-                    if not fmeta.get("warnings") and fmeta.get("status") in {
-                        "yellow",
-                        "red",
-                    }:
-                        fmeta["status"] = "green"
-            field_meta[fname] = fmeta
+
+def _is_shop_warning(warning: Any) -> bool:
+    return isinstance(warning, Mapping) and warning.get("code") in SHOP_WARNING_CODES
+
+
+def _apply_shop_requirement(
+    item: Item,
+    book_details: BookDetails | None,
+    field_meta: dict[str, Any],
+    name: str,
+    rule: Mapping[str, Any],
+) -> None:
+    requirement = rule.get("requirement", rule.get("level"))
+    meta = dict(field_meta.get(name) or {})
+    previous = meta.get("soft_warnings") or []
+    warnings = [warning for warning in previous if not _is_shop_warning(warning)]
+    had_shop_warning = len(previous) != len(warnings)
+    if requirement not in ("shop_required", "shop_recommended") and not had_shop_warning:
+        return
+
+    if had_shop_warning and not meta.get("warnings") and not meta.get("conflict_hint"):
+        if meta.get("status") in ("yellow", "red"):
+            meta["status"] = "yellow" if warnings else "green"
+
+    if requirement in ("shop_required", "shop_recommended") and _is_cleared_value(
+        name, _read_current_field_value(item, book_details, name),
+    ):
+        label = name.removeprefix("extra_attributes_json.")
+        if requirement == "shop_required":
+            warnings.append({
+                "code": "shop_required_empty",
+                "message": f"Поле '{label}' обязательно по стандарту магазина",
+            })
+            meta["status"] = "red"
+        else:
+            warnings.append({
+                "code": "shop_recommended_empty",
+                "message": f"Рекомендуется заполнить поле '{label}'",
+            })
+            if meta.get("status") != "red":
+                meta["status"] = "yellow"
+
+    if warnings:
+        meta["soft_warnings"] = warnings
+    else:
+        meta.pop("soft_warnings", None)
+    if meta:
+        field_meta[name] = meta
 
 
 def reevaluate_item_soft_validations(
@@ -323,23 +360,13 @@ def reevaluate_item_soft_validations(
     current_meta: dict[str, Any] = copy.deepcopy(item.field_meta_json or {})
     prev_yellow_sig = _yellow_warning_signature(current_meta)
     effective_settings = _resolve_effective_profile_settings(item, profile, account)
-    field_rules = effective_settings.get("field_rules_json")
-    fields_to_check: set[str] = {"price"}
-    if isinstance(field_rules, Mapping):
-        for fname in field_rules:
-            s_name = str(fname)
-            if (
-                s_name.startswith("extra_attributes_json.")
-                or s_name in ALL_DIRECT_EDITABLE_FIELDS
-            ):
-                fields_to_check.add(s_name)
-
     _apply_profile_soft_validations(
         item,
         item.book_details,
         current_meta,
-        fields_to_check,
+        {"price"},
         effective_settings,
+        recheck_all_shop_rules=True,
     )
     new_yellow_sig = _yellow_warning_signature(current_meta)
     has_new_or_changed_yellow = any(

@@ -1,0 +1,173 @@
+import { useEffect, useState } from "react";
+import type { CSSProperties } from "react";
+import { AccountForm } from "./Accounts";
+import { CategoryForm } from "./Categories";
+import { Pools } from "./Pools";
+import { Field, request } from "./shared";
+import type { Account, Category, Schema } from "./shared";
+import "./settings.css";
+
+const sections = [
+  ["accounts", "Кабинеты Ozon", "Реквизиты, цвет шапки и параметры выгрузки"],
+  ["categories", "Профили категорий", "Поля, шаблоны, цены, размеры и дефекты"],
+  ["pools", "Пулы артикулов", "Бронирование номеров и сводка смены для Excel"],
+] as const;
+type SettingsLocation = {
+  section: typeof sections[number][0];
+  categoryCode: string;
+};
+const categoryOrder = ["BK", "MG", "VN", "CS", "CD"];
+
+function textOnColor(color: string) {
+  const channels = [1, 3, 5].map((offset) => {
+    const channel = parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+  return luminance > 0.179 ? "#000000" : "#ffffff";
+}
+
+function storedAccount(key: string) {
+  try {
+    return Number(localStorage.getItem(key)) || null;
+  } catch {
+    return null;
+  }
+}
+
+function storedLocation(key: string): SettingsLocation {
+  try {
+    const saved: Partial<SettingsLocation> | null = JSON.parse(sessionStorage.getItem(key) ?? "null");
+    const section = sections.find(([name]) => name === saved?.section)?.[0] ?? "accounts";
+    const categoryCode = typeof saved?.categoryCode === "string" ? saved.categoryCode : "BK";
+    return { section, categoryCode };
+  } catch {
+    return { section: "accounts", categoryCode: "BK" };
+  }
+}
+
+export function Settings({ employee, onSignOut, busy, signOutError }: {
+  employee: Schema["EmployeeResponse"];
+  onSignOut: () => void;
+  busy: boolean;
+  signOutError: string;
+}) {
+  const storageKey = `bookinistic.active-ozon.${employee.id}`;
+  const locationKey = `bookinistic.settings-location.${employee.id}`;
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [accountId, setAccountId] = useState(() => storedAccount(storageKey));
+  const [location, setLocation] = useState(() => storedLocation(locationKey));
+  const { section, categoryCode } = location;
+  const [adding, setAdding] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const admin = employee.role === "admin";
+  const active = accounts?.find(({ id }) => id === accountId) ?? accounts?.[0];
+  const category = categories.find(({ category_code }) => category_code === categoryCode) ?? categories[0];
+  const [, title, description] = sections.find(([key]) => key === section) ?? sections[0];
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(locationKey, JSON.stringify(location));
+    } catch {
+      // Navigation still works when browser storage is disabled.
+    }
+  }, [locationKey, location]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    void Promise.all([request<Account[]>("/accounts", options), request<Category[]>("/categories", options)])
+      .then(([nextAccounts, nextCategories]) => {
+        if (controller.signal.aborted) return;
+        setAccounts(nextAccounts);
+        setCategories(nextCategories.sort((a, b) => {
+          const order = (code: string) => categoryOrder.includes(code) ? categoryOrder.indexOf(code) : categoryOrder.length;
+          return order(a.category_code) - order(b.category_code) || a.display_name.localeCompare(b.display_name);
+        }));
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(error instanceof Error && !(error instanceof TypeError) ? error.message : "Настройки не загрузились");
+      });
+    return () => controller.abort();
+  }, [attempt]);
+
+  function activate(id: number) {
+    setAccountId(id);
+    setAdding(false);
+    try {
+      localStorage.setItem(storageKey, String(id));
+    } catch {
+      // The selection still works with browser storage disabled.
+    }
+  }
+
+  function accountSaved(saved: Account) {
+    const isNew = !accounts?.some(({ id }) => id === saved.id);
+    setAccounts((previous) => isNew ? [...(previous ?? []), saved]
+      : (previous ?? []).map((account) => account.id === saved.id ? saved : account));
+    if (isNew) activate(saved.id);
+  }
+
+  const accent = /^#[\da-f]{6}$/i.test(active?.color_hex ?? "") ? active!.color_hex : "#29365d";
+  const theme = { "--account-accent": accent, "--account-contrast": textOnColor(accent) } as CSSProperties;
+
+  return <div className="settings-app" style={theme}>
+    <header className="studio-header">
+      <div className="studio-header-inner">
+        <div className="studio-name">Букинистика <span>/ Ozon Studio</span></div>
+        <label className="account-picker">
+          <span>Активный кабинет</span>
+          <select value={active?.id ?? ""} disabled={!accounts?.length} onChange={(event) => activate(Number(event.target.value))}>
+            {!accounts?.length && <option value="">Кабинет не выбран</option>}
+            {accounts?.map((account) => <option value={account.id} key={account.id}>
+              {account.name} · {account.code}{account.is_test ? " (тестовый)" : ""}
+            </option>)}
+          </select>
+        </label>
+        <div className="studio-user">
+          <span>{employee.name}</span>
+          <button type="button" onClick={onSignOut} disabled={busy}>{busy ? "Выходим…" : "Выйти"}</button>
+        </div>
+      </div>
+    </header>
+    <div className="settings-layout">
+      <aside className="settings-sidebar">
+        <h1>Настройки</h1>
+        <nav aria-label="Разделы настроек">
+          {sections.map(([key, label]) => <button type="button" key={key} aria-current={section === key ? "page" : undefined}
+            onClick={() => { setLocation({ ...location, section: key }); setAdding(false); }}>{label}</button>)}
+        </nav>
+      </aside>
+      <main className="settings-content">
+        {signOutError && <p className="notice error" role="alert">{signOutError}</p>}
+        {loadError ? <div className="settings-panel">
+          <p role="alert">{loadError}</p>
+          <button className="secondary" type="button" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>Повторить</button>
+        </div> : !accounts ? <p role="status">Загружаем настройки…</p> : <>
+          <div className="settings-heading">
+            <div><h2>{adding ? "Новый кабинет" : title}</h2><p>{description}</p></div>
+            {section === "accounts" && !adding && admin && accounts.length < 4
+              && <button type="button" className="secondary" onClick={() => setAdding(true)}>+ Кабинет</button>}
+          </div>
+          {section !== "accounts" && category && <div className="section-filter">
+            <Field label="Категория"><select value={category.category_code}
+              onChange={(event) => setLocation({ ...location, categoryCode: event.target.value })}>
+              {categories.map((row) => <option key={row.category_code} value={row.category_code}>{row.display_name} · {row.category_code}</option>)}
+            </select></Field>
+          </div>}
+          {section === "accounts" && (adding || active) && <AccountForm
+            key={adding ? "new" : active?.id} account={adding ? null : active ?? null}
+            accounts={accounts} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />}
+          {section === "categories" && category && <CategoryForm key={category.category_code} category={category} admin={admin}
+            onSaved={(saved) => setCategories((rows) => rows.map((row) => row.category_code === saved.category_code ? saved : row))} />}
+          {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category} />}
+          {section !== "categories" && !active && !adding && <p className="settings-panel">Добавьте кабинет Ozon.</p>}
+          {section !== "accounts" && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}
+        </>}
+      </main>
+    </div>
+  </div>;
+}

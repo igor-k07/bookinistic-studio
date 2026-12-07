@@ -190,7 +190,7 @@ def _apply_human_dirty_fields(
 async def _handle_category_change(
     session: AsyncSession,
     item: Item,
-) -> tuple[CategoryProfile | None, set[str]]:
+) -> CategoryProfile | None:
     """Reload `CategoryProfile` on pre-upload category switch and detach any burned draft SKU."""
     profile = await session.get(
         CategoryProfile,
@@ -204,17 +204,7 @@ async def _handle_category_change(
             lst.pending_offer_id = None
             lst.updated_at = now_cat
 
-    extra_validation_fields: set[str] = {"price"}
-    if profile is not None and isinstance(profile.field_rules_json, Mapping):
-        for r_field in profile.field_rules_json:
-            s_field = str(r_field)
-            if (
-                s_field.startswith("extra_attributes_json.")
-                or s_field in ALL_DIRECT_EDITABLE_FIELDS
-            ):
-                extra_validation_fields.add(s_field)
-
-    return profile, extra_validation_fields
+    return profile
 
 
 async def patch_item(
@@ -349,9 +339,8 @@ async def patch_item(
 
     # If `category_code` changed on a pre-upload draft, reload CategoryProfile and detach any
     # pre-assigned SKU from the old category (leaving it permanently burned in `sku_allocations`).
-    extra_validation_fields: set[str] = set()
     if category_changing:
-        profile, extra_validation_fields = await _handle_category_change(session, item)
+        profile = await _handle_category_change(session, item)
 
     # Auto-recalculate `old_price` when `price` changes (unless `old_price` is manually locked/patched)
     if (
@@ -376,8 +365,9 @@ async def patch_item(
         item,
         bd_holder[0],
         current_meta,
-        set(expanded_dirty.keys()) | extra_validation_fields,
+        expanded_dirty.keys() | ({"price"} if category_changing else set()),
         effective_settings,
+        recheck_all_shop_rules=category_changing,
     )
 
     # Reset `review_confirmed` if any field newly entered yellow, changed its yellow warning,

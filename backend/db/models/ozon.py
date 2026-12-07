@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.db.models.base import (
     ALLOCATION_REASONS,
+    MAX_SKU_CODE_LENGTH,
     OZON_STATUSES,
     RESTORE_STAGES,
     Base,
@@ -47,7 +48,10 @@ class OzonAccount(Base):
     __tablename__ = "ozon_accounts"
     __table_args__ = (
         UniqueConstraint("code", name="uq_ozon_accounts_code"),
-        CheckConstraint("length(trim(code)) = 2", name="code_two_chars"),
+        CheckConstraint(
+            f"length(trim(code)) BETWEEN 1 AND {MAX_SKU_CODE_LENGTH}",
+            name="code_length",
+        ),
         CheckConstraint("length(trim(name)) > 0", name="name_not_empty"),
         CheckConstraint(
             "length(trim(client_id_env)) > 0",
@@ -78,7 +82,7 @@ class OzonAccount(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    code: Mapped[str] = mapped_column(String(2), nullable=False)
+    code: Mapped[str] = mapped_column(String(MAX_SKU_CODE_LENGTH), nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     color_hex: Mapped[str] = mapped_column(
         String(16),

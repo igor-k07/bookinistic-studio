@@ -7,12 +7,14 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
+from backend.db.models.base import MAX_SKU_NUMBER as MAX_SKU_NUMBER
+
 if TYPE_CHECKING:
     from backend.db.models import OzonAccount
 
-SKU_COUNTER_DIGITS = 5
+SKU_COUNTER_DIGITS = 5  # Minimum width, including leading zeroes.
 MIN_SKU_NUMBER = 1
-MAX_SKU_NUMBER = (10**SKU_COUNTER_DIGITS) - 1  # 99_999
+MAX_SKU_POOL_SIZE = 99_999  # Bound the number of offers checked in a single reservation.
 OZON_INFO_LIST_BATCH_LIMIT = 1000
 LOCAL_OCCUPANCY_QUERY_CHUNK_SIZE = 500
 

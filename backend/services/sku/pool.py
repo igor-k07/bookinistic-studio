@@ -28,6 +28,7 @@ from backend.services.sku.occupancy import (
 )
 from backend.services.sku.types import (
     MAX_SKU_NUMBER,
+    MAX_SKU_POOL_SIZE,
     MIN_SKU_NUMBER,
     RemoteSkuChecker,
     SkuPoolState,
@@ -337,6 +338,9 @@ def _plan_pool_bounds(
     if new_pool_end > MAX_SKU_NUMBER:
         raise SkuNumberOutOfBoundsError(new_pool_end)
 
+    if new_pool_end - new_pool_start + 1 > MAX_SKU_POOL_SIZE:
+        raise SkuPoolInvalidBoundsError(f"Pool cannot exceed {MAX_SKU_POOL_SIZE} reserved offers")
+
     return new_pool_start, new_pool_end, carried_over, newly_added
 
 
@@ -467,16 +471,20 @@ async def reserve_sku_pool(
 
     # Phase 3: Atomic write lock (`BEGIN IMMEDIATE` / `FOR UPDATE`) + fresh re-verification
     try:
+        # Match the settings write lock order so an effective prefix cannot
+        # change while the verified range is being committed.
+        profile_stmt = select(CategoryProfile).where(CategoryProfile.category_code == category_code)
+        locked_prof = (await lock_for_write(session, profile_stmt)).scalar_one_or_none()
+        if locked_prof is None:
+            raise SkuCategoryNotFoundError(category_code)
+        account_stmt = select(OzonAccount).where(OzonAccount.id == account_id)
+        locked_acc = (await lock_for_write(session, account_stmt)).scalar_one_or_none()
+        if locked_acc is None:
+            raise SkuAccountNotFoundError(account_id)
         counter = await _lock_existing_counter(
             session,
             account_id=account_id,
             category_code=category_code,
-        )
-        locked_acc, locked_prof = await _get_account_and_profile(
-            session,
-            account_id=account_id,
-            category_code=category_code,
-            populate_existing=True,
         )
         locked_shop, locked_cat, _ = resolve_sku_prefix(locked_acc, locked_prof)
         await _ensure_no_category_prefix_collision(

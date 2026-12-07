@@ -1,0 +1,277 @@
+"""Settings permissions, seeded Ozon metadata, and the Excel reservation API."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from backend.api.settings import sku_checker
+from backend.config import Settings
+from backend.services.sku.types import RemoteSkuMatch
+from backend.tests.test_auth import client, login, settings
+
+URL = "/api/settings"
+
+
+def test_seeded_settings_and_access(client: TestClient, settings: Settings) -> None:
+    assert client.get(f"{URL}/accounts").status_code == 401
+    assert login(client, settings.app_pin).is_success
+    response = client.get(f"{URL}/accounts")
+    assert response.headers["cache-control"] == "no-store"
+    account, = response.json()
+    assert account["code"] == "TS"
+    assert account["is_test"]
+    assert account["credential_slot"] == "test"
+    assert "client_id_env" not in account and "api_key_env" not in account
+    assert account["vat_rate"] == "0"
+    assert account["auto_action_enabled"] == "DISABLED"
+    assert account["auto_generate_barcode"] is False
+    assert [account[key] for key in (
+        "old_price_min_diff_rub", "old_price_min_discount_pct", "old_price_high_min_diff_rub",
+    )] == [21, 5, 501]
+
+    categories = {row["category_code"]: row for row in client.get(f"{URL}/categories").json()}
+    assert set(categories) == {"BK", "MG", "VN", "CS", "CD"}
+    assert categories["BK"]["epoch_rules_json"]["default"]["ozon_category_id"] == 200001485
+    assert categories["CS"]["subtype_profiles_json"]["CS_blank_audio"]["ozon_type_id"] == 970892542
+    attributes = client.get(f"{URL}/attributes/200001483/971445087").json()
+    assert {row["attribute_id"] for row in attributes if row["is_required"]} == {
+        8229, 85, 23273, 4180, 4182, 22232, 4184,
+    }
+
+    employee = client.post("/api/users", json={"name": "Сотрудник настроек"}).json()
+    assert login(client, settings.app_pin, employee["id"]).is_success
+    assert client.get(f"{URL}/accounts").is_success
+    assert client.post(f"{URL}/accounts", json={"name": "Новый", "code": "MN", "credential_slot": "main"}).status_code == 403
+    assert client.put(f"{URL}/categories/BK", json={}).status_code == 403
+
+
+def test_persist_settings_and_reject_invalid_values(client: TestClient, settings: Settings) -> None:
+    assert login(client, settings.app_pin).is_success
+    accounts = f"{URL}/accounts"
+    account = {"name": "Основной", "code": "мн", "credential_slot": "main", "color_hex": "#335599"}
+    assert client.post(accounts, json={**account, "api_key": "must-not-echo"}).status_code == 422
+    invalid = client.post(accounts, json={**account, "credential_slot": "must-not-echo"})
+    assert invalid.status_code == 422
+    assert "must-not-echo" not in invalid.text
+    assert client.post(accounts, json=account, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    created = client.post(accounts, json=account)
+    assert created.status_code == 201
+    assert created.json()["code"] == "МН"
+    assert client.post(accounts, json={**account, "code": "OP"}).status_code == 409
+    account_url = f"{accounts}/{created.json()['id']}"
+    settings_update = {
+        "name": "Основной", "color_hex": "#148861", "vat_rate": "0.00",
+        "profile_overrides_json": {"CS": {"sku_code": "мк", "annotation_use_br": True}},
+    }
+    assert client.put(account_url, json=settings_update).status_code == 200
+    updated = client.get(accounts).json()[-1]
+    assert updated["vat_rate"] == "0"
+    assert updated["profile_overrides_json"]["CS"]["sku_code"] == "МК"
+
+    profiles = f"{URL}/categories"
+    books = next(row for row in client.get(profiles).json() if row["category_code"] == "BK")
+    books.pop("category_code")
+    books.update(
+        sku_code="кн", price_presets_json=[104, 204], defect_chips_json=["Пятно"],
+        field_rules_json={"85": {"requirement": "shop_required", "hide_constant": True}},
+        size_presets_json=[{"name": "A5", "length_mm": 210, "width_mm": 148, "height_mm": 10}],
+        annotation_use_br=True,
+    )
+    assert client.put(f"{profiles}/BK", json={**books, "sku_code": "MG"}).status_code == 409
+    assert client.put(f"{profiles}/BK", json={**books, "price_min": 200, "price_max": 50}).status_code == 422
+    assert client.put(f"{profiles}/BK", json=books).status_code == 200
+    saved = next(row for row in client.get(profiles).json() if row["category_code"] == "BK")
+    assert saved["sku_code"] == "КН"
+    assert saved["price_presets_json"] == [104, 204]
+    assert saved["defect_chips_json"] == ["Пятно"]
+    assert saved["field_rules_json"]["85"]["hide_constant"] is True
+    assert saved["annotation_use_br"] is True
+
+
+def test_pool_reserves_only_after_remote_check(client: TestClient, settings: Settings) -> None:
+    admin = login(client, settings.app_pin).json()
+    account_id = client.get(f"{URL}/accounts").json()[0]["id"]
+    employee = client.post("/api/users", json={"name": "Сотрудник пула"}).json()
+    assert login(client, settings.app_pin, employee["id"]).is_success
+    path = f"{URL}/accounts/{account_id}/pools/BK"
+    assert client.get(path).json()["remaining_count"] == 0
+
+    class Checker:
+        occupied = True
+        offers = []
+
+        async def find_existing_offer_ids(self, *, account, offer_ids):
+            assert account.is_test
+            self.offers = offer_ids
+            return [RemoteSkuMatch(offer_ids[0], is_archived=True)] if self.occupied else []
+
+    checker = Checker()
+    client.app.dependency_overrides[sku_checker] = lambda: checker
+    assert client.post(path, json={"count": 10}).status_code == 409
+    assert client.get(path).json()["remaining_count"] == 0
+    checker.occupied = False
+    initial = client.post(path, json={"count": 10}).json()
+    assert initial["remainder_start_offer_id"] == "TSBK00001"
+    assert checker.offers[-1] == "TSBK00010"
+    extended = client.post(path, json={"count": 20}).json()
+    assert extended["carried_over_count"] == 10
+    assert extended["remaining_count"] == 30
+    assert checker.offers[-1] == "TSBK00030"
+    assert client.post(path, json={"start_number": 40, "count": 1}).status_code == 409
+    summary = client.get(f"{URL}/accounts/{account_id}/shift-summary")
+    assert summary.is_success
+    assert "TSBK00030" in summary.json()["text"]
+    assert login(client, settings.app_pin, admin["id"]).is_success
+    books = next(row for row in client.get(f"{URL}/categories").json() if row["category_code"] == "BK")
+    books.pop("category_code")
+    assert client.put(f"{URL}/categories/BK", json={**books, "sku_code": "KN"}).status_code == 409
+    assert client.put(
+        f"{URL}/accounts/{account_id}",
+        json={"name": "TS", "profile_overrides_json": {"BK": {"sku_code": "KN"}}},
+    ).status_code == 409
+    assert client.get(path).json()["remainder_end_offer_id"] == "TSBK00030"
+
+
+def test_settings_migration_preserves_existing_records(tmp_path: Path) -> None:
+    import sqlite3
+
+    from alembic import command
+
+    from backend.tests.factories import make_alembic_config
+
+    db_file = tmp_path / "existing.db"
+    config = make_alembic_config(f"sqlite+aiosqlite:///{db_file.as_posix()}")
+    command.upgrade(config, "0003_seed_initial_admin")
+    with sqlite3.connect(db_file) as db:
+        db.execute(
+            """
+            INSERT INTO ozon_accounts (code, name, is_test, client_id_env, api_key_env)
+            VALUES ('TS', 'Существующий кабинет', 1, 'OZON_TEST_CLIENT_ID', 'OZON_TEST_API_KEY')
+            """
+        )
+    command.upgrade(config, "head")
+    with sqlite3.connect(db_file) as db:
+        assert db.execute("SELECT code, name FROM ozon_accounts").fetchall() == [
+            ("TS", "Существующий кабинет"),
+        ]
+        seeded = db.execute("SELECT category_code FROM category_profiles ORDER BY category_code").fetchall()
+        assert seeded == [("BK",), ("CD",), ("CS",), ("MG",), ("VN",)]
+
+
+
+def test_variable_codes_and_six_digit_excel_pool(
+    client: TestClient, settings: Settings,
+) -> None:
+    assert login(client, settings.app_pin).is_success
+    accounts = f"{URL}/accounts"
+    created = client.post(accounts, json={"name": "Проверка", "code": "shop", "credential_slot": "main"})
+    assert created.status_code == 201
+    assert created.json()["code"] == "SHOP"
+
+    books = next(row for row in client.get(f"{URL}/categories").json() if row["category_code"] == "BK")
+    books.pop("category_code")
+    assert client.put(f"{URL}/categories/BK", json={**books, "sku_code": "BOOKS"}).is_success
+
+    class Checker:
+        async def find_existing_offer_ids(self, *, account, offer_ids):
+            assert account.is_test
+            assert offer_ids == ["TSBOOKS99999", "TSBOOKS100000"]
+            return []
+
+    client.app.dependency_overrides[sku_checker] = Checker
+    test_account = next(row for row in client.get(accounts).json() if row["is_test"])
+    path = f"{accounts}/{test_account['id']}/pools/BK"
+    response = client.post(path, json={"start_number": 99_999, "count": 2})
+    assert response.is_success
+    assert response.json()["remainder_end_offer_id"] == "TSBOOKS100000"
+    assert client.get(path).json()["remaining_count"] == 2
+
+
+def test_variable_code_migration_preserves_referenced_records(tmp_path: Path) -> None:
+    import sqlite3
+
+    from alembic import command
+
+    from backend.tests.factories import make_alembic_config
+
+    db_file = tmp_path / "existing_skus.db"
+    config = make_alembic_config(f"sqlite+aiosqlite:///{db_file.as_posix()}")
+    command.upgrade(config, "0004_seed_ozon_settings")
+    with sqlite3.connect(db_file) as db:
+        account_id = db.execute("SELECT id FROM ozon_accounts WHERE code = 'TS'").fetchone()[0]
+        db.execute(
+            "INSERT INTO sku_counters (account_id, category_code, last_number, pool_start, pool_end) "
+            "VALUES (?, 'BK', 99, 90, 110)", (account_id,),
+        )
+        db.execute(
+            "INSERT INTO sku_allocations (account_id, category_code, offer_id, number, allocation_reason) "
+            "VALUES (?, 'BK', 'TSBK00099', 99, 'new')", (account_id,),
+        )
+    command.upgrade(config, "head")
+    with sqlite3.connect(db_file) as db:
+        assert db.execute("SELECT last_number, pool_end FROM sku_counters").fetchone() == (99, 110)
+        assert db.execute("SELECT offer_id, number FROM sku_allocations").fetchone() == ("TSBK00099", 99)
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_saved_shop_rules_are_applied_to_item_fields(client: TestClient, settings: Settings) -> None:
+    from backend.services.item_patch import patch_item
+    from backend.tests.factories import create_item_with_listing
+
+    assert login(client, settings.app_pin).is_success
+    account_id = client.get(f"{URL}/accounts").json()[0]["id"]
+    books = next(row for row in client.get(f"{URL}/categories").json() if row["category_code"] == "BK")
+    books.pop("category_code")
+    books["field_rules_json"] = {
+        "8857": {"requirement": "shop_required"},
+        "year": {"level": "shop_recommended"},
+    }
+
+    first_save = client.put(f"{URL}/categories/BK", json=books)
+    assert first_save.is_success
+    assert first_save.json()["field_rules_json"]["year"]["requirement"] == "shop_recommended"
+    assert "level" not in first_save.json()["field_rules_json"]["year"]
+
+    async def create_and_check_empty_fields():
+        async with client.app.state.session_factory() as session:
+            item = await create_item_with_listing(session, account_id=account_id)
+            result = await patch_item(
+                session,
+                item.id,
+                base_version=item.version,
+                dirty_fields={"extra_attributes_json.8857": None, "year": None},
+            )
+            meta = result.item.field_meta_json
+            assert meta["extra_attributes_json.8857"]["status"] == "red"
+            assert meta["extra_attributes_json.8857"]["soft_warnings"][0]["code"] == "shop_required_empty"
+            assert meta["year"]["status"] == "yellow"
+            assert meta["year"]["soft_warnings"][0]["code"] == "shop_recommended_empty"
+            return item.id, result.version
+
+    assert client.portal is not None
+    item_id, version = client.portal.call(create_and_check_empty_fields)
+    body = {
+        "name": "Тестовый кабинет",
+        "profile_overrides_json": {
+            "BK": {"field_rules_json": {"extra_attributes_json.8857": {"requirement": "optional"}}},
+        },
+    }
+    assert client.put(f"{URL}/accounts/{account_id}", json=body).is_success
+
+    async def check_account_override():
+        async with client.app.state.session_factory() as session:
+            result = await patch_item(
+                session,
+                item_id,
+                base_version=version,
+                dirty_fields={"extra_attributes_json.8857": None, "year": 1970},
+            )
+            meta = result.item.field_meta_json
+            assert meta["extra_attributes_json.8857"]["status"] == "green"
+            assert "soft_warnings" not in meta["extra_attributes_json.8857"]
+            assert meta["year"]["status"] == "green"
+            assert "soft_warnings" not in meta["year"]
+
+    client.portal.call(check_account_override)

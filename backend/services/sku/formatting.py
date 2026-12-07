@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 import unicodedata
 
+from backend.db.models.base import MAX_SKU_CODE_LENGTH, MAX_SKU_PREFIX_LENGTH
 from backend.services.sku.errors import (
     InvalidSkuPrefixError,
     SkuNumberOutOfBoundsError,
@@ -41,32 +42,21 @@ def _norm_offer_upper(raw: str | None) -> str:
     return _norm_nfc_strip(raw).upper()
 
 
-def _validate_shop_code(raw_code: Any) -> str:
-    if not isinstance(raw_code, str):
-        raise InvalidSkuPrefixError(
-            f"Shop code must consist of exactly 2 letters, got {raw_code!r}"
-        )
-    code = _norm_offer_upper(raw_code)
-    if len(code) != 2 or not code.isalpha():
-        raise InvalidSkuPrefixError(
-            f"Shop code must consist of exactly 2 letters, got {raw_code!r}"
-        )
-    return code
+def normalize_sku_code(raw_code: Any, *, label: str) -> str:
+    if isinstance(raw_code, str):
+        code = _norm_offer_upper(raw_code)
+        if code.isalpha() and len(code) <= MAX_SKU_CODE_LENGTH:
+            return code
+    raise InvalidSkuPrefixError(f"{label} must contain 1 to {MAX_SKU_CODE_LENGTH} letters")
 
 
-def _validate_category_sku_code(raw_sku_code: Any, *, category_code: str) -> str:
-    if not isinstance(raw_sku_code, str):
+def _combine_prefix(shop_code: str, category_code: str) -> str:
+    prefix = shop_code + category_code
+    if len(prefix) > MAX_SKU_PREFIX_LENGTH:
         raise InvalidSkuPrefixError(
-            f"Category SKU code for '{category_code}' must consist of 1–2 letters, "
-            f"got {raw_sku_code!r}"
+            f"Shop and category codes combined must not exceed {MAX_SKU_PREFIX_LENGTH} letters"
         )
-    code = _norm_offer_upper(raw_sku_code)
-    if not (1 <= len(code) <= 2) or not code.isalpha():
-        raise InvalidSkuPrefixError(
-            f"Category SKU code for '{category_code}' must consist of 1–2 letters, "
-            f"got {raw_sku_code!r}"
-        )
-    return code
+    return prefix
 
 
 def resolve_category_sku_code(
@@ -99,7 +89,7 @@ def resolve_category_sku_code(
                 has_explicit_override = True
 
     chosen = override_code if has_explicit_override else profile.sku_code
-    return _validate_category_sku_code(chosen, category_code=profile.category_code)
+    return normalize_sku_code(chosen, label=f"Category SKU code for {profile.category_code}")
 
 
 def resolve_sku_prefix(
@@ -107,9 +97,9 @@ def resolve_sku_prefix(
     profile: CategoryProfile,
 ) -> tuple[str, str, str]:
     """Return `(shop_code, category_sku_code, full_prefix)` validated against SKU format rules."""
-    shop_code = _validate_shop_code(account.code)
+    shop_code = normalize_sku_code(account.code, label="Shop code")
     cat_sku_code = resolve_category_sku_code(account, profile)
-    return shop_code, cat_sku_code, f"{shop_code}{cat_sku_code}"
+    return shop_code, cat_sku_code, _combine_prefix(shop_code, cat_sku_code)
 
 
 def format_offer_id(
@@ -117,17 +107,15 @@ def format_offer_id(
     category_sku_code: str,
     number: int,
 ) -> str:
-    """Format canonical `[2-letter shop][1–2 letter category][5-digit number]` SKU."""
-    clean_shop = _validate_shop_code(shop_code)
-    clean_cat = _validate_category_sku_code(
-        category_sku_code,
-        category_code=category_sku_code,
-    )
+    """Format the two letter codes and a counter padded to at least five digits."""
+    clean_shop = normalize_sku_code(shop_code, label="Shop code")
+    clean_cat = normalize_sku_code(category_sku_code, label="Category SKU code")
+    prefix = _combine_prefix(clean_shop, clean_cat)
     if isinstance(number, bool) or not isinstance(number, int):
         raise SkuNumberOutOfBoundsError(-1)
     if number < MIN_SKU_NUMBER or number > MAX_SKU_NUMBER:
         raise SkuNumberOutOfBoundsError(number)
-    return f"{clean_shop}{clean_cat}{number:0{SKU_COUNTER_DIGITS}d}"
+    return f"{prefix}{number:0{SKU_COUNTER_DIGITS}d}"
 
 
 def parse_standard_offer_id(
@@ -135,20 +123,19 @@ def parse_standard_offer_id(
     account: OzonAccount,
     profile: CategoryProfile,
 ) -> int | None:
-    """Return integer counter `1..99999` if `offer_id` strictly conforms to `(account, profile)` standard, else None."""
+    """Return the number of a canonical SKU for the specified account and category."""
     if not offer_id:
         return None
     candidate = _norm_nfc_strip(offer_id)
     _, _, prefix = resolve_sku_prefix(account, profile)
-    if len(candidate) != len(prefix) + SKU_COUNTER_DIGITS:
-        return None
     if not candidate.startswith(prefix):
         return None
     digits = candidate[len(prefix) :]
-    if not (digits.isascii() and digits.isdigit()):
+    if not (SKU_COUNTER_DIGITS <= len(digits) <= len(str(MAX_SKU_NUMBER))
+            and digits.isascii() and digits.isdigit()):
         return None
     number = int(digits)
-    if number < MIN_SKU_NUMBER or number > MAX_SKU_NUMBER:
+    if not MIN_SKU_NUMBER <= number <= MAX_SKU_NUMBER or digits != f"{number:0{SKU_COUNTER_DIGITS}d}":
         return None
     return number
 

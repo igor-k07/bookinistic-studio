@@ -1,0 +1,311 @@
+"""Authenticated account, catalog profile, and Excel pool settings."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from backend.api.auth import AdminUser, DbSession, require_same_origin, require_user
+from backend.api.settings.schemas import (
+    AccountCreate,
+    AccountResponse,
+    AccountValues,
+    AttributeResponse,
+    CategoryResponse,
+    CategoryValues,
+    PoolReservation,
+    SettingsError,
+    ShiftSummary,
+)
+from backend.db.models import CategoryProfile, OzonAccount, OzonCategoryAttribute, SkuCounter
+from backend.db.session import lock_for_write
+from backend.services.ozon_sku_check import OzonSkuChecker, credential_slot, env_names
+from backend.services.sku.errors import (
+    InvalidSkuPrefixError,
+    SkuAccountNotFoundError,
+    SkuCategoryNotFoundError,
+    SkuConflictError,
+    SkuPoolRemainderExistsError,
+    SkuServiceError,
+)
+from backend.services.sku.formatting import resolve_sku_prefix
+from backend.services.sku.pool import get_sku_pool_state, reserve_sku_pool
+from backend.services.sku.summary import build_shift_sku_summary
+from backend.services.sku.types import RemoteSkuChecker, SkuPoolState
+
+
+def invalid_fields(errors: list) -> HTTPException:
+    # Never echo rejected input, including a credential pasted in the wrong field.
+    known_fields = (
+        AccountCreate.model_fields.keys() | CategoryValues.model_fields.keys()
+        | PoolReservation.model_fields.keys()
+    )
+    fields = ", ".join(dict.fromkeys(
+        part for error in errors for part in error["loc"][:2] if part in known_fields
+    ))
+    detail = f"Проверьте значения полей ({fields})" if fields else "Проверьте сочетание значений"
+    return HTTPException(422, detail)
+
+
+class SettingsRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        handler = super().get_route_handler()
+
+        async def route(request: Request) -> Response:
+            try:
+                response = await handler(request)
+            except RequestValidationError as exc:
+                raise invalid_fields(exc.errors()) from None
+            response.headers["Cache-Control"] = "no-store"
+            return response
+
+        return route
+
+
+router = APIRouter(
+    prefix="/api/settings",
+    tags=["settings"],
+    dependencies=[Depends(require_user), Depends(require_same_origin)],
+    route_class=SettingsRoute,
+    responses={
+        401: {"model": SettingsError, "description": "Требуется сессия"},
+        403: {"model": SettingsError, "description": "Доступ запрещён"},
+        422: {"model": SettingsError, "description": "Недопустимые параметры"},
+    },
+)
+
+AccountId = Annotated[int, Path(gt=0, le=2_147_483_647)]
+CatalogId = Annotated[int, Path(gt=0, le=2**53 - 1)]
+
+
+def category_overrides(account: OzonAccount) -> dict[str, dict] | None:
+    raw = account.profile_overrides_json
+    if raw is None:
+        return None
+
+    # The SKU service has also accepted legacy direct prefixes and a sku_codes map.
+    legacy = raw.get("sku_codes")
+    overrides = {category: {"sku_code": code} for category, code in legacy.items()} if isinstance(legacy, dict) else {}
+    for category, value in raw.items():
+        if category != "sku_codes" and value is not None:
+            current = overrides.setdefault(category, {})
+            if isinstance(value, dict):
+                current.update(value)
+            else:
+                current["sku_code"] = value
+    return overrides
+
+
+def account_response(account: OzonAccount) -> AccountResponse:
+    values = {field: getattr(account, field) for field in AccountValues.model_fields}
+    values["profile_overrides_json"] = category_overrides(account)
+    return AccountResponse(
+        **values, id=account.id, code=account.code, is_test=account.is_test,
+        credential_slot=credential_slot(account),
+    )
+
+
+def apply_values(target: object, values: dict) -> None:
+    for field, value in values.items():
+        setattr(target, field, value)
+
+
+def resolve_prefixes(account: OzonAccount, profiles: list[CategoryProfile]) -> dict[str, str]:
+    try:
+        return {profile.category_code: resolve_sku_prefix(account, profile)[1] for profile in profiles}
+    except InvalidSkuPrefixError:
+        raise HTTPException(422, "Проверьте префиксы категорий") from None
+
+
+def validate_account_profiles(
+    account: OzonAccount, profiles: list[CategoryProfile]
+) -> dict[str, dict] | None:
+    overrides = category_overrides(account) or {}
+    profiles_by_code = {profile.category_code: profile for profile in profiles}
+    if overrides.keys() - profiles_by_code.keys():
+        raise HTTPException(422, "Переопределения должны использовать внутренние коды категорий")
+    normalized_overrides = {}
+    for profile in profiles:
+        override = overrides.get(profile.category_code)
+        if override is not None:
+            data = CategoryValues.model_validate(profile).model_dump()
+            try:
+                validated = CategoryValues.model_validate(data | override)
+            except ValidationError as exc:
+                raise invalid_fields(exc.errors()) from None
+            normalized = validated.model_dump()
+            normalized_overrides[profile.category_code] = {key: normalized[key] for key in override}
+
+    prefixes = list(resolve_prefixes(account, profiles).values())
+    if len(set(prefixes)) != len(prefixes):
+        raise HTTPException(409, f"Префиксы категорий повторяются в кабинете {account.code}")
+    return normalized_overrides if account.profile_overrides_json is not None else None
+
+
+async def check_reserved_prefixes(
+    session: DbSession, account_id: int, before: dict[str, str], after: dict[str, str]
+) -> None:
+    changed = [key for key, prefix in after.items() if prefix != before[key]]
+    if not changed:
+        return
+    stmt = select(SkuCounter.category_code).where(
+        SkuCounter.account_id == account_id,
+        SkuCounter.category_code.in_(changed),
+        SkuCounter.pool_mode_enabled.is_(True),
+        SkuCounter.pool_end > SkuCounter.last_number,
+    ).limit(1)
+    if await session.scalar(stmt) is not None:
+        raise HTTPException(409, "В категории есть действующий пул Excel. Используйте остаток перед сменой префикса")
+
+
+async def locked_profiles(session: DbSession) -> list[CategoryProfile]:
+    result = await lock_for_write(session, select(CategoryProfile).order_by(CategoryProfile.category_code))
+    return list(result.scalars())
+
+
+@router.get("/accounts", response_model=list[AccountResponse])
+async def list_accounts(session: DbSession) -> list[AccountResponse]:
+    accounts = await session.scalars(select(OzonAccount).order_by(OzonAccount.id))
+    return [account_response(account) for account in accounts]
+
+
+@router.post("/accounts", response_model=AccountResponse, status_code=201)
+async def create_account(body: AccountCreate, session: DbSession, admin: AdminUser) -> AccountResponse:
+    profiles = await locked_profiles(session)
+    accounts = list(await session.scalars(select(OzonAccount)))
+    if any(account.code == body.code for account in accounts):
+        raise HTTPException(409, "Кабинет с таким кодом уже существует")
+    if any(credential_slot(account) == body.credential_slot for account in accounts):
+        raise HTTPException(409, "Этот комплект реквизитов уже привязан к кабинету")
+    client_id_env, api_key_env = env_names(body.credential_slot)
+    account = OzonAccount(
+        **body.model_dump(exclude={"credential_slot"}),
+        client_id_env=client_id_env,
+        api_key_env=api_key_env,
+        is_test=body.credential_slot == "test",
+    )
+    account.profile_overrides_json = validate_account_profiles(account, profiles)
+    session.add(account)
+    try:
+        await session.commit()
+    except IntegrityError:
+        raise HTTPException(409, "Кабинет с таким кодом уже существует") from None
+    return account_response(account)
+
+
+@router.put("/accounts/{account_id}", response_model=AccountResponse)
+async def update_account(
+    account_id: AccountId, body: AccountValues, session: DbSession, admin: AdminUser
+) -> AccountResponse:
+    profiles = await locked_profiles(session)
+    stmt = select(OzonAccount).where(OzonAccount.id == account_id)
+    account = (await lock_for_write(session, stmt)).scalar_one_or_none()
+    if account is None:
+        raise HTTPException(404, "Кабинет не найден")
+    before = resolve_prefixes(account, profiles)
+    apply_values(account, body.model_dump())
+    account.profile_overrides_json = validate_account_profiles(account, profiles)
+    await check_reserved_prefixes(session, account.id, before, resolve_prefixes(account, profiles))
+    await session.commit()
+    return account_response(account)
+
+
+@router.get("/categories", response_model=list[CategoryResponse])
+async def list_categories(session: DbSession) -> list[CategoryProfile]:
+    stmt = select(CategoryProfile).order_by(CategoryProfile.category_code)
+    return list(await session.scalars(stmt))
+
+
+@router.put("/categories/{category_code}", response_model=CategoryResponse)
+async def update_category(
+    category_code: str, body: CategoryValues, session: DbSession, admin: AdminUser
+) -> CategoryProfile:
+    profiles = await locked_profiles(session)
+    profile = next((profile for profile in profiles if profile.category_code == category_code), None)
+    if profile is None:
+        raise HTTPException(404, "Категория не найдена")
+    accounts = list(await session.scalars(select(OzonAccount).order_by(OzonAccount.id)))
+    before = {account.id: resolve_prefixes(account, profiles) for account in accounts}
+    apply_values(profile, body.model_dump())
+    for account in accounts:
+        validate_account_profiles(account, profiles)
+        await check_reserved_prefixes(session, account.id, before[account.id], resolve_prefixes(account, profiles))
+    await session.commit()
+    return profile
+
+
+@router.get("/attributes/{ozon_category_id}/{ozon_type_id}", response_model=list[AttributeResponse])
+async def list_attributes(
+    ozon_category_id: CatalogId, ozon_type_id: CatalogId, session: DbSession
+) -> list[OzonCategoryAttribute]:
+    stmt = select(OzonCategoryAttribute).where(
+        OzonCategoryAttribute.ozon_category_id == ozon_category_id,
+        OzonCategoryAttribute.ozon_type_id == ozon_type_id,
+    ).order_by(OzonCategoryAttribute.name, OzonCategoryAttribute.attribute_id)
+    return list(await session.scalars(stmt))
+
+
+def sku_checker(request: Request) -> RemoteSkuChecker:
+    return OzonSkuChecker(request.app.state.settings)
+
+
+def pool_error(exc: SkuServiceError) -> HTTPException:
+    if isinstance(exc, (SkuAccountNotFoundError, SkuCategoryNotFoundError)):
+        return HTTPException(404, "Кабинет или категория не найдены")
+    if isinstance(exc, SkuConflictError):
+        offers = ", ".join(dict.fromkeys(conflict.offer_id for conflict in exc.conflicts[:5]))
+        return HTTPException(409, f"В диапазоне есть занятые артикулы ({offers})")
+    if isinstance(exc, SkuPoolRemainderExistsError):
+        return HTTPException(409, "У пула есть остаток. Продлите диапазон с его следующего номера")
+    return HTTPException(422, "Проверьте параметры пула и префиксы артикулов")
+
+
+@router.get("/accounts/{account_id}/pools/{category_code}", response_model=SkuPoolState)
+async def get_pool(account_id: AccountId, category_code: str, session: DbSession) -> SkuPoolState:
+    try:
+        return await get_sku_pool_state(session, account_id=account_id, category_code=category_code)
+    except SkuServiceError as exc:
+        raise pool_error(exc) from None
+
+
+@router.post("/accounts/{account_id}/pools/{category_code}", response_model=SkuPoolState)
+async def reserve_pool(
+    account_id: AccountId,
+    category_code: str,
+    body: PoolReservation,
+    session: DbSession,
+    checker: Annotated[RemoteSkuChecker, Depends(sku_checker)],
+) -> SkuPoolState:
+    try:
+        return await reserve_sku_pool(
+            session,
+            account_id=account_id,
+            category_code=category_code,
+            count=body.count,
+            start_number=body.start_number,
+            remote_checker=checker,
+        )
+    except SkuServiceError as exc:
+        raise pool_error(exc) from None
+
+
+@router.get("/accounts/{account_id}/shift-summary", response_model=ShiftSummary)
+async def shift_summary(
+    account_id: AccountId, request: Request, session: DbSession, shift_date: date | None = None
+) -> ShiftSummary:
+    try:
+        summary = await build_shift_sku_summary(
+            session, account_id=account_id, shift_date=shift_date,
+            timezone_name=request.app.state.settings.app_timezone,
+        )
+    except SkuServiceError as exc:
+        raise pool_error(exc) from None
+    return ShiftSummary(shift_date=summary.shift_date, text=summary.text)

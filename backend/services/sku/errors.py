@@ -7,7 +7,6 @@ from collections.abc import Sequence
 from backend.services.sku.types import (
     MAX_SKU_NUMBER,
     MIN_SKU_NUMBER,
-    SKU_COUNTER_DIGITS,
     SkuOccupancyConflict,
 )
 
@@ -33,15 +32,15 @@ class SkuCategoryNotFoundError(SkuServiceError):
 
 
 class InvalidSkuPrefixError(SkuServiceError):
-    """Raised when shop code (2 letters) or category `sku_code` (1–2 letters) is invalid or collides."""
+    """Raised when shop code or category `sku_code` is invalid or collides."""
 
 
 class SkuNumberOutOfBoundsError(SkuServiceError):
-    """Raised when a counter number falls outside the 5-digit range `1..99999`."""
+    """Raised when a counter number falls outside the supported positive INTEGER range."""
 
     def __init__(self, number: int) -> None:
         super().__init__(
-            f"SKU number {number} is out of valid {SKU_COUNTER_DIGITS}-digit bounds "
+            f"SKU number {number} is outside the allowed range "
             f"({MIN_SKU_NUMBER}..{MAX_SKU_NUMBER})"
         )
         self.number = number

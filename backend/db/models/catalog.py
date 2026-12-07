@@ -19,7 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.db.models.base import Base, UTCDateTime, utcnow
+from backend.db.models.base import MAX_SKU_CODE_LENGTH, Base, UTCDateTime, utcnow
 
 
 # ============================================================================
@@ -37,8 +37,8 @@ class CategoryProfile(Base):
             name="category_code_not_empty",
         ),
         CheckConstraint(
-            "length(trim(sku_code)) BETWEEN 1 AND 2",
-            name="sku_code_len_1_to_2",
+            f"length(trim(sku_code)) BETWEEN 1 AND {MAX_SKU_CODE_LENGTH}",
+            name="sku_code_length",
         ),
         CheckConstraint("packaging_mm >= 0", name="packaging_mm_non_negative"),
         CheckConstraint("packaging_g >= 0", name="packaging_g_non_negative"),
@@ -47,7 +47,7 @@ class CategoryProfile(Base):
     )
 
     category_code: Mapped[str] = mapped_column(String(16), primary_key=True)
-    sku_code: Mapped[str] = mapped_column(String(2), nullable=False)
+    sku_code: Mapped[str] = mapped_column(String(MAX_SKU_CODE_LENGTH), nullable=False)
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
     ozon_category_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     ozon_type_id: Mapped[int] = mapped_column(BigInteger, nullable=False)

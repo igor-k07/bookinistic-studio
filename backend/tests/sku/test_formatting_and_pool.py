@@ -31,7 +31,7 @@ from backend.tests.factories import DbEnv, seed_accounts_and_profiles
 async def test_prefix_resolution_overrides_cyrillic_bounds_and_duplicate_prefix_guard(
     db_env: DbEnv,
 ) -> None:
-    """Verify `profile_overrides_json -> sku_code` fallback, Cyrillic letters, 5-digit bounds, and collision guard."""
+    """Verify `profile_overrides_json -> sku_code` fallback, Cyrillic letters, variable-width numbering, and collision guard."""
     _, factory, _ = db_env
 
     async with factory() as session:
@@ -56,22 +56,26 @@ async def test_prefix_resolution_overrides_cyrillic_bounds_and_duplicate_prefix_
         assert resolve_sku_prefix(cyr_acc, profiles["BK"]) == ("ДК", "К", "ДКК")
         assert format_offer_id("дк", "к", 7) == "ДКК00007"
 
-        # 5-digit bounds `1..99999`
         assert format_offer_id("TS", "BK", 1) == "TSBK00001"
-        assert format_offer_id("TS", "BK", MAX_SKU_NUMBER) == "TSBK99999"
+        assert format_offer_id("TS", "BK", 99_999) == "TSBK99999"
+        assert format_offer_id("SHOP", "BOOKS", 100_000) == "SHOPBOOKS100000"
+        assert format_offer_id("T", "BK", MAX_SKU_NUMBER) == f"TBK{MAX_SKU_NUMBER}"
+        with pytest.raises(InvalidSkuPrefixError):
+            format_offer_id("A" * 39, "BK", 1)
         for bad_num in (0, -1, MAX_SKU_NUMBER + 1, True):
             with pytest.raises(SkuNumberOutOfBoundsError):
                 format_offer_id("TS", "BK", bad_num)  # type: ignore[arg-type]
 
-        for bad_shop in ("", "T", "TSX", "T1", "12"):
+        for bad_shop in ("", "T1", "12"):
             with pytest.raises(InvalidSkuPrefixError):
                 format_offer_id(bad_shop, "BK", 1)
-        for bad_cat in ("", "BKM", "1", "B2"):
+        for bad_cat in ("", "1", "B2"):
             with pytest.raises(InvalidSkuPrefixError):
                 format_offer_id("TS", bad_cat, 1)
 
         # Standard SKU parser distinguishes valid shop+category SKUs from legacy archive SKUs
         assert parse_standard_offer_id("TSBK00042", ts_acc, profiles["BK"]) == 42
+        assert parse_standard_offer_id("TSBK100000", ts_acc, profiles["BK"]) == 100_000
         assert is_standard_offer_id("TSBK00042", ts_acc, profiles["BK"]) is True
         assert is_standard_offer_id("MNMC00105", mn_acc, profiles["CS"]) is True
         for non_standard in (
@@ -81,6 +85,7 @@ async def test_prefix_resolution_overrides_cyrillic_bounds_and_duplicate_prefix_
             "TSBK42",
             "TSBK00000",
             "TSBK00042R",
+            "TSBK000042",
             "TSMG00042",
             "MNBK00042",
             "TSCS00105",

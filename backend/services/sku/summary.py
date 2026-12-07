@@ -28,7 +28,6 @@ from backend.services.sku.formatting import _chunked, _norm_offer_upper
 from backend.services.sku.pool import _compute_pool_state
 from backend.services.sku.types import (
     LOCAL_OCCUPANCY_QUERY_CHUNK_SIZE,
-    SKU_COUNTER_DIGITS,
     BurnedSkuNotice,
     CategoryShiftSummary,
     RenamedArchiveEntry,
@@ -45,19 +44,20 @@ def _group_contiguous_allocations(
 
     ranges: list[tuple[str, str, int]] = []
     run_start = sorted_allocs[0]
-    run_prev = sorted_allocs[0]
+    run_prev = run_start
+    run_prefix = run_start.offer_id.rstrip("0123456789")
     run_count = 1
 
     for alloc in sorted_allocs[1:]:
-        prefix_start = run_start.offer_id[: len(run_start.offer_id) - SKU_COUNTER_DIGITS]
-        prefix_curr = alloc.offer_id[: len(alloc.offer_id) - SKU_COUNTER_DIGITS]
-        if alloc.number == run_prev.number + 1 and prefix_curr == prefix_start:
+        prefix = alloc.offer_id.rstrip("0123456789")
+        if alloc.number == run_prev.number + 1 and prefix == run_prefix:
             run_prev = alloc
             run_count += 1
         else:
             ranges.append((run_start.offer_id, run_prev.offer_id, run_count))
             run_start = alloc
             run_prev = alloc
+            run_prefix = prefix
             run_count = 1
 
     ranges.append((run_start.offer_id, run_prev.offer_id, run_count))

@@ -124,6 +124,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Accounts */
+        get: operations["list_accounts_api_settings_accounts_get"];
+        put?: never;
+        /** Create Account */
+        post: operations["create_account_api_settings_accounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/accounts/{account_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Account */
+        put: operations["update_account_api_settings_accounts__account_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Categories */
+        get: operations["list_categories_api_settings_categories_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/categories/{category_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Category */
+        put: operations["update_category_api_settings_categories__category_code__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/attributes/{ozon_category_id}/{ozon_type_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Attributes */
+        get: operations["list_attributes_api_settings_attributes__ozon_category_id___ozon_type_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/accounts/{account_id}/pools/{category_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Pool */
+        get: operations["get_pool_api_settings_accounts__account_id__pools__category_code__get"];
+        put?: never;
+        /** Reserve Pool */
+        post: operations["reserve_pool_api_settings_accounts__account_id__pools__category_code__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/accounts/{account_id}/shift-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shift Summary */
+        get: operations["shift_summary_api_settings_accounts__account_id__shift_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -272,6 +393,251 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountCreate */
+        AccountCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Color Hex
+             * @default #2563EB
+             */
+            color_hex: string;
+            /**
+             * Vat Rate
+             * @default 0
+             */
+            vat_rate: string;
+            /**
+             * Auto Action Enabled
+             * @default DISABLED
+             * @enum {string}
+             */
+            auto_action_enabled: "DISABLED" | "ENABLED";
+            /**
+             * Auto Generate Barcode
+             * @default false
+             */
+            auto_generate_barcode: boolean;
+            /**
+             * Old Price Enabled
+             * @default true
+             */
+            old_price_enabled: boolean;
+            /**
+             * Old Price Markup Pct
+             * @default 25
+             */
+            old_price_markup_pct: number;
+            /**
+             * Old Price Low Threshold Rub
+             * @default 400
+             */
+            old_price_low_threshold_rub: number;
+            /**
+             * Old Price Min Diff Rub
+             * @default 21
+             */
+            old_price_min_diff_rub: number;
+            /**
+             * Old Price Min Discount Pct
+             * @default 5
+             */
+            old_price_min_discount_pct: number;
+            /**
+             * Old Price High Threshold Rub
+             * @default 10000
+             */
+            old_price_high_threshold_rub: number;
+            /**
+             * Old Price High Min Diff Rub
+             * @default 501
+             */
+            old_price_high_min_diff_rub: number;
+            /** Profile Overrides Json */
+            profile_overrides_json?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+            } | null;
+            /** Code */
+            code: string;
+            /**
+             * Credential Slot
+             * @enum {string}
+             */
+            credential_slot: "test" | "main" | "owner1" | "owner2";
+        };
+        /** AccountResponse */
+        AccountResponse: {
+            /** Name */
+            name: string;
+            /**
+             * Color Hex
+             * @default #2563EB
+             */
+            color_hex: string;
+            /**
+             * Vat Rate
+             * @default 0
+             */
+            vat_rate: string;
+            /**
+             * Auto Action Enabled
+             * @default DISABLED
+             * @enum {string}
+             */
+            auto_action_enabled: "DISABLED" | "ENABLED";
+            /**
+             * Auto Generate Barcode
+             * @default false
+             */
+            auto_generate_barcode: boolean;
+            /**
+             * Old Price Enabled
+             * @default true
+             */
+            old_price_enabled: boolean;
+            /**
+             * Old Price Markup Pct
+             * @default 25
+             */
+            old_price_markup_pct: number;
+            /**
+             * Old Price Low Threshold Rub
+             * @default 400
+             */
+            old_price_low_threshold_rub: number;
+            /**
+             * Old Price Min Diff Rub
+             * @default 21
+             */
+            old_price_min_diff_rub: number;
+            /**
+             * Old Price Min Discount Pct
+             * @default 5
+             */
+            old_price_min_discount_pct: number;
+            /**
+             * Old Price High Threshold Rub
+             * @default 10000
+             */
+            old_price_high_threshold_rub: number;
+            /**
+             * Old Price High Min Diff Rub
+             * @default 501
+             */
+            old_price_high_min_diff_rub: number;
+            /** Profile Overrides Json */
+            profile_overrides_json?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+            } | null;
+            /** Id */
+            id: number;
+            /** Code */
+            code: string;
+            /** Is Test */
+            is_test: boolean;
+            /** Credential Slot */
+            credential_slot: ("test" | "main" | "owner1" | "owner2") | null;
+        };
+        /** AccountValues */
+        AccountValues: {
+            /** Name */
+            name: string;
+            /**
+             * Color Hex
+             * @default #2563EB
+             */
+            color_hex: string;
+            /**
+             * Vat Rate
+             * @default 0
+             */
+            vat_rate: string;
+            /**
+             * Auto Action Enabled
+             * @default DISABLED
+             * @enum {string}
+             */
+            auto_action_enabled: "DISABLED" | "ENABLED";
+            /**
+             * Auto Generate Barcode
+             * @default false
+             */
+            auto_generate_barcode: boolean;
+            /**
+             * Old Price Enabled
+             * @default true
+             */
+            old_price_enabled: boolean;
+            /**
+             * Old Price Markup Pct
+             * @default 25
+             */
+            old_price_markup_pct: number;
+            /**
+             * Old Price Low Threshold Rub
+             * @default 400
+             */
+            old_price_low_threshold_rub: number;
+            /**
+             * Old Price Min Diff Rub
+             * @default 21
+             */
+            old_price_min_diff_rub: number;
+            /**
+             * Old Price Min Discount Pct
+             * @default 5
+             */
+            old_price_min_discount_pct: number;
+            /**
+             * Old Price High Threshold Rub
+             * @default 10000
+             */
+            old_price_high_threshold_rub: number;
+            /**
+             * Old Price High Min Diff Rub
+             * @default 501
+             */
+            old_price_high_min_diff_rub: number;
+            /** Profile Overrides Json */
+            profile_overrides_json?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+            } | null;
+        };
+        /** AttributeResponse */
+        AttributeResponse: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /** Name */
+            name: string;
+            /** Attr Type */
+            attr_type: string;
+            /** Is Required */
+            is_required: boolean;
+            /** Is Collection */
+            is_collection: boolean;
+            /** Max Value Count */
+            max_value_count: number;
+            /** Is Aspect */
+            is_aspect: boolean;
+            /** Category Dependent */
+            category_dependent: boolean;
+            /** Attribute Complex Id */
+            attribute_complex_id: number;
+            /** Complex Is Collection */
+            complex_is_collection: boolean;
+            /** Dictionary Id */
+            dictionary_id: number;
+            /** Attribute Id */
+            attribute_id: number;
+        };
         /**
          * BackgroundJobListResponse
          * @description Paginated list of background jobs.
@@ -368,6 +734,200 @@ export interface components {
             /** Keep Count */
             keep_count: number;
         };
+        /** CategoryResponse */
+        CategoryResponse: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /** Sku Code */
+            sku_code: string;
+            /** Display Name */
+            display_name: string;
+            epoch_rules_json?: components["schemas"]["EpochRules"];
+            /** Subtype Profiles Json */
+            subtype_profiles_json?: {
+                [key: string]: components["schemas"]["SubtypeProfile"];
+            };
+            /**
+             * Template Image Url
+             * @default
+             */
+            template_image_url: string;
+            /**
+             * Packaging Mm
+             * @default 10
+             */
+            packaging_mm: number;
+            /**
+             * Packaging G
+             * @default 30
+             */
+            packaging_g: number;
+            /** Size Presets Json */
+            size_presets_json?: components["schemas"]["SizePreset"][];
+            /** Price Presets Json */
+            price_presets_json?: number[];
+            /** Price Min */
+            price_min?: number | null;
+            /** Price Max */
+            price_max?: number | null;
+            /**
+             * Price Must End With
+             * @default 4
+             */
+            price_must_end_with: string | null;
+            /** Defect Chips Json */
+            defect_chips_json?: string[];
+            /** Title Rules Json */
+            title_rules_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Annotation Template
+             * @default
+             */
+            annotation_template: string;
+            /**
+             * Annotation Use Br
+             * @default false
+             */
+            annotation_use_br: boolean;
+            /**
+             * Bundle Prompt Template
+             * @default
+             */
+            bundle_prompt_template: string;
+            /** Constants Json */
+            constants_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Fallbacks Json */
+            fallbacks_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Field Rules Json */
+            field_rules_json?: {
+                [key: string]: components["schemas"]["FieldRule"];
+            };
+            /** Attribute Mapping Json */
+            attribute_mapping_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Append Missing Attrs To Annotation
+             * @default false
+             */
+            append_missing_attrs_to_annotation: boolean;
+            /**
+             * Max Photos Single
+             * @default 8
+             */
+            max_photos_single: number;
+            /**
+             * Max Photos Bundle
+             * @default 15
+             */
+            max_photos_bundle: number;
+            /** Category Code */
+            category_code: string;
+        };
+        /** CategoryValues */
+        CategoryValues: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /** Sku Code */
+            sku_code: string;
+            /** Display Name */
+            display_name: string;
+            epoch_rules_json?: components["schemas"]["EpochRules"];
+            /** Subtype Profiles Json */
+            subtype_profiles_json?: {
+                [key: string]: components["schemas"]["SubtypeProfile"];
+            };
+            /**
+             * Template Image Url
+             * @default
+             */
+            template_image_url: string;
+            /**
+             * Packaging Mm
+             * @default 10
+             */
+            packaging_mm: number;
+            /**
+             * Packaging G
+             * @default 30
+             */
+            packaging_g: number;
+            /** Size Presets Json */
+            size_presets_json?: components["schemas"]["SizePreset"][];
+            /** Price Presets Json */
+            price_presets_json?: number[];
+            /** Price Min */
+            price_min?: number | null;
+            /** Price Max */
+            price_max?: number | null;
+            /**
+             * Price Must End With
+             * @default 4
+             */
+            price_must_end_with: string | null;
+            /** Defect Chips Json */
+            defect_chips_json?: string[];
+            /** Title Rules Json */
+            title_rules_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Annotation Template
+             * @default
+             */
+            annotation_template: string;
+            /**
+             * Annotation Use Br
+             * @default false
+             */
+            annotation_use_br: boolean;
+            /**
+             * Bundle Prompt Template
+             * @default
+             */
+            bundle_prompt_template: string;
+            /** Constants Json */
+            constants_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Fallbacks Json */
+            fallbacks_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Field Rules Json */
+            field_rules_json?: {
+                [key: string]: components["schemas"]["FieldRule"];
+            };
+            /** Attribute Mapping Json */
+            attribute_mapping_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Append Missing Attrs To Annotation
+             * @default false
+             */
+            append_missing_attrs_to_annotation: boolean;
+            /**
+             * Max Photos Single
+             * @default 8
+             */
+            max_photos_single: number;
+            /**
+             * Max Photos Bundle
+             * @default 15
+             */
+            max_photos_bundle: number;
+        };
         /** EmployeeChoice */
         EmployeeChoice: {
             /** Id */
@@ -393,6 +953,43 @@ export interface components {
             role: "manager" | "owner" | "admin";
             /** Is Active */
             is_active: boolean;
+        };
+        /** EpochRange */
+        EpochRange: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /** Min Year */
+            min_year?: number | null;
+            /** Max Year */
+            max_year?: number | null;
+        };
+        /** EpochRules */
+        EpochRules: {
+            /** Ranges */
+            ranges?: components["schemas"]["EpochRange"][];
+            default?: components["schemas"]["OzonTarget"] | null;
+        };
+        /** FieldRule */
+        FieldRule: {
+            /**
+             * Requirement
+             * @default optional
+             * @enum {string}
+             */
+            requirement: "shop_required" | "shop_recommended" | "optional";
+            /**
+             * Autofill
+             * @default auto
+             * @enum {string}
+             */
+            autofill: "auto" | "manual";
+            /**
+             * Hide Constant
+             * @default false
+             */
+            hide_constant: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -433,6 +1030,7 @@ export interface components {
             /** Reason */
             reason?: string | null;
         };
+        JsonValue: unknown;
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -442,6 +1040,105 @@ export interface components {
             pin: string;
             /** User Id */
             user_id: number;
+        };
+        /** OzonTarget */
+        OzonTarget: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+        };
+        /** PoolReservation */
+        PoolReservation: {
+            /** Count */
+            count: number;
+            /** Start Number */
+            start_number?: number | null;
+        };
+        /** SettingsError */
+        SettingsError: {
+            /** Detail */
+            detail: string;
+        };
+        /** ShiftSummary */
+        ShiftSummary: {
+            /**
+             * Shift Date
+             * Format: date
+             */
+            shift_date: string;
+            /** Text */
+            text: string;
+        };
+        /** SizePreset */
+        SizePreset: {
+            /** Name */
+            name: string;
+            /** Length Mm */
+            length_mm: number;
+            /** Width Mm */
+            width_mm: number;
+            /** Height Mm */
+            height_mm: number;
+            /** Weight G */
+            weight_g?: number | null;
+        };
+        /**
+         * SkuPoolState
+         * @description Snapshot of `(account_id, category_code)` counter and Excel pool state.
+         */
+        SkuPoolState: {
+            /** Account Id */
+            account_id: number;
+            /** Account Code */
+            account_code: string;
+            /** Category Code */
+            category_code: string;
+            /** Category Sku Code */
+            category_sku_code: string;
+            /** Prefix */
+            prefix: string;
+            /** Last Number */
+            last_number: number;
+            /** Pool Mode Enabled */
+            pool_mode_enabled: boolean;
+            /** Pool Start */
+            pool_start: number | null;
+            /** Pool End */
+            pool_end: number | null;
+            /** Next Number */
+            next_number: number | null;
+            /** Remaining Count */
+            remaining_count: number | null;
+            /** Remainder Start */
+            remainder_start: number | null;
+            /** Remainder End */
+            remainder_end: number | null;
+            /** Remainder Start Offer Id */
+            remainder_start_offer_id: string | null;
+            /** Remainder End Offer Id */
+            remainder_end_offer_id: string | null;
+            /**
+             * Carried Over Count
+             * @default 0
+             */
+            carried_over_count: number;
+            /**
+             * Newly Added Count
+             * @default 0
+             */
+            newly_added_count: number;
+        };
+        /** SubtypeProfile */
+        SubtypeProfile: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /** Constants Json */
+            constants_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
         };
         /** ValidationError */
         ValidationError: {
@@ -670,6 +1367,462 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_accounts_api_settings_accounts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"][];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    create_account_api_settings_accounts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    update_account_api_settings_accounts__account_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountValues"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    list_categories_api_settings_categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"][];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    update_category_api_settings_categories__category_code__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryValues"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    list_attributes_api_settings_attributes__ozon_category_id___ozon_type_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ozon_category_id: number;
+                ozon_type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttributeResponse"][];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    get_pool_api_settings_accounts__account_id__pools__category_code__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+                category_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkuPoolState"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    reserve_pool_api_settings_accounts__account_id__pools__category_code__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+                category_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PoolReservation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SkuPoolState"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    shift_summary_api_settings_accounts__account_id__shift_summary_get: {
+        parameters: {
+            query?: {
+                shift_date?: string | null;
+            };
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftSummary"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
                 };
             };
         };

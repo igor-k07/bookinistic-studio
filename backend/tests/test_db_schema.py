@@ -96,12 +96,13 @@ def _enable_sqlite_fk(dbapi_conn: Any, _conn_record: Any) -> None:
 async def migrated_session_factory(
     tmp_path: Path,
 ) -> AsyncIterator[async_sessionmaker[AsyncSession]]:
-    """Apply Alembic `upgrade head` to an isolated SQLite DB and yield an async session factory."""
+    """Yield an isolated database with the full schema and no Ozon seed data."""
     db_path = tmp_path / "nested_data" / "test_app.db"
     db_url = f"sqlite+aiosqlite:///{db_path.as_posix()}"
 
     cfg = _make_alembic_config(db_url)
-    command.upgrade(cfg, "head")
+    # These tests install their own accounts, categories and attribute fixtures.
+    command.upgrade(cfg, "0003_seed_initial_admin")
     assert db_path.is_file(), "Alembic should auto-create nested SQLite directory and DB file"
 
     engine: AsyncEngine = create_async_engine(db_url)

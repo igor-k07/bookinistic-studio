@@ -1,0 +1,126 @@
+import type { FormEvent } from "react";
+import {
+  Check, Field, JsonField, Notice, Panel, formData, jsonValue, numberValue, send, textValue, useAction,
+} from "./shared";
+import type { Account, Schema } from "./shared";
+
+type Values = Schema["AccountValues"];
+type Slot = Schema["AccountCreate"]["credential_slot"];
+
+const slots: Record<Slot, string> = {
+  test: "Тестовый · OZON_TEST",
+  main: "Основной · OZON_MAIN",
+  owner1: "Личный 1 · OZON_OWNER1",
+  owner2: "Личный 2 · OZON_OWNER2",
+};
+
+const ozonPriceThresholds = [
+  ["old_price_low_threshold_rub", "Верхняя граница низкой цены, ₽"],
+  ["old_price_min_diff_rub", "Мин. разница для низкой цены, ₽"],
+  ["old_price_min_discount_pct", "Скидка для средней цены строго больше, %"],
+  ["old_price_high_threshold_rub", "Верхняя граница средней цены, ₽"],
+  ["old_price_high_min_diff_rub", "Мин. разница для высокой цены, ₽"],
+] as const;
+
+export function AccountForm({ account, accounts, admin, onSaved, onCancel }: {
+  account: Account | null;
+  accounts: Account[];
+  admin: boolean;
+  onSaved: (account: Account) => void;
+  onCancel: () => void;
+}) {
+  const { busy, notice, run } = useAction();
+  const freeSlots = (Object.keys(slots) as Slot[]).filter(
+    (slot) => !accounts.some((entry) => entry.credential_slot === slot),
+  );
+
+  function save(event: FormEvent<HTMLFormElement>) {
+    const data = formData(event);
+    void run(async () => {
+      if (!account) {
+        const created = await send<Account>("/accounts", "POST", {
+          name: textValue(data, "name"), color_hex: textValue(data, "color_hex"),
+          code: textValue(data, "code"), credential_slot: textValue(data, "credential_slot"),
+        });
+        onSaved(created);
+        return "Кабинет добавлен";
+      }
+      const body: Values = {
+        name: textValue(data, "name"),
+        color_hex: textValue(data, "color_hex"),
+        vat_rate: textValue(data, "vat_rate"),
+        auto_action_enabled: textValue(data, "auto_action_enabled") as Values["auto_action_enabled"],
+        auto_generate_barcode: data.has("auto_generate_barcode"),
+        old_price_enabled: data.has("old_price_enabled"),
+        old_price_markup_pct: numberValue(data, "old_price_markup_pct"),
+        old_price_low_threshold_rub: numberValue(data, "old_price_low_threshold_rub"),
+        old_price_min_diff_rub: numberValue(data, "old_price_min_diff_rub"),
+        old_price_min_discount_pct: numberValue(data, "old_price_min_discount_pct"),
+        old_price_high_threshold_rub: numberValue(data, "old_price_high_threshold_rub"),
+        old_price_high_min_diff_rub: numberValue(data, "old_price_high_min_diff_rub"),
+        profile_overrides_json: jsonValue(data, "overrides", "Переопределения категорий"),
+      };
+      const saved = await send<Account>(`/accounts/${account.id}`, "PUT", body);
+      onSaved(saved);
+      return "Настройки кабинета сохранены";
+    });
+  }
+
+  return <form className="settings-form" onSubmit={save}>
+    <fieldset disabled={!admin || busy}>
+      <Panel title="Кабинет Ozon">
+        <div className="settings-grid">
+          <Field label="Название кабинета"><input name="name" defaultValue={account?.name} required maxLength={120} /></Field>
+          <Field label="Цвет шапки"><input type="color" name="color_hex" defaultValue={account?.color_hex ?? "#5361ae"} /></Field>
+          <Field label="Код магазина"><input name="code" defaultValue={account?.code} readOnly={!!account} required /></Field>
+          <Field label="Комплект реквизитов из .env">
+            {account
+              ? <input value={account.credential_slot ? slots[account.credential_slot] : "Задан в базе"} readOnly />
+              : <select name="credential_slot" required>{freeSlots.map((slot) => <option key={slot} value={slot}>{slots[slot]}</option>)}</select>}
+          </Field>
+        </div>
+      </Panel>
+      {account && <>
+        <Panel title="Цены и выгрузка">
+          <div className="settings-grid">
+            <Field label="НДС · 0 = не облагается"><input name="vat_rate" defaultValue={account.vat_rate} inputMode="decimal" required /></Field>
+            <Field label="Автоакции"><select name="auto_action_enabled" defaultValue={account.auto_action_enabled}>
+              <option value="DISABLED">Отключены</option><option value="ENABLED">Включены</option>
+            </select></Field>
+          </div>
+          <Check label="Генерировать штрихкод Ozon" name="auto_generate_barcode" checked={account.auto_generate_barcode} />
+        </Panel>
+        <Panel title="Зачёркнутая цена">
+          <Check label="Рассчитывать зачёркнутую цену" name="old_price_enabled" checked={account.old_price_enabled} />
+          <div className="settings-grid">
+            <Field label="Наценка, %">
+              <input name="old_price_markup_pct" type="number" step={1} min={0} required defaultValue={account.old_price_markup_pct} />
+            </Field>
+          </div>
+          <details className="settings-details">
+            <summary>Дополнительные пороги Ozon</summary>
+            <div className="settings-grid">
+              {ozonPriceThresholds.map(([name, label]) => <Field key={name} label={label}>
+                <input name={name} type="number" step={name === "old_price_min_discount_pct" ? "any" : 1}
+                  min={name.includes("min_diff") ? 1 : 0} required
+                  defaultValue={account[name]} />
+              </Field>)}
+            </div>
+          </details>
+        </Panel>
+        <Panel title="Переопределения категорий">
+          <details className="settings-details">
+            <summary>Поля профиля для этого кабинета</summary>
+            <p className="settings-help">Используйте код категории и поля профиля, например <code>{'{"CS": {"sku_code": "MC"}}'}</code>.</p>
+            <JsonField name="overrides" label="Переопределения категорий (JSON)" value={account?.profile_overrides_json ?? {}} />
+          </details>
+        </Panel>
+      </>}
+      {admin && <div className="settings-actions">
+        <button className="primary" type="submit">{busy ? "Сохраняем…" : account ? "Сохранить кабинет" : "Добавить кабинет"}</button>
+        {!account && <button className="secondary" type="button" onClick={onCancel}>Отмена</button>}
+      </div>}
+    </fieldset>
+    <Notice notice={notice} />
+  </form>;
+}

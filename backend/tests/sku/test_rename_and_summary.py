@@ -516,3 +516,15 @@ async def test_availability_number_derivation_v3_initial_number_and_rename_summa
         assert bk_summary.burned_notices[0].reason == "trashed_draft"
         assert [r.new_offer_id for r in bk_summary.renamed_entries] == ["TSBK00002"]
 
+
+
+async def test_excel_summary_groups_a_range_across_five_digit_boundary(db_env: DbEnv) -> None:
+    _, factory, _ = db_env
+    async with factory() as session:
+        _, account, _, _ = await seed_accounts_and_profiles(session)
+        await reserve_sku_pool(session, account_id=account.id, category_code="BK", start_number=99_999, count=3)
+        await allocate_next_sku(session, account_id=account.id, category_code="BK")
+        await allocate_next_sku(session, account_id=account.id, category_code="BK")
+        summary = await build_shift_sku_summary(session, account_id=account.id)
+        assert "TSBK99999–TSBK100000 (2 шт.)" in summary.text
+        assert "TSBK100001" in summary.text

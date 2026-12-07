@@ -41,6 +41,12 @@ RESTORE_STAGES: tuple[str, ...] = (
     "attributes_submitted",
     "offer_id_updated",
 )
+# Seller identifiers and the portable signed INTEGER used by SKU counters.
+MAX_OFFER_ID_LENGTH = 50
+MAX_SKU_NUMBER = 2_147_483_647
+MAX_SKU_PREFIX_LENGTH = MAX_OFFER_ID_LENGTH - len(str(MAX_SKU_NUMBER))
+MAX_SKU_CODE_LENGTH = MAX_SKU_PREFIX_LENGTH - 1
+
 ALLOCATION_REASONS: tuple[str, ...] = ("new", "restore_rename")
 JOB_TYPES: tuple[str, ...] = (
     "recognize_item",

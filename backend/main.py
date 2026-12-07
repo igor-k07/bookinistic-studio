@@ -17,6 +17,7 @@ from starlette.types import Scope
 
 from backend.api import auth_router, backups_router, jobs_router, users_router
 from backend.api.auth import require_same_origin, require_user
+from backend.api.settings import router as settings_router
 from backend.config import DEFAULT_FRONTEND_DIST_DIR, Settings, get_settings
 from backend.db.session import dispose_app_db, init_app_db
 from backend.services.auth import load_signing_key
@@ -185,6 +186,7 @@ def create_app(
 
     application.include_router(auth_router)
     application.include_router(users_router)
+    application.include_router(settings_router)
     protected = [Depends(require_user), Depends(require_same_origin)]
     application.include_router(jobs_router, dependencies=protected)
     application.include_router(backups_router, dependencies=protected)

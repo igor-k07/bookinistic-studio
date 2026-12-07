@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import type { components } from "./api/schema";
+import { Settings } from "./settings/Settings";
 
 type Employee = components["schemas"]["EmployeeResponse"];
 type EmployeeChoice = components["schemas"]["EmployeeChoice"];
@@ -64,6 +65,15 @@ export function App() {
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    function expireSession() {
+      setScreen({ kind: "loading" });
+      setAttempt((previous) => previous + 1);
+    }
+    window.addEventListener("session-expired", expireSession);
+    return () => window.removeEventListener("session-expired", expireSession);
+  }, []);
+
   function reloadSession() {
     setScreen({ kind: "loading" });
     setAttempt((previous) => previous + 1);
@@ -109,6 +119,11 @@ export function App() {
     "mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-amber-700";
   const buttonClass =
     "rounded-lg bg-stone-900 px-4 py-2.5 font-medium text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:opacity-50";
+
+  if (screen.kind === "signed-in") {
+    return <Settings key={screen.employee.id} employee={screen.employee} busy={busy}
+      onSignOut={() => void signOut()} signOutError={actionError} />;
+  }
 
   return (
     <div className="min-h-screen bg-stone-100 px-4 py-12 text-stone-900 sm:py-24">
@@ -161,15 +176,6 @@ export function App() {
               {busy ? "Входим…" : "Войти"}
             </button>
           </form>
-        )}
-
-        {screen.kind === "signed-in" && (
-          <section aria-label="Сессия" className="mt-6 space-y-4">
-            <p>Вы вошли как <strong>{screen.employee.name}</strong>.</p>
-            <button type="button" className={buttonClass} disabled={busy} onClick={() => void signOut()}>
-              {busy ? "Выходим…" : "Выйти"}
-            </button>
-          </section>
         )}
 
         {actionError && <p role="alert" className="mt-4 text-red-700">{actionError}</p>}

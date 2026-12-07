@@ -2,6 +2,9 @@
 
 > **Статус:** v1.1 — актуализировано по итогам разведки 4-го тестового кабинета Ozon Seller API (`scripts/probe_ozon/`, `docs/ozon-samples/`, 2026-12-06) и 8 согласованных с владельцем решений. Реальные ID категорий/атрибутов, ограничения словарей, формат `vat`, пороги `old_price`, поведение `images`, `unarchive`, `update/offer-id` и `/v1/product/import/prices` зафиксированы в разделе 6 и `docs/DECISIONS.md` (`ADR-013`–`ADR-017`).
 
+
+**Состояние разработки.** Фазы 0–3 завершены: доступны вход по PIN, управление сотрудниками, настройки кабинетов и категорий, просмотр локальной схемы Ozon, бронь пулов и сводка Excel. HTTP API и экран карточки, медиа, импорт, распознавание, выгрузка и запуск через QR-код описаны как целевая архитектура следующих шагов (фазы 4–8).
+
 ---
 
 ## 1. Высокоуровневая схема и режим запуска
@@ -12,9 +15,9 @@
     - префиксы `/api/*` и `/media/*` никогда не попадают в SPA fallback (возвращают честный HTTP `404`);
     - `index.html` всегда отдаётся с `Cache-Control: no-cache, no-store, must-revalidate` (исключает залипание старых бандлов в iOS Safari), а `/assets/*` — с `immutable`;
     - путь к файлу проверяется через `resolved.is_relative_to(dist_dir)` против path traversal.
-  - **Доставка на офисный Windows-ПК без Node.js:** скрипт `scripts/build_release.py` на Mac собирает релизный бандл (с готовым `frontend/dist`), который разворачивается/обновляется на Windows в 1 клик.
+  - **Доставка на офисный Windows-ПК без Node.js (шаг 8.2):** скрипт `scripts/build_release.py` на Mac собирает релизный бандл (с готовым `frontend/dist`), который разворачивается/обновляется на Windows в 1 клик.
   - Типобезопасность: TypeScript-типы API генерируются из `app.openapi()` FastAPI через `openapi-typescript` (`npm run generate:api`, без необходимости поднимать сервер).
-- **Запуск в один клик и защита от ОС-ловушек:**
+- **Запуск в один клик и защита от ОС-ловушек (шаг 8.2):**
   - macOS: `start.command` (запускает сервер под `caffeinate -i`, чтобы MacBook не засыпал в ходе смены).
   - Windows: `start.bat` (`chcp 65001` + `PYTHONUTF8=1`, разовая настройка правила брандмауэра для порта `8000` и проверка наличия Microsoft VC++ Redistributable x64 под `zxing-cpp`); при старте процесса Python через `ctypes` запрещает уход ПК в сон (`SetThreadExecutionState`) и отключает `QuickEdit Mode` консоли (чтобы случайный клик мышкой по окну не замораживал Uvicorn).
   - При старте сервер определяет все локальные LAN IPv4 (`192.168.*` / `10.*`), игнорируя виртуальные адаптеры VPN, и выводит в консоль и на экран ПК **QR-код** (`http://<local-ip>:8000`) с переключателем IP при наличии нескольких сетей.
@@ -24,10 +27,20 @@
   - Защищённые роуты используют `require_user` / `CurrentUser` из `backend.api.auth`. При каждом запросе проверяются подпись, срок действия и активность профиля. `/api/jobs` и `/api/backups` требуют сессию, `/api/health` остаётся открытым. Роль выбирается вместе с профилем при входе по общему PIN.
   - Управление сотрудниками доступно из профиля с ролью `admin`: `GET /api/users` показывает все профили, `POST /api/users` принимает `{name}` и создаёт сотрудника с ролью `manager`, `DELETE /api/users/{user_id}` деактивирует профиль с немедленным отзывом доступа по его cookie. Собственный профиль деактивировать нельзя.
   - Глобальный переключатель активного кабинета Ozon с **цветной шапкой** (`ozon_accounts.color_hex`). В MVP действует правило **«1 экземпляр = 1 кабинет со старта»**: черновик сразу получает запись в `ozon_listings` (`ozon_status='draft'`) для выбранного кабинета (с правом переноса в другой кабинет до первой выгрузки), а рабочие списки изолированы по активному магазину.
+  - После входа React открывает «Настройки». Выбранный `account_id` хранится в браузере в разрезе `users.id`. При перезагрузке той же вкладки браузера восстанавливаются раздел настроек и выбранная категория. При отсутствии сохранённого кабинета шапка выбирает первый доступный. API пула получает ID выбранного кабинета явно. Такой же контекст предусмотрен для будущих рабочих экранов.
+  - **API настроек** (`/api/settings`) использует `require_user` и `require_same_origin`. Все вошедшие сотрудники могут читать настройки и резервировать номера для смены. Создание кабинета и правка кабинетов или профилей категорий доступны администратору.
+    - `GET /accounts`, `POST /accounts`, `PUT /accounts/{account_id}` — список, добавление и сохранение кабинета. При создании `credential_slot` принимает `test`, `main`, `owner1` или `owner2` и определяет пару имён `OZON_*_CLIENT_ID` / `OZON_*_API_KEY` из `.env.example`. API возвращает идентификатор комплекта, БД хранит имена переменных. Код магазина и комплект реквизитов фиксируются при создании.
+    - `GET /categories`, `PUT /categories/{category_code}` — список и сохранение общих профилей с неизменным `category_code`. `GET /attributes/{ozon_category_id}/{ozon_type_id}` отдаёт локальную схему Ozon для выбранной пары. Требования магазина редактируются по ключу поля или ID атрибута через `field_rules_json`, где у правила есть `requirement`, `autofill` (`auto` / `manual`) и `hide_constant`. API профилей и серверный валидатор поддерживают прежний ключ `level`. При сохранении правила приводятся к `requirement`. Применение `autofill` и `hide_constant` относится к будущим экранам карточки и распознавания. Для проверки карточки числовой ключ относится к `extra_attributes_json.<ID>`. Переопределения `field_rules_json` в кабинете заменяют правила отдельных полей, остальные правила сохраняются. Из `profile_overrides_json[category_code]` уже применяются префикс артикула, проверки цены и требования отдельных полей. Остальные переопределения сохраняются для следующих шагов.
+    - `epoch_rules_json` содержит `ranges` с включительными границами `min_year` / `max_year` и `default` для неизвестного года. Цель каждого правила описана парой `ozon_category_id` / `ozon_type_id`. В `subtype_profiles_json` такая пара хранится по коду подтипа вместе с его `constants_json`.
+    - `GET/POST /accounts/{account_id}/pools/{category_code}` читает пул или резервирует `{count, start_number?}`. Пропуск `start_number` продлевает пул. Начало пула допускает номера свыше 99999, активный проверяемый диапазон содержит до 99999 номеров. Вся бронь сверяется с локальной БД и `/v3/product/info/list` (включая архив) через `services/ozon_sku_check.py`. При недоступной проверке ответ содержит ошибку, а бронь сохраняется только после успешной сверки. Пока в пуле остались номера, смена его эффективного префикса возвращает `409`. Интерфейс поддерживает бронь и продление. Остаток расходуется при присвоении артикула и переносится между сменами.
+    - `GET /accounts/{account_id}/shift-summary?shift_date=YYYY-MM-DD` отдаёт `{shift_date, text}` для Excel, дата по умолчанию определяется через `APP_TIMEZONE`. Выбранная дата фильтрует операции смены, а остаток пула показывается на момент формирования сводки.
+    - Миграция `0004_seed_ozon_settings` заполняет отсутствующие настройки `TS`, профили `BK/MG/VN/CS/CD` и снимок подтверждённых атрибутов шага 1.2. Синхронизация схемы антикварных журналов запланирована на шаг 5.1.
 
 ---
 
-## 2. Предлагаемая структура репозитория
+## 2. Структура репозитория
+
+Пути с пометкой «план» относятся к последующим шагам.
 
 ```text
 bookinistic-studio/
@@ -37,12 +50,13 @@ bookinistic-studio/
 ├── alembic.ini                  # Конфигурация миграций Alembic (backend/db/migrations)
 ├── .env.example
 ├── .gitignore
-├── start.command                # Запуск на macOS (с caffeinate)
-├── start.bat                    # Запуск на Windows (UTF-8, без сна и QuickEdit)
+├── start.command                # План 8.2: запуск на macOS
+├── start.bat                    # План 8.2: запуск на Windows
 ├── scripts/
 │   ├── export_openapi.py        # Выгрузка OpenAPI JSON из app.openapi() для генерации TS-типов
 │   ├── probe_ozon/              # Шаг 1: разведка 4-го тестового кабинета Ozon (client, helpers, block_catalog, block_lifecycle, block_media_pricing, cli + фасад __init__.py и __main__.py)
-│   └── build_release.py         # Сборка релизного бандла с готовым frontend/dist для Windows
+│   ├── ui_verify_server.py     # Изолированный стенд браузерной приёмки
+│   └── build_release.py         # План 8.2: релизный бандл с готовым frontend/dist
 ├── backend/
 │   ├── main.py                  # Точка входа FastAPI, SPA static, lifespan (ключ сессии, recovery + backup)
 │   ├── config.py                # Pydantic Settings из .env (APP_*, DATABASE_URL, DATA_DIR, OZON_*, AI_*, лимиты)
@@ -51,19 +65,20 @@ bookinistic-studio/
 │   │   ├── models/              # SQLAlchemy 2.0 ORM-модели по 4 контурам (base, core, ozon, catalog, ops + фасад __init__.py)
 │   │   ├── search/              # SearchRepository: SQLite FTS5 → будущий PostgreSQL tsvector (text, fuzzy, repository + фасад __init__.py)
 │   │   └── migrations/          # Alembic migrations
-│   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs, backups)
+│   ├── api/                     # Роутеры auth (включая users), settings, jobs, backups. Карточки и фото — план 4.1
 │   ├── services/
 │   │   ├── auth.py              # HMAC-подпись сессии и хранение локального ключа
 │   │   ├── item_patch/          # Попольный PATCH, слияние с фоновыми воркерами, manual_locks, мягкое удаление (types, errors, storage, validation, lifecycle, merge + фасад __init__.py)
-│   │   ├── media.py             # HEIC→JPEG, EXIF, thumbs/ai-copies, SHA-256, MediaPublisher adapter
+│   │   ├── media.py             # План 4.1: HEIC, EXIF, превью, SHA-256 и MediaPublisher
 │   │   ├── sku/                 # Генерация артикулов, пулы Excel, проверка в Ozon, сводка смены (types, errors, formatting, occupancy, pool, allocation, rename, summary + фасад __init__.py)
-│   │   ├── templates.py         # Детерминированная сборка заголовка (дефект) и annotation_final
-│   │   ├── recognition.py       # Конвейер: zxing-cpp → ISBN DBs → Vision/LLM → merge
-│   │   ├── ai_adapter.py        # OpenAI-совместимый адаптер (AI_BASE_URL, AI_PROXY_URL, Structured Outputs, ai_usage_log)
-│   │   ├── dictionaries.py      # Гибридный кэш, RapidFuzz, защита однофамильцев, negative cache 60d
-│   │   ├── ozon_client.py       # Асинхронный httpx-клиент Ozon Seller API + маппер ошибок на русский
-│   │   ├── ozon_sync.py         # Первичный импорт и синхронизация каталога, автопереход ozon_needs_photos → ready
-│   │   ├── upload_restore.py    # Выгрузка по task_id, идемпотентный restore_stage, защита live-фото
+│   │   ├── templates.py         # План 4.1: сборка заголовка и annotation_final
+│   │   ├── recognition.py       # План 6.2: конвейер распознавания
+│   │   ├── ai_adapter.py        # План 6.1: OpenAI-совместимый адаптер
+│   │   ├── dictionaries.py      # План 7.1: гибридные справочники Ozon
+│   │   ├── ozon_sku_check.py    # Проверка диапазонов артикулов в Ozon
+│   │   ├── ozon_client.py       # План 5.1: общий клиент Ozon Seller API
+│   │   ├── ozon_sync.py         # План 5.1: импорт и синхронизация каталога
+│   │   ├── upload_restore.py    # План 8.1: выгрузка, восстановление и защита фото
 │   │   ├── worker/              # Постоянная фоновая очередь на таблице background_jobs (errors, types, queue, recovery, runner + фасад __init__.py)
 │   │   └── backup.py            # Ежедневный горячий бэкап SQLite (VACUUM INTO)
 │   └── tests/                   # pytest: conftest.py, factories.py, доменные тесты (test_db_session, test_item_patch_merge, test_search_fts, test_backup, test_worker, sku/) и фикстуры из docs/ozon-samples/
@@ -91,8 +106,8 @@ bookinistic-studio/
   - `PRAGMA foreign_keys=ON;`
 - Короткие транзакции: **никаких сетевых вызовов внутри открытой транзакции БД**.
 - Диалектные операции изолированы за проверкой движка: инкремент счётчика артикулов идёт через `BEGIN IMMEDIATE` на SQLite / `SELECT ... FOR UPDATE` на PostgreSQL; горячий бэкап `VACUUM INTO` выполняется только для SQLite.
-- **Попольный `PATCH` без ложных конфликтов с фоновыми задачами:** `PATCH /api/items/{id}` передаёт только изменённые пользователем поля (`dirty_fields`) + `base_version`. Фоновый воркер (`recognize_item` / `ozon_poll_task`) в финальной короткой транзакции перечитывает актуальный `manual_locks_json` и пишет только в незалоченные поля. Если `version` вырос из-за фоновой задачи, `PATCH` применяет поля пользователя поверх свежей версии (записывая их в `manual_locks_json`) и возвращает новый `version` без `409`; HTTP `409 Conflict` отдаётся только при пересечении правок одного и того же поля между двумя клиентами или во время активной отправки в Ozon. Любая правка, порождающая жёлтое предупреждение, сбрасывает `review_confirmed = False`.
-- Переносимость: стандартные типы SQLAlchemy (UUID как строка 36 символов, все внешние 64-битные числовые ID Ozon — `BigInteger` против переполнения `INT4` в PostgreSQL, даты UTC + расчёт смен/лимитов по `APP_TIMEZONE`, JSON), пути файлов строго `rel_path.as_posix()`. Поиск изолирован в `SearchRepository`.
+- **Попольное обновление карточки.** Серверный сервис уже реализован. HTTP-роут `PATCH /api/items/{id}` запланирован на шаг 4.1 и передаёт только изменённые пользователем поля (`dirty_fields`) + `base_version`. Фоновый воркер (`recognize_item` / `ozon_poll_task`) в финальной короткой транзакции перечитывает актуальный `manual_locks_json` и пишет только в незалоченные поля. Если `version` вырос из-за фоновой задачи, `PATCH` применяет поля пользователя поверх свежей версии (записывая их в `manual_locks_json`) и возвращает новый `version` без `409`; Сервис сигнализирует о конфликте при несовместимых правках одного поля, неверной базовой версии или активной операции выгрузки либо восстановления. Любая правка, порождающая жёлтое предупреждение, сбрасывает `review_confirmed = False`.
+- Переносимость: стандартные типы SQLAlchemy (UUID как строка 36 символов, все внешние 64-битные числовые ID Ozon — `BigInteger` против переполнения `INT4` в PostgreSQL, даты UTC + расчёт смен/лимитов по `APP_TIMEZONE`, JSON), пути файлов строго `rel_path.as_posix()`. Поиск изолирован в `SearchRepository`. Текущая БД — SQLite. Для развёртывания на PostgreSQL потребуется драйвер `asyncpg` и интеграционный прогон на PostgreSQL. В текущем наборе тестов проверяется компиляция PostgreSQL DDL.
 
 ### 3.2. Схема таблиц (нейтральное ядро + модули Ozon/ИИ)
 
@@ -195,7 +210,7 @@ erDiagram
    - `sha256` (дедупликация и расчёт отпечатка пачки), `is_cover` (bool; автопереназначается при удалении/переносе обложки), `created_at`. Индекс: `(item_id, sort_order)`.
 
 6. **`ozon_accounts`** — 4 кабинета Ozon (без секретов в БД!):
-   - `id`, `code` (2 буквы, например `TS`), `name`, `color_hex`, `is_test` (bool), `client_id_env`, `api_key_env`, `vat_rate` (строка в `[0..1]`, default `"0"` — «Не облагается»; Ozon возвращает `"0.00"`), `auto_action_enabled` (строка, default `"DISABLED"` — явное отключение автоакций при обновлении цен), `auto_generate_barcode` (bool, default `False` — опциональный вызов `POST /v1/barcode/generate` после получения `ozon_product_id` при наличии прав ключа), `old_price_enabled` (bool), `old_price_markup_pct` (int, default `25`), `old_price_low_threshold_rub` (int, default `400`), `old_price_min_diff_rub` (int, default `21` — для `price ≤ 400 ₽`, т.к. Ozon требует строго `> 20 ₽`), `old_price_min_discount_pct` (numeric/float, default `5.0` — строго `> 5%` от `old_price` при `400 < price ≤ 10000 ₽`), `old_price_high_threshold_rub` (int, default `10000`), `old_price_high_min_diff_rub` (int, default `501` — для `price > 10000 ₽`, строго `> 500 ₽`), `profile_overrides_json` (nullable JSON — опциональные переопределения `sku_code`, `template_image_url`, шаблона аннотации и т.д. для конкретного кабинета поверх общих `category_profiles`).
+   - `id`, `code` (буквы, например `TS` или `SHOP`, код фиксируется при создании), `name`, `color_hex`, `is_test` (bool), `client_id_env`, `api_key_env`, `vat_rate` (строка в `[0..1]`, default `"0"` — «Не облагается»; Ozon возвращает `"0.00"`), `auto_action_enabled` (строка, default `"DISABLED"` — явное отключение автоакций при обновлении цен), `auto_generate_barcode` (bool, default `False` — опциональный вызов `POST /v1/barcode/generate` после получения `ozon_product_id` при наличии прав ключа), `old_price_enabled` (bool), `old_price_markup_pct` (int, default `25`), `old_price_low_threshold_rub` (int, default `400`), `old_price_min_diff_rub` (int, default `21` — для `price ≤ 400 ₽`, т.к. Ozon требует строго `> 20 ₽`), `old_price_min_discount_pct` (numeric/float, default `5.0` — строго `> 5%` от `old_price` при `400 < price ≤ 10000 ₽`), `old_price_high_threshold_rub` (int, default `10000`), `old_price_high_min_diff_rub` (int, default `501` — для `price > 10000 ₽`, строго `> 500 ₽`), `profile_overrides_json` (nullable JSON — опциональные переопределения `sku_code`, `template_image_url`, шаблона аннотации и т.д. для конкретного кабинета поверх общих `category_profiles`).
 
 7. **`ozon_listings`** — привязка товара к кабинету Ozon (в MVP создаётся сразу со статусом `draft` при создании карточки в активном кабинете):
    - `id`, `item_id` (FK), `account_id` (FK), `ozon_product_id` (nullable), `offer_id` (nullable до присвоения), `pending_offer_id` (для двухфазной смены артикула при восстановлении).
@@ -207,13 +222,14 @@ erDiagram
    - Ограничения и индексы: `UNIQUE (item_id, account_id)`, `UNIQUE (account_id, offer_id)` + `CHECK (offer_id IS NULL OR length(offer_id) > 0)`, индекс `(account_id, ozon_product_id)`, индекс `(account_id, ozon_status)`.
 
 8. **`sku_counters`**, **`sku_allocations`** и **`sku_history`**:
+   - Формат артикула: два непустых буквенных кода без разделителя и положительный счётчик с дополнением нулями до пяти цифр. После `99999` номер растёт автоматически. Совместное ограничение кодов — 40 букв, чтобы полный артикул помещался в 50 символов до верхней границы переносимого `INTEGER` (`2147483647`). Каждому из кодов требуется минимум одна буква, значит максимальная длина отдельного кода составляет 39 букв. Миграция `0005_expand_sku_codes` сохраняет старые артикулы, пулы и ссылки.
    - `sku_counters`: `(account_id, category_code)` PK (FK `ozon_accounts.id`, `category_profiles.category_code`), `last_number` (int), `pool_mode_enabled` (bool, default `True` на переходный период с Excel; в v3 выключается), `pool_start` (int, nullable), `pool_end` (int, nullable), `updated_at`. Счётчик единый на `BK` (все 3 эпохи книг) и единый на `MG` (все эпохи журналов). При генерации артикула префикс категории берётся из `ozon_accounts.profile_overrides_json` (если переопределён для кабинета) с фолбэком на `category_profiles.sku_code`.
    - `sku_allocations`: `id`, `account_id`, `category_code`, `offer_id` (unique per account), `number` (int), `item_id` (FK), `user_id` (FK), `allocation_reason` (`new` / `restore_rename`), `created_at` (indexed) — фиксирует каждый выданный номер (включая черновики/ошибки) для точной сводки смены.
    - `sku_history`: `id`, `item_id`, `account_id`, `old_offer_id` (indexed для поиска), `new_offer_id`, `changed_at`.
    - **Реализация (`services/sku/`, Шаг 2.3, см. ADR-018/019):** `allocate_next_sku` / `assign_sku_to_listing` (идемпотентно) / `reserve_sku_pool` / `set_pool_mode` / `check_sku_availability` (4 локальные таблицы + `RemoteSkuChecker` вне транзакции) / `transfer_draft_to_account` (старый номер сгорает, не возвращается в счётчик) / двухфазное переименование `prepare_pending_sku_rename` → `commit_pending_sku_rename` (+ `abort_pending_sku_rename`) / `build_shift_sku_summary` (копируемая «Сводка смены» для Excel). В SQLite регистрируются Unicode-`upper`/`lower`.
 
 9. **`category_profiles`** и **`ozon_category_attributes`**:
-   - `category_profiles`: `category_code` PK (неизменный внутренний ключ `BK`/`MG`/`VN`/`CS`/`CD`), `sku_code` (редактируемый префикс артикула 1–2 символа под боевые магазины/кириллицу, напр. `CS` → `MC`), `display_name`, `ozon_category_id` (дефолтная категория), `ozon_type_id` (дефолтный тип), `epoch_rules_json` (правила автоподбора `description_category_id` по году для `BK`/`MG` + дефолт при пустом годе), `subtype_profiles_json` (альтернативные пары `(ozon_category_id, ozon_type_id)` и их константы без правки кода, например `CD_film` для DVD/VHS или `CS_blank` для пустых кассет), `template_image_url`, `packaging_mm` (default 10), `packaging_g` (default 30), `size_presets_json`, `price_presets_json`, `price_min`, `price_max`, `price_must_end_with` (default `"4"`), `defect_chips_json`, `title_rules_json`, `annotation_template`, `annotation_use_br` (bool, default `False` — заменять `\n` на `<br>` только при отправке в Ozon; в локальной БД/UI всегда `\n`), `bundle_prompt_template`, `constants_json` (фиксированные константы: ТН ВЭД `22232`, `23536`, `9300` и др.), `fallbacks_json` (заглушки, если пусто: `85` «Нет бренда», `4182` «Не указан», `4184` `978-5-0000-0000-0`, `23273` дефолт и др.), `field_rules_json` (внутренний стандарт магазина поверх схемы Ozon: по каждому полю/атрибуту задаётся уровень обязательности `shop_required` / `shop_recommended` / `optional`, режим автозаполнения и скрытия фиксированных констант в спойлер «Служебные поля»), `attribute_mapping_json` (связка полей ядра с `attribute_id` Ozon), `append_missing_attrs_to_annotation` (bool, default `False`), `max_photos_single` (default 8), `max_photos_bundle` (default 15).
+   - `category_profiles`: `category_code` PK (неизменный внутренний ключ `BK`/`MG`/`VN`/`CS`/`CD`), `sku_code` (редактируемый буквенный префикс артикула, например `CS` → `CASSETTE`), `display_name`, `ozon_category_id` (дефолтная категория), `ozon_type_id` (дефолтный тип), `epoch_rules_json` (правила автоподбора `description_category_id` по году для `BK`/`MG` + дефолт при пустом годе), `subtype_profiles_json` (альтернативные пары `(ozon_category_id, ozon_type_id)` и их константы без правки кода, например `CD_film` для DVD/VHS или `CS_blank` для пустых кассет), `template_image_url`, `packaging_mm` (default 10), `packaging_g` (default 30), `size_presets_json`, `price_presets_json`, `price_min`, `price_max`, `price_must_end_with` (default `"4"`), `defect_chips_json`, `title_rules_json`, `annotation_template`, `annotation_use_br` (bool, default `False` — заменять `\n` на `<br>` только при отправке в Ozon; в локальной БД/UI всегда `\n`), `bundle_prompt_template`, `constants_json` (фиксированные константы: ТН ВЭД `22232`, `23536`, `9300` и др.), `fallbacks_json` (заглушки, если пусто: `85` «Нет бренда», `4182` «Не указан», `4184` `978-5-0000-0000-0`, `23273` дефолт и др.), `field_rules_json` (внутренний стандарт магазина поверх схемы Ozon: по каждому полю/атрибуту задаётся уровень обязательности `shop_required` / `shop_recommended` / `optional`, режим автозаполнения и скрытия фиксированных констант в спойлер «Служебные поля»), `attribute_mapping_json` (связка полей ядра с `attribute_id` Ozon), `append_missing_attrs_to_annotation` (bool, default `False`), `max_photos_single` (default 8), `max_photos_bundle` (default 15).
    - `ozon_category_attributes` (кэш метаданных атрибутов категории Ozon для валидации, формы не-книг и русского маппера ошибок): `(ozon_category_id, ozon_type_id, attribute_id)` PK, `name`, `attr_type`, `is_required` (bool), `is_collection` (bool), `max_value_count` (int, default 0), `is_aspect` (bool, default `False`), `category_dependent` (bool, default `False`), `attribute_complex_id` (int, default 0), `complex_is_collection` (bool, default `False`), `dictionary_id` (int), `updated_at`.
 
 10. **Справочники Ozon (с привязкой к `(ozon_category_id, ozon_type_id, attribute_id)`, общие для 4 кабинетов):**
@@ -236,7 +252,7 @@ erDiagram
 
 ---
 
-## 4. Медиа-пайплайн и адаптер `MediaPublisher`
+## 4. Медиа-пайплайн и адаптер `MediaPublisher` (план фаз 4–5 и 8)
 
 - **Пофайловая загрузка:** React отправляет выбранные фото по 1–2 файла по очереди с прогрессом и повтором при обрыве Wi-Fi; осиротевшие временные файлы в `DATA_DIR/tmp_uploads/` очищаются при старте сервера.
 - **Нормализация (вне event loop, единый CPU-семафор `MEDIA_MAX_CONCURRENT_JOBS = 2`):**
@@ -324,7 +340,7 @@ erDiagram
 
 - **Подтверждённые права ограниченного ключа (`Product` + `Description Category`):** разрешены все рабочие методы — `/v1/description-category/*`, `/v3/product/list`, `/v3/product/info/list`, `/v4/product/info/attributes`, `/v1/product/info/description`, `/v2/product/pictures/info`, `/v3/product/import`, `/v1/product/import/info`, `/v1/product/import/prices`, `/v1/product/archive`, `/v1/product/unarchive`, `/v1/product/update/offer-id`. Устаревший `/v1/product/pictures/import` возвращает `HTTP 404` (фото обновляются строго через `/v3/product/import`).
 - **Двухпроходная синхронизация каталога (`ozon_sync.py`):** `POST /v3/product/list` без `offer_id` при `visibility="ALL"` **не возвращает старые архивные товары**, а при `visibility="ARCHIVED"` **не возвращает свежеархивные карточки (`sku=0`)**. Полный импорт обязан идти в **2 прохода** (`ALL` + `ARCHIVED`), дедуплицировать результаты по `product_id` и определять архивный статус строго по полям `archived` / `is_archived`, а не по имени прохода.
-- **Пакетная проверка пула артикулов (`services/sku/`):** при вводе брони диапазона (`pool_start..pool_end`) весь блок номеров проверяется локально (`ozon_listings.offer_id`, `pending_offer_id`, `sku_allocations`, `sku_history`) и **одним запросом** `POST /v3/product/info/list` (`{"offer_id": [...]}` до 1000 шт., без `filter`/`visibility`), который гарантированно находит активные, скрытые/без фото, свежеархивные и старые архивные товары с точными `is_archived` и `is_autoarchived`. Неизрасходованный остаток пула переносится на следующую смену, при исчерпании пула автовыдача блокируется до новой брони, а копируемая сводка смены показывает выданный диапазон, остаток пула и отдельной строкой — восстановления со старым артикулом.
+- **Пакетная проверка пула артикулов (`services/sku/`):** при вводе брони диапазона (`pool_start..pool_end`) весь блок номеров проверяется локально (`ozon_listings.offer_id`, `pending_offer_id`, `sku_allocations`, `sku_history`) и по `work_log`. В Ozon отправляются пакеты максимум по 1000 артикулов через `POST /v3/product/info/list` (`{"offer_id": [...]}`, без `filter`/`visibility`). Этот метод гарантированно находит активные, скрытые/без фото, свежеархивные и старые архивные товары с точными `is_archived` и `is_autoarchived`. Неизрасходованный остаток пула переносится на следующую смену, при исчерпании пула автовыдача блокируется до новой брони, а копируемая сводка смены показывает выданный диапазон, остаток пула и отдельной строкой — восстановления со старым артикулом.
 - **Различия контрактов ответов Ozon (учитывать в `ozon_client.py`):**
   - `/v3/product/list`: обёртка `{"result": {"items": [...]}}`, поля `product_id`, `archived` (нет `is_autoarchived`).
   - `/v3/product/info/list`: **нет обёртки `"result"`** (`{"items": [...]}`), поля `id`, `is_archived`, `is_autoarchived`, **`primary_image: list[str]`**, `images: list[str]`, `price`/`old_price`/`vat` в формате `"554.00"` / `"0.00"`.
