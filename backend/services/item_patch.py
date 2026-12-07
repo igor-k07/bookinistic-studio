@@ -630,6 +630,43 @@ def _apply_profile_soft_validations(
             field_meta[fname] = fmeta
 
 
+def reevaluate_item_soft_validations(
+    item: Item,
+    profile: CategoryProfile | None,
+    account: OzonAccount | None,
+) -> None:
+    """Re-evaluate soft price & `field_rules_json` checks on context change (cabinet/category switch).
+
+    Resets `item.review_confirmed = False` whenever any new or changed yellow warning appears.
+    """
+    current_meta: dict[str, Any] = copy.deepcopy(item.field_meta_json or {})
+    prev_yellow_sig = _yellow_warning_signature(current_meta)
+    effective_settings = _resolve_effective_profile_settings(item, profile, account)
+    field_rules = effective_settings.get("field_rules_json")
+    fields_to_check: set[str] = {"price"}
+    if isinstance(field_rules, Mapping):
+        for fname in field_rules:
+            s_name = str(fname)
+            if s_name.startswith("extra_attributes_json.") or s_name in ALL_DIRECT_EDITABLE_FIELDS:
+                fields_to_check.add(s_name)
+
+    _apply_profile_soft_validations(
+        item,
+        item.book_details,
+        current_meta,
+        fields_to_check,
+        effective_settings,
+    )
+    new_yellow_sig = _yellow_warning_signature(current_meta)
+    has_new_or_changed_yellow = any(
+        k not in prev_yellow_sig or new_yellow_sig[k] != prev_yellow_sig[k]
+        for k in new_yellow_sig
+    )
+    if has_new_or_changed_yellow:
+        item.review_confirmed = False
+    item.field_meta_json = current_meta
+
+
 async def _has_active_ozon_flight(session: AsyncSession, item: Item) -> bool:
     """Return True if item is actively being uploaded/restored to Ozon."""
     if item.workflow_status == "ozon_processing":
@@ -674,7 +711,11 @@ async def _load_item_context_for_write(
     if item is None:
         return None, None, None, []
 
-    profile = await session.get(CategoryProfile, item.category_code)
+    profile = await session.get(
+        CategoryProfile,
+        item.category_code,
+        populate_existing=True,
+    )
     account: OzonAccount | None = (
         item.listings[0].account if item.listings else None
     )
@@ -844,6 +885,23 @@ async def patch_item(
         if not uf.startswith("extra_attributes_json.") and uf not in ALL_DIRECT_EDITABLE_FIELDS:
             raise InvalidPatchFieldError(uf)
 
+    old_category_code = item.category_code
+    category_changing = (
+        "category_code" in expanded_dirty
+        and expanded_dirty["category_code"] != old_category_code
+    )
+    if category_changing:
+        new_cat_code = expanded_dirty["category_code"]
+        if not isinstance(new_cat_code, str) or not new_cat_code.strip():
+            raise InvalidPatchFieldError("category_code")
+        if any(
+            lst.ozon_product_id is not None
+            or lst.last_task_id is not None
+            or lst.ozon_status in {"active", "archived", "processing"}
+            for lst in item.listings
+        ):
+            raise InvalidPatchFieldError("category_code")
+
     current_meta: dict[str, Any] = copy.deepcopy(item.field_meta_json or {})
     prev_yellow_sig = _yellow_warning_signature(current_meta)
     merged_over_newer = base_version < item.version
@@ -973,9 +1031,30 @@ async def patch_item(
             source="manual",
         )
 
-    # If `category_code` changed, reload target CategoryProfile for accurate soft rules
-    if "category_code" in expanded_dirty:
-        profile = await session.get(CategoryProfile, item.category_code)
+    # If `category_code` changed on a pre-upload draft, reload CategoryProfile and detach any
+    # pre-assigned SKU from the old category (leaving it permanently burned in `sku_allocations`).
+    extra_validation_fields: set[str] = set()
+    if category_changing:
+        profile = await session.get(
+            CategoryProfile,
+            item.category_code,
+            populate_existing=True,
+        )
+        now_cat = utcnow()
+        for lst in item.listings:
+            if lst.ozon_product_id is None and (lst.offer_id or lst.pending_offer_id):
+                lst.offer_id = None
+                lst.pending_offer_id = None
+                lst.updated_at = now_cat
+        extra_validation_fields.add("price")
+        if profile is not None and isinstance(profile.field_rules_json, Mapping):
+            for r_field in profile.field_rules_json:
+                s_field = str(r_field)
+                if (
+                    s_field.startswith("extra_attributes_json.")
+                    or s_field in ALL_DIRECT_EDITABLE_FIELDS
+                ):
+                    extra_validation_fields.add(s_field)
 
     # Auto-recalculate `old_price` when `price` changes (unless `old_price` is manually locked/patched)
     if (
@@ -1000,7 +1079,7 @@ async def patch_item(
         item,
         bd_holder[0],
         current_meta,
-        expanded_dirty.keys(),
+        set(expanded_dirty.keys()) | extra_validation_fields,
         effective_settings,
     )
 
