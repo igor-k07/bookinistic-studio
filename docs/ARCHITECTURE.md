@@ -45,7 +45,7 @@ bookinistic-studio/
 │   ├── config.py                # Pydantic Settings из .env (APP_*, DATABASE_URL, DATA_DIR, OZON_*, AI_*, лимиты)
 │   ├── db/
 │   │   ├── session.py           # Async engine, SQLite PRAGMA hooks, диалектные хелперы, session factory
-│   │   ├── models.py            # SQLAlchemy 2.0 ORM-модели
+│   │   ├── models/              # SQLAlchemy 2.0 ORM-модели по 4 контурам (base, core, ozon, catalog, ops + фасад __init__.py)
 │   │   ├── search.py            # SearchRepository (SQLite FTS5 → будущий PostgreSQL tsvector)
 │   │   └── migrations/          # Alembic migrations
 │   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs, backups)
