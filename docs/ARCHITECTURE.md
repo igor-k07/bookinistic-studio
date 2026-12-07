@@ -48,7 +48,7 @@ bookinistic-studio/
 │   │   ├── models.py            # SQLAlchemy 2.0 ORM-модели
 │   │   ├── search.py            # SearchRepository (SQLite FTS5 → будущий PostgreSQL tsvector)
 │   │   └── migrations/          # Alembic migrations
-│   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs)
+│   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs, backups)
 │   ├── services/
 │   │   ├── item_patch.py        # Попольный PATCH, слияние с фоновыми воркерами, manual_locks, мягкое удаление
 │   │   ├── media.py             # HEIC→JPEG, EXIF, thumbs/ai-copies, SHA-256, MediaPublisher adapter
@@ -357,6 +357,6 @@ erDiagram
 ---
 
 ## 7. Надёжность и бэкапы
-- При первом запуске сервера за день (если последнему бэкапу > 24 часов) выполняется безопасный горячий бэкап SQLite через `VACUUM INTO` в `DATA_DIR/backups/app_YYYY-MM-DD.db` (с предварительным удалением незавершённого временного файла и нормализацией POSIX-пути на Windows; хранятся последние `BACKUP_KEEP_COUNT` копий + кнопка «Скачать бэкап» в настройках).
+- При первом запуске сервера за день (если последнему бэкапу > 24 часов) выполняется безопасный горячий бэкап SQLite через `VACUUM INTO` в `DATA_DIR/backups/app_YYYY-MM-DD.db` (с предварительным удалением незавершённого временного файла `.tmp`, атомарным переименованием и нормализацией POSIX-пути на Windows; хранятся последние `BACKUP_KEEP_COUNT` копий + API `/api/backups`, `POST /api/backups`, `GET /api/backups/latest/download` и `GET /api/backups/{filename}/download` для кнопки «Скачать бэкап» в настройках).
 - Сырые фото `DATA_DIR/uploads/` в MVP хранятся только локально; перенос готовых фото в постоянный S3 запланирован на v2.
 - Автосохранение на фронтенде: попольный `PATCH` с debounce, однополосная очередь отправки (без гонок запросов) + временный буфер в `localStorage` при обрыве Wi-Fi.

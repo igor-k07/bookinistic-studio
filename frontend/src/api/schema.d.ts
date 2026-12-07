@@ -21,10 +21,255 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Jobs
+         * @description List background jobs with optional filtering by status, type, item, or account.
+         */
+        get: operations["list_jobs_api_jobs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Worker Status
+         * @description Return current worker status and counts of queued/running jobs.
+         */
+        get: operations["get_worker_status_api_jobs_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Job
+         * @description Return a single background job by ID.
+         */
+        get: operations["get_job_api_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Job Endpoint
+         * @description Cancel a `queued` or `running` background job.
+         */
+        post: operations["cancel_job_endpoint_api_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Backups Endpoint
+         * @description List all available SQLite backups in `DATA_DIR/backups/` (newest first).
+         */
+        get: operations["list_backups_endpoint_api_backups_get"];
+        put?: never;
+        /**
+         * Create Backup Endpoint
+         * @description Trigger an immediate hot SQLite backup (`VACUUM INTO`) and rotation.
+         */
+        post: operations["create_backup_endpoint_api_backups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/latest/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Latest Backup
+         * @description Download the newest SQLite backup file.
+         */
+        get: operations["download_latest_backup_api_backups_latest_download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/backups/{filename}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Backup By Name
+         * @description Download a specific validated SQLite backup file by name.
+         */
+        get: operations["download_backup_by_name_api_backups__filename__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * BackgroundJobListResponse
+         * @description Paginated list of background jobs.
+         */
+        BackgroundJobListResponse: {
+            /** Items */
+            items: components["schemas"]["BackgroundJobResponse"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * BackgroundJobResponse
+         * @description Serialized representation of a `background_jobs` row.
+         */
+        BackgroundJobResponse: {
+            /** Id */
+            id: number;
+            /**
+             * Job Type
+             * @enum {string}
+             */
+            job_type: "recognize_item" | "ozon_upload" | "ozon_restore" | "ozon_poll_task" | "ozon_catalog_sync";
+            /** Item Id */
+            item_id: string | null;
+            /** Account Id */
+            account_id: number | null;
+            /** Triggered By User Id */
+            triggered_by_user_id: number | null;
+            /** Payload Json */
+            payload_json: {
+                [key: string]: unknown;
+            };
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed" | "cancelled";
+            /** Attempts */
+            attempts: number;
+            /** Error Message */
+            error_message: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * BackupCreateResponse
+         * @description Result of an on-demand hot SQLite backup.
+         */
+        BackupCreateResponse: {
+            /** Created */
+            created: boolean;
+            backup?: components["schemas"]["BackupFileResponse"] | null;
+            /**
+             * Deleted Old Files
+             * @default []
+             */
+            deleted_old_files: string[];
+            /** Skipped Reason */
+            skipped_reason?: string | null;
+        };
+        /**
+         * BackupFileResponse
+         * @description Metadata of a single SQLite backup file.
+         */
+        BackupFileResponse: {
+            /** Filename */
+            filename: string;
+            /** Backup Date */
+            backup_date: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * BackupListResponse
+         * @description List of available backups and rotation settings.
+         */
+        BackupListResponse: {
+            /** Items */
+            items: components["schemas"]["BackupFileResponse"][];
+            /** Backups Dir */
+            backups_dir: string;
+            /** Keep Count */
+            keep_count: number;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /**
          * HealthResponse
          * @description Health check response payload.
@@ -51,6 +296,43 @@ export interface components {
             /** Frontend Built */
             frontend_built: boolean;
         };
+        /**
+         * JobCancelRequest
+         * @description Optional cancellation reason.
+         */
+        JobCancelRequest: {
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /**
+         * WorkerStatusResponse
+         * @description Live worker state and active queue counters.
+         */
+        WorkerStatusResponse: {
+            /** Running */
+            running: boolean;
+            /** Active Tasks */
+            active_tasks: number;
+            /** Registered Handlers */
+            registered_handlers: string[];
+            /** Queued Count */
+            queued_count: number;
+            /** Running Count */
+            running_count: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -76,6 +358,219 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    list_jobs_api_jobs_get: {
+        parameters: {
+            query?: {
+                status?: ("queued" | "running" | "done" | "failed" | "cancelled") | null;
+                job_type?: ("recognize_item" | "ozon_upload" | "ozon_restore" | "ozon_poll_task" | "ozon_catalog_sync") | null;
+                item_id?: string | null;
+                account_id?: number | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJobListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_worker_status_api_jobs_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerStatusResponse"];
+                };
+            };
+        };
+    };
+    get_job_api_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_job_endpoint_api_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["JobCancelRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_backups_endpoint_api_backups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupListResponse"];
+                };
+            };
+        };
+    };
+    create_backup_endpoint_api_backups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupCreateResponse"];
+                };
+            };
+        };
+    };
+    download_latest_backup_api_backups_latest_download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    download_backup_by_name_api_backups__filename__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

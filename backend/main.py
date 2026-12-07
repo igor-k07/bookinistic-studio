@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -12,7 +14,15 @@ from pydantic import BaseModel
 from starlette.routing import Match
 from starlette.types import Scope
 
+from backend.api import backups_router, jobs_router
 from backend.config import DEFAULT_FRONTEND_DIST_DIR, Settings, get_settings
+from backend.db.session import dispose_app_db, init_app_db
+from backend.services.backup import run_startup_backup_if_due
+from backend.services.worker import (
+    BackgroundWorker,
+    JobHandler,
+    OzonRecoveryReconciler,
+)
 
 APP_NAME = "bookinistic-studio"
 APP_VERSION = "0.1.0"
@@ -90,15 +100,48 @@ def create_app(
     *,
     settings: Settings | None = None,
     frontend_dist_dir: Path | None = None,
+    job_handlers: Mapping[str, JobHandler] | None = None,
+    job_reconciler: OzonRecoveryReconciler | None = None,
+    worker_poll_interval_seconds: float = 0.5,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     app_settings = settings or get_settings()
     dist_dir = (frontend_dist_dir or DEFAULT_FRONTEND_DIST_DIR).resolve()
 
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        session_factory = init_app_db(application, settings=app_settings)
+        engine = application.state.db_engine
+
+        backup_result = await run_startup_backup_if_due(
+            engine,
+            app_settings.resolved_data_dir / "backups",
+            keep_count=app_settings.backup_keep_count,
+            timezone_name=app_settings.app_timezone,
+        )
+        application.state.last_startup_backup = backup_result
+
+        worker = BackgroundWorker(
+            session_factory,
+            settings=app_settings,
+            handlers=job_handlers,
+            reconciler=job_reconciler,
+            poll_interval_seconds=worker_poll_interval_seconds,
+        )
+        application.state.worker = worker
+        application.state.last_recovery_report = await worker.start()
+
+        try:
+            yield
+        finally:
+            await worker.stop()
+            await dispose_app_db(application)
+
     application = FastAPI(
         title="Букинистика / Ozon Studio",
         version=APP_VERSION,
         description="Локальный ассистент оцифровки и выгрузки букинистики на Ozon",
+        lifespan=lifespan,
     )
     application.state.settings = app_settings
     application.state.frontend_dist_dir = dist_dir
@@ -113,6 +156,9 @@ def create_app(
             timezone=app_settings.app_timezone,
             frontend_built=index_path.is_file(),
         )
+
+    application.include_router(jobs_router)
+    application.include_router(backups_router)
 
     spa_router = APIRouter(route_class=_SpaFallbackRoute)
 
