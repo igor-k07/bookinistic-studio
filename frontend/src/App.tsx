@@ -1,103 +1,179 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import type { components } from "./api/schema";
 
-type HealthResponse = components["schemas"]["HealthResponse"];
+type Employee = components["schemas"]["EmployeeResponse"];
+type EmployeeChoice = components["schemas"]["EmployeeChoice"];
+type LoginRequest = components["schemas"]["LoginRequest"];
 
-type LoadState =
+type Screen =
   | { kind: "loading" }
-  | { kind: "ok"; data: HealthResponse }
+  | { kind: "login"; employees: EmployeeChoice[] }
+  | { kind: "signed-in"; employee: Employee }
   | { kind: "error"; message: string };
 
-export function App() {
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
+async function readJson<T>(response: Response): Promise<T> {
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      typeof data?.detail === "string" ? data.detail : `Ошибка сервера (${response.status})`,
+    );
+  }
+  return data as T;
+}
 
-  const checkHealth = useCallback(async () => {
-    setState({ kind: "loading" });
-    try {
-      const response = await fetch("/api/health", {
-        headers: { Accept: "application/json" },
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const data = (await response.json()) as HealthResponse;
-      setState({ kind: "ok", data });
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : "Не удалось подключиться к серверу";
-      setState({ kind: "error", message });
-    }
-  }, []);
+function errorMessage(error: unknown): string {
+  return error instanceof Error && !(error instanceof TypeError)
+    ? error.message
+    : "Не удалось связаться с сервером";
+}
+
+export function App() {
+  const [screen, setScreen] = useState<Screen>({ kind: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  const [userId, setUserId] = useState("");
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
 
   useEffect(() => {
-    void checkHealth();
-  }, [checkHealth]);
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+
+    async function loadSession() {
+      try {
+        const response = await fetch("/api/auth/me", options);
+        if (response.status !== 401) {
+          const employee = await readJson<Employee>(response);
+          if (!options.signal.aborted) setScreen({ kind: "signed-in", employee });
+          return;
+        }
+        const employees = await readJson<EmployeeChoice[]>(
+          await fetch("/api/auth/employees", options),
+        );
+        if (!options.signal.aborted) {
+          setUserId(employees.length === 1 ? String(employees[0].id) : "");
+          setScreen({ kind: "login", employees });
+        }
+      } catch (error) {
+        if (!options.signal.aborted) setScreen({ kind: "error", message: errorMessage(error) });
+      }
+    }
+
+    void loadSession();
+    return () => controller.abort();
+  }, [attempt]);
+
+  function reloadSession() {
+    setScreen({ kind: "loading" });
+    setAttempt((previous) => previous + 1);
+  }
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setActionError("");
+    try {
+      const body: LoginRequest = { pin, user_id: Number(userId) };
+      const employee = await readJson<Employee>(
+        await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+      );
+      setPin("");
+      setScreen({ kind: "signed-in", employee });
+    } catch (error) {
+      setActionError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    setActionError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) await readJson(response);
+      reloadSession();
+    } catch (error) {
+      setActionError(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const fieldClass =
+    "mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 focus-visible:outline-2 focus-visible:outline-amber-700";
+  const buttonClass =
+    "rounded-lg bg-stone-900 px-4 py-2.5 font-medium text-white hover:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:opacity-50";
 
   return (
-    <div className="min-h-screen bg-stone-50 px-4 py-10 text-stone-900">
-      <main className="mx-auto max-w-xl rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">
-              Шаг 0.2 · Базовый каркас
-            </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-stone-900">
-              Букинистика / Ozon Studio
-            </h1>
-            <p className="mt-2 text-sm text-stone-600">
-              FastAPI и собранный React + TypeScript + Tailwind фронтенд работают
-              на одном порту <code className="rounded bg-stone-100 px-1.5 py-0.5 text-xs">:8000</code>.
-            </p>
-          </div>
-        </div>
+    <div className="min-h-screen bg-stone-100 px-4 py-12 text-stone-900 sm:py-24">
+      <main className="mx-auto max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+        <h1 className="text-2xl font-semibold tracking-tight">Букинистика / Ozon Studio</h1>
 
-        <section className="mt-6 rounded-xl border border-stone-200 bg-stone-50 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-stone-800">
-              Статус сервера (<code className="text-xs">/api/health</code>)
-            </h2>
-            <button
-              type="button"
-              onClick={() => void checkHealth()}
-              className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition hover:bg-stone-100 active:scale-[0.99]"
-            >
-              Проверить снова
+        {screen.kind === "loading" && (
+          <p role="status" className="mt-6 text-stone-600">Проверяем сессию…</p>
+        )}
+
+        {screen.kind === "error" && (
+          <div className="mt-6 space-y-4">
+            <p role="alert" className="text-red-700">{screen.message}</p>
+            <button type="button" className={buttonClass} onClick={reloadSession}>
+              Повторить
             </button>
           </div>
+        )}
 
-          <div className="mt-3 text-sm">
-            {state.kind === "loading" && (
-              <p className="text-stone-500">Запрашиваем /api/health…</p>
+        {screen.kind === "login" && (
+          <form className="mt-6 space-y-4" onSubmit={(event) => void signIn(event)}>
+            <label className="block font-medium">
+              PIN
+              <input
+                className={fieldClass}
+                type="password"
+                value={pin}
+                onChange={(event) => setPin(event.target.value)}
+                required
+              />
+            </label>
+            <label className="block font-medium">
+              Сотрудник
+              <select
+                className={fieldClass}
+                value={userId}
+                onChange={(event) => setUserId(event.target.value)}
+                required
+              >
+                <option value="" disabled>Выберите сотрудника</option>
+                {screen.employees.map((employee) => (
+                  <option value={employee.id} key={employee.id}>{employee.name}</option>
+                ))}
+              </select>
+            </label>
+            {screen.employees.length === 0 && (
+              <p role="status" className="text-stone-600">Нет активных сотрудников.</p>
             )}
+            <button type="submit" className={`${buttonClass} w-full`} disabled={busy || !userId}>
+              {busy ? "Входим…" : "Войти"}
+            </button>
+          </form>
+        )}
 
-            {state.kind === "error" && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
-                Ошибка подключения: {state.message}
-              </div>
-            )}
+        {screen.kind === "signed-in" && (
+          <section aria-label="Сессия" className="mt-6 space-y-4">
+            <p>Вы вошли как <strong>{screen.employee.name}</strong>.</p>
+            <button type="button" className={buttonClass} disabled={busy} onClick={() => void signOut()}>
+              {busy ? "Выходим…" : "Выйти"}
+            </button>
+          </section>
+        )}
 
-            {state.kind === "ok" && (
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:text-sm">
-                <dt className="text-stone-500">Состояние</dt>
-                <dd className="font-semibold text-emerald-700">
-                  {state.data.status.toUpperCase()}
-                </dd>
-                <dt className="text-stone-500">Приложение</dt>
-                <dd className="font-mono text-stone-800">{state.data.app}</dd>
-                <dt className="text-stone-500">Версия</dt>
-                <dd className="font-mono text-stone-800">{state.data.version}</dd>
-                <dt className="text-stone-500">Часовой пояс</dt>
-                <dd className="font-mono text-stone-800">{state.data.timezone}</dd>
-                <dt className="text-stone-500">Сборка фронтенда</dt>
-                <dd className="font-medium text-stone-800">
-                  {state.data.frontend_built ? "Найдена (frontend/dist)" : "Отсутствует"}
-                </dd>
-              </dl>
-            )}
-          </div>
-        </section>
+        {actionError && <p role="alert" className="mt-4 text-red-700">{actionError}</p>}
       </main>
     </div>
   );
 }
-

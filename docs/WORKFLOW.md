@@ -251,7 +251,7 @@
 Напиши pytest-тесты на вход, неверный PIN, защиту эндпоинтов без cookie.
 НЕ коммить сразу: дай мне инструкцию, как зайти в браузере по PIN из .env, и дождись подтверждения.
 ```
-- **Проверка руками (2 мин):** открыть `http://localhost:8000`, ввести `APP_PIN`, выбрать имя сотрудника, обновить страницу — сессия остаётся активной.
+- **Проверка руками (2 мин):** собрать фронтенд (`cd frontend && npm run build`), из корня применить `uv run alembic upgrade head` и запустить `uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000`. Открыть `http://localhost:8000`, ввести значение `APP_PIN` из `.env`, выбрать «Администратор» и нажать «Войти». После обновления страницы имя остаётся на экране, а кнопка «Выйти» возвращает форму входа.
 
 ---
 
@@ -264,6 +264,7 @@
 
 Выполни Шаг 3.2 из docs/PLAN.md.
 Прочитай AGENTS.md (инварианты #1 и #13), docs/SPEC.md и docs/ARCHITECTURE.md.
+Подключи API настроек к сессии из шага 3.1 (require_user / CurrentUser, ARCHITECTURE.md §1) и открывай экран настроек после входа.
 Работай последовательно в 2 этапа:
 1) Сначала реализуй API настроек (ozon_accounts без утечки секретов, включая vat_rate="0", auto_action_enabled="DISABLED", auto_generate_barcode, пороги old_price 21 ₽ / >5% / 501 ₽ и profile_overrides_json; стартовый сид тестового кабинета TS + 5 категорий BK/MG/VN/CS/CD с реальными ID из Шага 1.2; блок управления пулами артикулов смены для Excel; редактирование category_profiles включая sku_code, epoch_rules_json, subtype_profiles_json, field_rules_json [обязательность внутри магазина + скрытие констант], annotation_use_br, пресеты цен/размеров, чипы дефектов, шаблоны и template_image_url) и обнови типы `npm run generate:api`.
 2) Затем собери удобный интерфейс «Настройки» + глобальную цветную шапку переключения активного кабинета Ozon и проверь экран в браузере (/browser).
@@ -288,10 +289,11 @@
 - services/media.py: приём фото вне event loop (asyncio.to_thread + единый семафор MEDIA_MAX_CONCURRENT_JOBS), pillow_heif.register_heif_opener(), строго `with Image.open(...)` против WinError 32, поворот по EXIF, сохранение orig.jpg / thumb.jpg / ai.jpg в uploads/{YYYY-MM}/{photo_uuid}/ с путями as_posix(), SHA-256 дедупликацию, мгновенный перенос фото между карточками с автообложкой и пересчётом photos_hash, очистку файлов при удалении фото и адаптер MediaPublisher (TemplateUrlPublisher).
 - services/templates.py: детерминированную сборку заголовка с `(дефект)` и annotation_final из category_profiles.
 - api/items.py и api/photos.py: создание черновика сразу с ozon_listings активного кабинета, попольный PATCH, перенос черновика в другой кабинет до выгрузки, постановку recognize_item в очередь.
+Подключи роуты карточек и фото к сессии из шага 3.1 (ARCHITECTURE.md §1). Заполняй created_by и triggered_by_user_id из CurrentUser.
 Покрой всё pytest-тестами (включая EXIF-поворот и перенос фото).
 НЕ коммить сразу: объясни путь одного фото от загрузки до диска/БД, дай способ проверить загрузку через /docs и дождись подтверждения.
 ```
-- **Проверка руками (2 мин):** загрузить 1 реальное фото (в т.ч. `.HEIC` с iPhone) через `http://localhost:8000/docs`, увидеть в `data/uploads/` 3 файла (`orig.jpg`, `ai.jpg`, `thumb.jpg`).
+- **Проверка руками (2 мин):** войти на `http://localhost:8000`, открыть `/docs` в том же браузере, загрузить реальное фото (например, `.HEIC` с iPhone) и увидеть в `data/uploads/` три файла (`orig.jpg`, `thumb.jpg`, `ai.jpg`).
 
 ---
 

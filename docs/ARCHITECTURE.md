@@ -20,6 +20,9 @@
   - При старте сервер определяет все локальные LAN IPv4 (`192.168.*` / `10.*`), игнорируя виртуальные адаптеры VPN, и выводит в консоль и на экран ПК **QR-код** (`http://<local-ip>:8000`) с переключателем IP при наличии нескольких сетей.
 - **Доступ и контекст смены:**
   - Лёгкая аутентификация: ввод `APP_PIN` (из `.env`) + выбор имени сотрудника из `users` → HMAC-подписанная (`APP_SECRET_KEY`, с автогенерацией в `DATA_DIR/.secret_key`, если пусто) HttpOnly cookie на 30 дней.
+  - `GET /api/auth/employees` без сессии отдаёт только `id` и `name` активных сотрудников. `POST /api/auth/login` принимает `{pin, user_id}`, возвращает `{id, name, role, is_active}` и устанавливает cookie `bookinistic_session` с `SameSite=Strict` и `Secure` на HTTPS. Пустой `APP_PIN` отключает вход. `GET /api/auth/me` возвращает профиль по cookie, `POST /api/auth/logout` очищает cookie браузера.
+  - Защищённые роуты используют `require_user` / `CurrentUser` из `backend.api.auth`. При каждом запросе проверяются подпись, срок действия и активность профиля. `/api/jobs` и `/api/backups` требуют сессию, `/api/health` остаётся открытым. Роль выбирается вместе с профилем при входе по общему PIN.
+  - Управление сотрудниками доступно из профиля с ролью `admin`: `GET /api/users` показывает все профили, `POST /api/users` принимает `{name}` и создаёт сотрудника с ролью `manager`, `DELETE /api/users/{user_id}` деактивирует профиль с немедленным отзывом доступа по его cookie. Собственный профиль деактивировать нельзя.
   - Глобальный переключатель активного кабинета Ozon с **цветной шапкой** (`ozon_accounts.color_hex`). В MVP действует правило **«1 экземпляр = 1 кабинет со старта»**: черновик сразу получает запись в `ozon_listings` (`ozon_status='draft'`) для выбранного кабинета (с правом переноса в другой кабинет до первой выгрузки), а рабочие списки изолированы по активному магазину.
 
 ---
@@ -41,7 +44,7 @@ bookinistic-studio/
 │   ├── probe_ozon/              # Шаг 1: разведка 4-го тестового кабинета Ozon (client, helpers, block_catalog, block_lifecycle, block_media_pricing, cli + фасад __init__.py и __main__.py)
 │   └── build_release.py         # Сборка релизного бандла с готовым frontend/dist для Windows
 ├── backend/
-│   ├── main.py                  # Точка входа FastAPI, SPA static, lifespan (recovery + backup)
+│   ├── main.py                  # Точка входа FastAPI, SPA static, lifespan (ключ сессии, recovery + backup)
 │   ├── config.py                # Pydantic Settings из .env (APP_*, DATABASE_URL, DATA_DIR, OZON_*, AI_*, лимиты)
 │   ├── db/
 │   │   ├── session.py           # Async engine, SQLite PRAGMA hooks, диалектные хелперы, session factory
@@ -50,6 +53,7 @@ bookinistic-studio/
 │   │   └── migrations/          # Alembic migrations
 │   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs, backups)
 │   ├── services/
+│   │   ├── auth.py              # HMAC-подпись сессии и хранение локального ключа
 │   │   ├── item_patch/          # Попольный PATCH, слияние с фоновыми воркерами, manual_locks, мягкое удаление (types, errors, storage, validation, lifecycle, merge + фасад __init__.py)
 │   │   ├── media.py             # HEIC→JPEG, EXIF, thumbs/ai-copies, SHA-256, MediaPublisher adapter
 │   │   ├── sku/                 # Генерация артикулов, пулы Excel, проверка в Ozon, сводка смены (types, errors, formatting, occupancy, pool, allocation, rename, summary + фасад __init__.py)
@@ -156,6 +160,7 @@ erDiagram
 
 1. **`users`** — лёгкий список сотрудников для фиксации авторства:
    - `id`, `name`, `role` (`manager` / `owner` / `admin`), `is_active`, `created_at`.
+   - Миграция `0003_seed_initial_admin` создаёт профиль «Администратор», если активного администратора ещё нет. Профили, на которые могут ссылаться записи об авторстве, сохраняются при откате этой миграции.
 
 2. **`items`** — нейтральное ядро физического товара (не зависит от Ozon):
    - `id` (UUID PK), `category_code` (`BK`, `MG`, `VN`, `CS`, `CD`), `title`, `base_title` (чистое название без авто-пометки `(дефект)`).

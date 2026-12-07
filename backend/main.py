@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from starlette.routing import Match
 from starlette.types import Scope
 
-from backend.api import backups_router, jobs_router
+from backend.api import auth_router, backups_router, jobs_router, users_router
+from backend.api.auth import require_same_origin, require_user
 from backend.config import DEFAULT_FRONTEND_DIST_DIR, Settings, get_settings
 from backend.db.session import dispose_app_db, init_app_db
+from backend.services.auth import load_signing_key
 from backend.services.backup import (
     DEFAULT_BACKUP_CHECK_INTERVAL_SECONDS,
     BackupResult,
@@ -116,6 +119,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        application.state.signing_key = await asyncio.to_thread(load_signing_key, app_settings)
         session_factory = init_app_db(application, settings=app_settings)
         engine = application.state.db_engine
         backups_dir = app_settings.resolved_data_dir / "backups"
@@ -179,8 +183,11 @@ def create_app(
             frontend_built=index_path.is_file(),
         )
 
-    application.include_router(jobs_router)
-    application.include_router(backups_router)
+    application.include_router(auth_router)
+    application.include_router(users_router)
+    protected = [Depends(require_user), Depends(require_same_origin)]
+    application.include_router(jobs_router, dependencies=protected)
+    application.include_router(backups_router, dependencies=protected)
 
     spa_router = APIRouter(route_class=_SpaFallbackRoute)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ from backend.services.worker import (
     enqueue_job,
     recover_interrupted_jobs,
 )
-from backend.tests.factories import init_sqlite_db, seed_item_and_account
+from backend.tests.factories import DbEnv, init_sqlite_db, seed_item_and_account
 
 
 # ============================================================================
@@ -358,11 +359,12 @@ async def test_worker_preserves_external_cancellation_during_execution(
 
 async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
     tmp_path: Path,
+    db_env: DbEnv,
 ) -> None:
     """FastAPI lifespan creates hot backup, recovers interrupted jobs, and serves /api/jobs + /api/backups."""
-    data_dir = tmp_path / "data"
-    db_path = data_dir / "app.db"
-    engine, factory, db_url = await init_sqlite_db(db_path)
+    engine, factory, db_path = db_env
+    data_dir = db_path.parent
+    db_url = str(engine.url)
     try:
         item_id, account_id = await seed_item_and_account(factory)
 
@@ -392,6 +394,7 @@ async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
 
     settings = Settings(
         _env_file=None,
+        app_pin=secrets.token_hex(16),
         database_url=db_url,
         data_dir=data_dir,
         backup_keep_count=5,
@@ -404,6 +407,12 @@ async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
     )
 
     with TestClient(app) as client:
+        employee = client.get("/api/auth/employees").json()[0]
+        assert client.post(
+            "/api/auth/login",
+            json={"pin": settings.app_pin, "user_id": employee["id"]},
+        ).status_code == 200
+
         # 1. Startup backup was created automatically in DATA_DIR/backups/
         backups_resp = client.get("/api/backups")
         assert backups_resp.status_code == 200
