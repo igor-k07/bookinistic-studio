@@ -50,7 +50,7 @@ bookinistic-studio/
 │   │   └── migrations/          # Alembic migrations
 │   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs, backups)
 │   ├── services/
-│   │   ├── item_patch.py        # Попольный PATCH, слияние с фоновыми воркерами, manual_locks, мягкое удаление
+│   │   ├── item_patch/          # Попольный PATCH, слияние с фоновыми воркерами, manual_locks, мягкое удаление (types, errors, storage, validation, lifecycle, merge + фасад __init__.py)
 │   │   ├── media.py             # HEIC→JPEG, EXIF, thumbs/ai-copies, SHA-256, MediaPublisher adapter
 │   │   ├── sku/                 # Генерация артикулов, пулы Excel, проверка в Ozon, сводка смены (types, errors, formatting, occupancy, pool, allocation, rename, summary + фасад __init__.py)
 │   │   ├── templates.py         # Детерминированная сборка заголовка (дефект) и annotation_final
