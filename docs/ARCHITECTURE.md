@@ -46,7 +46,7 @@ bookinistic-studio/
 │   ├── db/
 │   │   ├── session.py           # Async engine, SQLite PRAGMA hooks, диалектные хелперы, session factory
 │   │   ├── models/              # SQLAlchemy 2.0 ORM-модели по 4 контурам (base, core, ozon, catalog, ops + фасад __init__.py)
-│   │   ├── search.py            # SearchRepository (SQLite FTS5 → будущий PostgreSQL tsvector)
+│   │   ├── search/              # SearchRepository: SQLite FTS5 → будущий PostgreSQL tsvector (text, fuzzy, repository + фасад __init__.py)
 │   │   └── migrations/          # Alembic migrations
 │   ├── api/                     # FastAPI routers (auth, items, photos, ozon, dictionaries, settings, jobs, backups)
 │   ├── services/
@@ -60,7 +60,7 @@ bookinistic-studio/
 │   │   ├── ozon_client.py       # Асинхронный httpx-клиент Ozon Seller API + маппер ошибок на русский
 │   │   ├── ozon_sync.py         # Первичный импорт и синхронизация каталога, автопереход ozon_needs_photos → ready
 │   │   ├── upload_restore.py    # Выгрузка по task_id, идемпотентный restore_stage, защита live-фото
-│   │   ├── worker.py            # Постоянная фоновая очередь на таблице background_jobs
+│   │   ├── worker/              # Постоянная фоновая очередь на таблице background_jobs (errors, types, queue, recovery, runner + фасад __init__.py)
 │   │   └── backup.py            # Ежедневный горячий бэкап SQLite (VACUUM INTO)
 │   └── tests/                   # pytest (фикстуры из docs/ozon-samples/)
 ├── frontend/                    # React + TypeScript + Tailwind (Vite + openapi-typescript)

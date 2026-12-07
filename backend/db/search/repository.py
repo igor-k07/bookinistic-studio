@@ -1,35 +1,18 @@
-"""Portable full-text & multi-tier search repository (`items_fts` FTS5 -> PostgreSQL tsvector).
-
-Implements ARCHITECTURE.md §3.2 #2 & #13 and AGENTS.md invariants #8, #9, #11:
-- Normalizes Cyrillic `ё -> е`, Unicode `NFC` (handling macOS `NFD` decomposed `е\\u0308` / `и\\u0306`
-  while preserving `й` distinct from `и`), and lowercase whitespace-collapsed tokens.
-- Isolates SQLite FTS5 (`items_fts` + `bm25`) behind `SearchRepository` with a clean
-  PostgreSQL `to_tsvector('simple', ...)` backend branch.
-- Search priority:
-    1. Exact match: `item_isbns.isbn_clean` / `book_details.isbn_clean` /
-       `ozon_listings.offer_id` (`pending_offer_id`) / `sku_history.old_offer_id` (`new_offer_id`)
-    2. Full-text search (`items_fts` on SQLite / `tsvector` on PostgreSQL): words in any order + prefix
-    3. Typo-tolerant fallback: `RapidFuzz` executed off the FastAPI event loop via
-       `asyncio.to_thread` under the unified `MEDIA_MAX_CONCURRENT_JOBS` CPU semaphore.
-"""
+"""SQLite FTS5 DDL helpers and dialect-agnostic `SearchRepository` (Exact -> FTS -> Fuzzy)."""
 
 from __future__ import annotations
 
 import asyncio
-import re
 import unicodedata
-import weakref
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import sqlalchemy as sa
-from rapidfuzz import fuzz
 from sqlalchemy import Connection, Select, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from backend.config import get_settings
 from backend.db.models import (
     BookDetails,
     Item,
@@ -37,19 +20,21 @@ from backend.db.models import (
     OzonListing,
     SkuHistory,
 )
+from backend.db.search.fuzzy import (
+    _score_fuzzy_candidates_sync,
+    get_heavy_cpu_semaphore,
+)
+from backend.db.search.text import (
+    build_fts5_match_query,
+    build_postgres_tsquery,
+    clean_isbn_query,
+    compose_item_search_text,
+    extract_search_tokens,
+    normalize_search_text,
+)
 from backend.db.session import is_postgresql, is_sqlite
 
 SearchTier = Literal["exact", "fts", "fuzzy"]
-
-_WORD_TOKEN_RE = re.compile(r"[\w]+", flags=re.UNICODE)
-_ISBN_PREFIX_RE = re.compile(r"^isbn[\s:\-]*", flags=re.IGNORECASE)
-_ISBN_STRIP_RE = re.compile(r"[\s\-\u2010-\u2015]+")
-_ISBN_CANDIDATE_RE = re.compile(r"^[0-9]{9}[0-9X]$|^[0-9]{13}$")
-
-_LOOP_CPU_SEMAPHORES: weakref.WeakKeyDictionary[
-    asyncio.AbstractEventLoop,
-    tuple[int, asyncio.Semaphore],
-] = weakref.WeakKeyDictionary()
 
 # SQLite FTS5 DDL statements shared between Alembic migration 0002 and test helpers.
 # Notice `item_id` is indexed so updates/deletes locate rows in O(log N) via inverted index
@@ -107,175 +92,6 @@ SQLITE_FTS_DROP_SQL_STATEMENTS: tuple[str, ...] = (
 )
 
 
-def get_heavy_cpu_semaphore(max_concurrency: int | None = None) -> asyncio.Semaphore:
-    """Return per-event-loop semaphore enforcing `MEDIA_MAX_CONCURRENT_JOBS` (AGENTS.md #9)."""
-    limit = max(1, max_concurrency or get_settings().media_max_concurrent_jobs)
-    loop = asyncio.get_running_loop()
-    cached = _LOOP_CPU_SEMAPHORES.get(loop)
-    if cached is not None and cached[0] == limit:
-        return cached[1]
-    sem = asyncio.Semaphore(limit)
-    _LOOP_CPU_SEMAPHORES[loop] = (limit, sem)
-    return sem
-
-
-def normalize_search_text(text: str | None) -> str:
-    """Normalize text for storage in `items.search_text` and search queries.
-
-    1. Converts Unicode to precomposed `NFC` (so macOS `NFD` `'е\\u0308'` -> `'ё'`
-       and `'и\\u0306'` -> `'й'`).
-    2. Lowercases and maps `'ё' -> 'е'` while preserving `'й'` distinct from `'и'`.
-    3. Collapses consecutive whitespace into single spaces.
-    """
-    if not text:
-        return ""
-    composed = unicodedata.normalize("NFC", text)
-    lowered = composed.lower().replace("ё", "е")
-    return " ".join(lowered.split())
-
-
-def extract_search_tokens(text: str | None) -> list[str]:
-    """Extract normalized alphanumeric Unicode word tokens (`ё->е`, punctuation stripped)."""
-    normalized = normalize_search_text(text)
-    if not normalized:
-        return []
-    return _WORD_TOKEN_RE.findall(normalized)
-
-
-def clean_isbn_query(raw: str | None) -> str | None:
-    """Return canonical uppercase stripped ISBN-10/ISBN-13 if `raw` resembles an ISBN, else None."""
-    if not raw:
-        return None
-    stripped = _ISBN_PREFIX_RE.sub("", raw.strip())
-    compact = _ISBN_STRIP_RE.sub("", stripped).upper()
-    if _ISBN_CANDIDATE_RE.match(compact):
-        return compact
-    return None
-
-
-def build_fts5_match_query(query: str | None) -> str | None:
-    """Build safe SQLite FTS5 `MATCH` expression scoped strictly to `search_text`.
-
-    Every word token is double-quoted with a prefix wildcard (`"token"*`), preventing
-    syntax injection from hyphens (`978-5-...`), parentheses `(дефект)`, quotes, colons,
-    or reserved FTS5 operators (`AND`, `OR`, `NOT`, `NEAR`).
-    """
-    tokens = extract_search_tokens(query)
-    if not tokens:
-        return None
-    quoted_terms = [f'"{tok.replace(chr(34), chr(34) * 2)}"*' for tok in tokens]
-    return f"search_text : ({' '.join(quoted_terms)})"
-
-
-def build_postgres_tsquery(query: str | None) -> str | None:
-    """Build safe PostgreSQL `'simple'` prefix `tsquery` string (`tok1:* & tok2:*`)."""
-    tokens = extract_search_tokens(query)
-    if not tokens:
-        return None
-    return " & ".join(f"{tok}:*" for tok in tokens)
-
-
-def _flatten_searchable_values(value: Any, out: list[str]) -> None:
-    """Recursively extract human-searchable strings and numbers from JSON structures."""
-    if value is None or isinstance(value, bool):
-        return
-    if isinstance(value, str):
-        stripped = value.strip()
-        if stripped:
-            out.append(stripped)
-        return
-    if isinstance(value, (int, float)):
-        out.append(str(value))
-        return
-    if isinstance(value, Mapping):
-        for k, sub in value.items():
-            # Skip internal numeric dictionary IDs while indexing human text fields
-            if k in {"dictionary_value_id", "id"} and isinstance(sub, int):
-                continue
-            _flatten_searchable_values(sub, out)
-        return
-    if isinstance(value, (list, tuple, set)):
-        for elem in value:
-            _flatten_searchable_values(elem, out)
-
-
-def compose_item_search_text(
-    item: Item,
-    *,
-    book_details: BookDetails | None = None,
-    isbns: Iterable[ItemIsbn] = (),
-    listings: Iterable[OzonListing] = (),
-    sku_history_entries: Iterable[SkuHistory] = (),
-) -> str:
-    """Compose deterministic normalized `search_text` (`ё->е`) across an Item and its relations."""
-    parts: list[str] = []
-
-    for text_val in (
-        item.title,
-        item.base_title,
-        item.annotation_plot,
-        item.defect_notes,
-        item.hall_external_id,
-    ):
-        if text_val:
-            parts.append(text_val)
-
-    if item.defect_chips_json:
-        _flatten_searchable_values(item.defect_chips_json, parts)
-
-    if book_details is not None:
-        _flatten_searchable_values(book_details.authors_json, parts)
-        for bd_val in (
-            book_details.publisher,
-            str(book_details.year) if book_details.year is not None else None,
-            book_details.isbn_clean,
-            book_details.isbn_formatted,
-            book_details.series,
-            book_details.binding,
-            book_details.language,
-            book_details.genre,
-            book_details.age_restriction,
-        ):
-            if bd_val:
-                parts.append(bd_val)
-        _flatten_searchable_values(book_details.translators_json, parts)
-        _flatten_searchable_values(book_details.illustrators_json, parts)
-
-    for isbn_entry in isbns:
-        if isbn_entry.isbn_clean:
-            parts.append(isbn_entry.isbn_clean)
-        if isbn_entry.isbn_formatted:
-            parts.append(isbn_entry.isbn_formatted)
-
-    for listing in listings:
-        if listing.offer_id:
-            parts.append(listing.offer_id)
-        if listing.pending_offer_id:
-            parts.append(listing.pending_offer_id)
-        if listing.ozon_product_id is not None:
-            parts.append(str(listing.ozon_product_id))
-
-    for hist in sku_history_entries:
-        if hist.old_offer_id:
-            parts.append(hist.old_offer_id)
-        if hist.new_offer_id:
-            parts.append(hist.new_offer_id)
-
-    if item.extra_attributes_json:
-        _flatten_searchable_values(item.extra_attributes_json, parts)
-
-    # Deduplicate normalized segments while preserving first-appearance order
-    seen: set[str] = set()
-    unique_segments: list[str] = []
-    for raw_part in parts:
-        norm = normalize_search_text(raw_part)
-        if norm and norm not in seen:
-            seen.add(norm)
-            unique_segments.append(norm)
-
-    return " ".join(unique_segments)
-
-
 def ensure_sqlite_fts5_schema(sync_conn: Connection) -> None:
     """Create `items_fts` virtual table, triggers, and backfill if missing on SQLite."""
     if sync_conn.dialect.name != "sqlite":
@@ -298,53 +114,6 @@ def ensure_sqlite_fts5_schema(sync_conn: Connection) -> None:
             "INSERT INTO items_fts (item_id, search_text) "
             "SELECT id, COALESCE(search_text, '') FROM items"
         )
-
-
-def _score_fuzzy_candidates_sync(
-    normalized_query: str,
-    query_tokens: Sequence[str],
-    candidates: Sequence[tuple[str, str, str]],
-    threshold: float,
-    limit: int,
-) -> list[tuple[str, float]]:
-    """CPU-bound RapidFuzz typo scorer executed outside the event loop via `asyncio.to_thread`."""
-    scored: list[tuple[str, float]] = []
-    for item_id, search_text, norm_title in candidates:
-        haystack = search_text or norm_title
-        if not haystack:
-            continue
-
-        haystack_tokens = _WORD_TOKEN_RE.findall(haystack)
-        if query_tokens and haystack_tokens:
-            # Every query token must fuzzy-match at least one word in the item (prevents unrelated partial hits)
-            per_token_best: list[float] = []
-            for q_tok in query_tokens:
-                best_tok_score = max(
-                    fuzz.ratio(q_tok, h_tok) for h_tok in haystack_tokens
-                )
-                if len(q_tok) >= 4:
-                    prefix_scores = [
-                        fuzz.ratio(q_tok, h_tok[: len(q_tok) + 1])
-                        for h_tok in haystack_tokens
-                        if len(h_tok) >= len(q_tok)
-                    ]
-                    if prefix_scores:
-                        best_tok_score = max(best_tok_score, max(prefix_scores))
-                per_token_best.append(best_tok_score)
-            token_avg = sum(per_token_best) / len(per_token_best)
-            token_min = min(per_token_best)
-        else:
-            token_avg = 0.0
-            token_min = 0.0
-
-        wratio_title = fuzz.WRatio(normalized_query, norm_title) if norm_title else 0.0
-        best_score = max(token_avg, wratio_title * 0.95)
-
-        if token_min >= threshold - 10.0 and best_score >= threshold:
-            scored.append((item_id, float(best_score)))
-
-    scored.sort(key=lambda pair: pair[1], reverse=True)
-    return scored[:limit]
 
 
 @dataclass(slots=True, frozen=True)
@@ -609,7 +378,7 @@ class SearchRepository:
             stmt = stmt.order_by(bm25_col.asc(), Item.updated_at.desc()).limit(limit)
             rows = (await self._session.execute(stmt)).all()
             # Convert SQLite negative bm25 (more negative = better) into positive score
-            return [( str(row[0]), float(-row[1]) ) for row in rows]
+            return [(str(row[0]), float(-row[1])) for row in rows]
 
         if is_postgresql(self._session):
             pg_tsq = build_postgres_tsquery(raw_query)
