@@ -16,6 +16,7 @@ from sqlalchemy.orm import selectinload
 from backend.api.auth import CurrentUser, DbSession
 from backend.api.jobs import BackgroundJobResponse
 from backend.api.photos import PhotoResponse
+from backend.book_year import BOOK_YEAR_MAX, BOOK_YEAR_MIN, normalize_book_year
 from backend.db.models import BackgroundJob, CategoryProfile, Item, OzonAccount, OzonListing, utcnow
 from backend.db.session import begin_immediate_if_sqlite
 from backend.services.item_patch import (
@@ -43,7 +44,7 @@ AccountId = Annotated[int, Field(gt=0, le=2_147_483_647)]
 CategoryCode = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=16)]
 PositiveCount = Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
 NonnegativeAmount = Annotated[int, Field(strict=True, ge=0, le=2_147_483_647)]
-UnsignedYear = Annotated[int, Field(strict=True, ge=0, le=9999)]
+UnsignedYear = Annotated[int, Field(strict=True, ge=BOOK_YEAR_MIN, le=BOOK_YEAR_MAX)]
 
 
 class ItemCreate(BaseModel):
@@ -164,6 +165,12 @@ class ItemPatchResponse(ItemResponse):
 def _item_response(item: Item) -> ItemResponse:
     values = {name: getattr(item, name) for name in ItemResponse.model_fields if name != "photos_hash"}
     values["photos"] = sorted(item.photos, key=lambda photo: (photo.sort_order, photo.id))
+    book = item.book_details
+    if book is not None and book.year is not None and normalize_book_year(book.year) is None:
+        # Older imports could store years outside the API range. Normalize the response only.
+        book_fields = {name: getattr(book, name) for name in BookFields.model_fields}
+        book_fields["year"] = None
+        values["book_details"] = book_fields
     return ItemResponse(photos_hash=compute_photos_hash(item.photos), **values)
 
 

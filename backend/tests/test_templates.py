@@ -1,5 +1,7 @@
 """Test deterministic text generation and the MVP template image guard."""
 
+import pytest
+
 from backend.db.models import CategoryProfile, Item, OzonListing
 from backend.services.media import TemplateUrlPublisher
 from backend.services.templates import build_annotation, build_title, rebuild_item_texts
@@ -26,6 +28,37 @@ def test_template_text_preserves_manual_overrides_and_uses_plain_newlines():
     assert item.annotation_final == "Правка сотрудника"
     profile.annotation_template = "Отправляем в защитной упаковке"
     assert build_annotation(item, profile) == "Описание\nсюжета\n\nОтправляем в защитной упаковке"
+
+
+@pytest.mark.parametrize("meta", [
+    None,
+    {},
+    {"annotation_plot": {}},
+    {"annotation_plot": None},
+    {"annotation_plot": ["legacy_ozon_annotation"]},
+    {"annotation_plot": "legacy_ozon_annotation"},
+    {"annotation_plot": True},
+])
+def test_rebuild_annotation_without_valid_plot_metadata(meta):
+    profile = CategoryProfile(annotation_template="Состояние: {defects}")
+    item = Item(field_meta_json=meta, defect_notes="См. фото")
+
+    assert rebuild_item_texts(item, profile, {"defect_notes"}, set()) == {"annotation_final"}
+    assert item.annotation_final == "Состояние: См. фото"
+
+
+@pytest.mark.parametrize("plot", [None, "", " \n"])
+def test_rebuild_preserves_legacy_annotation_until_explicit_plot_edit(plot):
+    profile = CategoryProfile(annotation_template="Состояние: {defects}")
+    item = Item(
+        annotation_plot=plot, annotation_final="Старая аннотация Ozon", defect_notes="См. фото",
+        field_meta_json={"annotation_plot": {"legacy_ozon_annotation": True}},
+    )
+
+    assert rebuild_item_texts(item, profile, {"defect_notes"}, set()) == set()
+    assert item.annotation_final == "Старая аннотация Ozon"
+    assert rebuild_item_texts(item, profile, {"annotation_plot"}, set()) == {"annotation_final"}
+    assert item.annotation_final == "Состояние: См. фото"
 
 
 def test_template_url_publisher_protects_existing_products():

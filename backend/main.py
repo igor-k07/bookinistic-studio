@@ -31,6 +31,7 @@ from backend.services.backup import (
     run_startup_backup_if_due,
 )
 from backend.services.media import recover_staged_uploads
+from backend.services.ozon_sync import sync_catalog
 from backend.services.worker import (
     BackgroundWorker,
     JobHandler,
@@ -156,7 +157,7 @@ def create_app(
         worker = BackgroundWorker(
             session_factory,
             settings=app_settings,
-            handlers=job_handlers,
+            handlers={"ozon_catalog_sync": sync_catalog, **(job_handlers or {})},
             reconciler=job_reconciler,
             poll_interval_seconds=worker_poll_interval_seconds,
         )

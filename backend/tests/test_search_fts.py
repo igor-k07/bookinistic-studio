@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 
+import pytest
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
@@ -20,6 +21,37 @@ from backend.db import (
 )
 from backend.db.search import build_postgres_tsquery
 from backend.tests.factories import DbEnv, seed_test_account_and_bk_profile
+
+
+@pytest.mark.parametrize("legacy_objects", [False, True])
+async def test_search_book_people_in_both_stored_formats(db_env: DbEnv, legacy_objects: bool) -> None:
+    _, factory, _ = db_env
+    names = {
+        "authors_json": "Фёдоров Пётр",
+        "translators_json": "Лунгина Лилианна",
+        "illustrators_json": "Билибин Иван",
+    }
+    value_id = 10911922
+    people = {
+        field: [{"value": name, "dictionary_value_id": value_id}] if legacy_objects else [name]
+        for field, name in names.items()
+    }
+    async with factory() as session:
+        _, account, _ = await seed_test_account_and_bk_profile(session)
+        book = BookDetails(**people)
+        item = Item(
+            category_code="BK", title="Сказки", book_details=book,
+            listings=[OzonListing(account_id=account.id, ozon_status="draft")],
+        )
+        item.search_text = compose_item_search_text(item, book_details=book)
+        session.add(item)
+        await session.commit()
+
+        repo = SearchRepository(session)
+        for name in names.values():
+            hits = await repo.search(name.lower().replace("ё", "е"), enable_fuzzy=False)
+            assert [(hit.item_id, hit.match_tier) for hit in hits] == [(item.id, "fts")]
+        assert await repo.search(str(value_id), enable_fuzzy=False) == []
 
 
 async def test_fts5_yo_ye_normalization_nfd_unicode_and_y_kratkoye_preservation(

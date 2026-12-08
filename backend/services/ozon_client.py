@@ -1,0 +1,274 @@
+"""Read-only Ozon Seller API operations shared by catalog import and SKU lookup."""
+
+from __future__ import annotations
+
+from asyncio import sleep
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from time import monotonic
+from typing import Any, Literal
+
+import httpx
+
+from backend.config import Settings
+from backend.db.models import OzonAccount
+
+CREDENTIAL_SLOTS = ("test", "main", "owner1", "owner2")
+PRODUCT_BATCH_LIMIT = 1000
+MAX_RETRY_WAIT_SECONDS = 10.0
+BARCODE_GENERATE_PATH = "/v1/barcode/generate"
+Visibility = Literal["ALL", "ARCHIVED"]
+OzonRow = dict[str, Any]
+
+
+class OzonError(RuntimeError):
+    """Sanitized Ozon error that can be stored in a background job."""
+
+
+class OzonCredentialsError(OzonError):
+    pass
+
+
+class OzonResponseError(OzonError):
+    pass
+
+
+class OzonHTTPError(OzonError):
+    def __init__(self, path: str, status_code: int, *, detail: str = "") -> None:
+        self.status_code = status_code
+        super().__init__(f"Ozon {path}: HTTP {status_code}" + (f". {detail}" if detail else ""))
+
+
+@dataclass
+class _RateLimit:
+    retry_at: float = 0.0
+
+
+# The worker and SKU checks can open separate clients for the same Ozon account.
+_account_rate_limits: dict[str, _RateLimit] = {}
+
+
+def env_names(slot: str) -> tuple[str, str]:
+    prefix = f"OZON_{slot.upper()}"
+    return f"{prefix}_CLIENT_ID", f"{prefix}_API_KEY"
+
+
+def credential_slot(account: OzonAccount) -> str | None:
+    for slot in CREDENTIAL_SLOTS:
+        if env_names(slot) == (account.client_id_env, account.api_key_env):
+            return slot
+    return None
+
+
+def _credentials(account: OzonAccount, settings: Settings) -> dict[str, str]:
+    slot = credential_slot(account)
+    if slot is None or (slot == "test") != account.is_test:
+        raise OzonCredentialsError("Проверьте источник реквизитов кабинета")
+    client_id_env, api_key_env = env_names(slot)
+    client_id = getattr(settings, client_id_env.lower())
+    api_key = getattr(settings, api_key_env.lower())
+    if not client_id or not api_key:
+        raise OzonCredentialsError("Укажите реквизиты кабинета в .env и перезапустите сервер")
+    return {"Client-Id": client_id, "Api-Key": api_key}
+
+
+def _rows(value: Any, path: str) -> list[OzonRow]:
+    if not isinstance(value, list) or any(not isinstance(row, dict) for row in value):
+        raise OzonResponseError(f"Ozon {path}: неожиданный формат списка")
+    return value
+
+
+def _retry_after_seconds(value: str | None) -> float | None:
+    value = value.strip() if value else ""
+    if not value:
+        return None
+    if value.isascii() and value.isdigit():
+        return float(value)
+    try:
+        until = parsedate_to_datetime(value)
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=timezone.utc)
+        return max(0.0, (until - datetime.now(timezone.utc)).total_seconds())
+    except (ValueError, TypeError, OverflowError):
+        return None
+
+
+def _retry_wait_error(path: str) -> OzonHTTPError:
+    return OzonHTTPError(
+        path, 429,
+        detail=(
+            "Пауза по Retry-After превышает доступное время ожидания "
+            f"(до {MAX_RETRY_WAIT_SECONDS:g} с на запрос). Повторите попытку позже."
+        ),
+    )
+
+
+class OzonClient:
+    def __init__(self, http: httpx.AsyncClient, *, rate_limit: _RateLimit | None = None) -> None:
+        self._http = http
+        self._rate_limit = rate_limit if rate_limit is not None else _RateLimit()
+
+    @classmethod
+    @asynccontextmanager
+    async def for_account(cls, account: OzonAccount, settings: Settings) -> AsyncIterator[OzonClient]:
+        headers = _credentials(account, settings)
+        rate_limit = _account_rate_limits.setdefault(headers["Client-Id"], _RateLimit())
+        async with httpx.AsyncClient(
+            base_url="https://api-seller.ozon.ru",
+            headers=headers,
+            timeout=10.0,
+            transport=httpx.AsyncHTTPTransport(retries=1),
+        ) as http:
+            yield cls(http, rate_limit=rate_limit)
+
+    async def _post(self, path: str, payload: OzonRow) -> OzonRow:
+        wait_budget = MAX_RETRY_WAIT_SECONDS
+        backoff_until = 0.0
+        for attempt in range(3):
+            # Another response for this account can extend the pause while we sleep.
+            while (delay := max(backoff_until, self._rate_limit.retry_at) - monotonic()) > 0:
+                if delay > wait_budget:
+                    raise _retry_wait_error(path)
+                await sleep(delay)
+                wait_budget -= delay
+            try:
+                response = await self._http.post(path, json=payload)
+            except (httpx.RemoteProtocolError, httpx.ReadTimeout) as exc:
+                if attempt == 2:
+                    raise OzonError(f"Ozon {path}: {type(exc).__name__}") from None
+            except httpx.RequestError as exc:
+                raise OzonError(f"Ozon {path}: {type(exc).__name__}") from None
+            else:
+                if response.is_success:
+                    try:
+                        data = response.json()
+                    except ValueError:
+                        data = None
+                    if not isinstance(data, dict):
+                        raise OzonResponseError(f"Ozon {path}: ожидается объект JSON")
+                    return data
+                if response.status_code != 429:
+                    raise OzonHTTPError(path, response.status_code)
+                retry_after = _retry_after_seconds(response.headers.get("Retry-After"))
+                if retry_after is not None:
+                    now = monotonic()
+                    self._rate_limit.retry_at = max(self._rate_limit.retry_at, now + retry_after)
+                    if self._rate_limit.retry_at - now > wait_budget:
+                        raise _retry_wait_error(path)
+                if attempt == 2:
+                    raise OzonHTTPError(path, response.status_code)
+            backoff_until = monotonic() + 0.5 * 2**attempt
+        raise AssertionError("unreachable")
+
+    async def catalog_pages(self, visibility: Visibility) -> AsyncIterator[list[OzonRow]]:
+        path = "/v3/product/list"
+        cursor = ""
+        seen_cursors: set[str] = set()
+        while True:
+            data = await self._post(path, {
+                "filter": {"visibility": visibility}, "last_id": cursor, "limit": PRODUCT_BATCH_LIMIT,
+            })
+            result = data.get("result")
+            if not isinstance(result, dict):
+                raise OzonResponseError(f"Ozon {path}: отсутствует объект result")
+            items = _rows(result.get("items"), path)
+            if not items:
+                return
+            yield items
+            cursor = result.get("last_id", "")
+            if cursor == "":
+                return
+            if not isinstance(cursor, str) or cursor in seen_cursors:
+                raise OzonResponseError(f"Ozon {path}: курсор не продвигается")
+            seen_cursors.add(cursor)
+
+    async def product_info(
+        self, *, product_ids: Sequence[int] = (), offer_ids: Sequence[str] = (),
+    ) -> list[OzonRow]:
+        path = "/v3/product/info/list"
+        if bool(product_ids) == bool(offer_ids) or max(len(product_ids), len(offer_ids)) > PRODUCT_BATCH_LIMIT:
+            raise ValueError("Укажите один список из 1–1000 product_id или offer_id")
+        payload = {"product_id": list(product_ids)} if product_ids else {"offer_id": list(offer_ids)}
+        return _rows((await self._post(path, payload)).get("items"), path)
+
+    async def product_attributes(
+        self, product_ids: Sequence[int], visibility: Visibility,
+    ) -> list[OzonRow]:
+        path = "/v4/product/info/attributes"
+        if len(product_ids) > PRODUCT_BATCH_LIMIT:
+            raise ValueError(f"Укажите не более {PRODUCT_BATCH_LIMIT} product_id")
+        if not product_ids:
+            return []
+        cursor = ""
+        seen_cursors: set[str] = set()
+        remaining = set(product_ids)
+        items: list[OzonRow] = []
+        while remaining:
+            result = await self._post(path, {
+                "filter": {"product_id": list(product_ids), "visibility": visibility},
+                "limit": len(product_ids), "last_id": cursor,
+            })
+            page = _rows(result.get("result"), path)
+            items.extend(page)
+            remaining.difference_update(row.get("id") for row in page)
+            cursor = result.get("last_id", "")
+            if not page or cursor == "":
+                break
+            if not isinstance(cursor, str) or cursor in seen_cursors:
+                raise OzonResponseError(f"Ozon {path}: курсор не продвигается")
+            seen_cursors.add(cursor)
+        return items
+
+    async def category_attributes(self, category_id: int, type_id: int) -> list[OzonRow]:
+        path = "/v1/description-category/attribute"
+        data = await self._post(path, {
+            "description_category_id": category_id, "type_id": type_id, "language": "DEFAULT",
+        })
+        return _rows(data.get("result"), path)
+
+    async def dictionary_pages(
+        self, category_id: int, type_id: int, attribute_id: int,
+    ) -> AsyncIterator[list[OzonRow]]:
+        path = "/v1/description-category/attribute/values"
+        cursor = 0
+        while True:
+            data = await self._post(path, {
+                "description_category_id": category_id, "type_id": type_id,
+                "attribute_id": attribute_id, "language": "DEFAULT",
+                "last_value_id": cursor, "limit": 2000,
+            })
+            values = _rows(data.get("result"), path)
+            has_next = data.get("has_next", False)
+            if has_next:
+                next_cursor = values[-1].get("id") if values else None
+                if type(next_cursor) is not int or next_cursor <= cursor:
+                    raise OzonResponseError(f"Ozon {path}: курсор не продвигается")
+                cursor = next_cursor
+            yield values
+            if not has_next:
+                return
+
+    async def search_dictionary(
+        self, category_id: int, type_id: int, attribute_id: int, text: str,
+    ) -> list[OzonRow]:
+        path = "/v1/description-category/attribute/values/search"
+        data = await self._post(path, {
+            "description_category_id": category_id, "type_id": type_id,
+            "attribute_id": attribute_id, "language": "DEFAULT", "value": text, "limit": 50,
+        })
+        return _rows(data.get("result"), path)
+
+    async def can_generate_barcode(self) -> bool:
+        """Check the method grant without asking Ozon to create a barcode."""
+        path = "/v1/roles"
+        roles = _rows((await self._post(path, {})).get("roles"), path)
+        allowed = False
+        for role in roles:
+            methods = role.get("methods")
+            if not isinstance(methods, list) or any(not isinstance(method, str) for method in methods):
+                raise OzonResponseError(f"Ozon {path}: отсутствует список методов")
+            allowed |= BARCODE_GENERATE_PATH in methods
+        return allowed

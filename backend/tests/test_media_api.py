@@ -17,7 +17,7 @@ from httpx import ASGITransport, AsyncClient
 from PIL import Image
 
 from backend.config import Settings
-from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonListing
+from backend.db.models import BookDetails, CategoryProfile, Item, ItemPhoto, OzonAccount, OzonListing
 from backend.main import create_app
 from backend.services import media
 from backend.services.item_patch import apply_worker_fields
@@ -314,6 +314,134 @@ async def test_invalid_images_limits_and_move_conflict_leave_card_unchanged(stud
     assert move.status_code == 409
     assert (await client.get(f"/api/items/{source}")).json()["photos"] == [photo]
     assert len(list((settings.data_dir / "uploads").rglob("orig.jpg"))) == 2
+
+
+@pytest.mark.parametrize("legacy_objects", [False, True])
+async def test_item_api_reads_both_book_people_formats(studio, db_env, legacy_objects):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    people = {
+        field: [{"value": name, "dictionary_value_id": 10911922}] if legacy_objects else [name]
+        for field, name in (
+            ("authors_json", "Автор"),
+            ("translators_json", "Переводчик"),
+            ("illustrators_json", "Иллюстратор"),
+        )
+    }
+    async with factory() as session:
+        item = Item(
+            category_code="BK", book_details=BookDetails(**people),
+            listings=[OzonListing(account_id=account_id, ozon_status="draft")],
+        )
+        session.add(item)
+        await session.commit()
+        item_id, version = item.id, item.version
+
+    path = f"/api/items/{item_id}"
+    detail = await client.get(path)
+    assert detail.status_code == 200, detail.text
+    page = await client.get("/api/items", params={"account_id": account_id})
+    assert page.status_code == 200, page.text
+    assert page.json() == [detail.json()]
+    edited = await client.patch(path, json={"base_version": version, "dirty_fields": {"pages": 128}})
+    assert edited.status_code == 200, edited.text
+    for payload in (detail.json(), edited.json()):
+        assert {field: payload["book_details"][field] for field in people} == people
+
+
+async def test_item_api_reads_and_edits_book_with_legacy_imported_year(studio, db_env):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    async with factory() as session:
+        item = Item(
+            category_code="BK", workflow_status="ready", book_details=BookDetails(year=19850, pages=320),
+            listings=[OzonListing(account_id=account_id, ozon_status="active", ozon_product_id=123)],
+        )
+        session.add(item)
+        await session.commit()
+        item_id, version = item.id, item.version
+
+    path = f"/api/items/{item_id}"
+    detail = await client.get(path)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["book_details"]["year"] is None
+    assert detail.json()["book_details"]["pages"] == 320
+    page = await client.get("/api/items", params={"account_id": account_id, "limit": 1})
+    assert page.status_code == 200, page.text
+    assert page.json() == [detail.json()]
+
+    edited = await client.patch(path, json={"base_version": version, "dirty_fields": {"pages": 321}})
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["book_details"]["year"] is None
+    assert edited.json()["book_details"]["pages"] == 321
+    version = edited.json()["version"]
+
+    async with factory() as session:
+        assert (await session.get(BookDetails, item_id)).year == 19850
+
+    invalid = await client.patch(path, json={"base_version": version, "dirty_fields": {"year": 10000}})
+    assert invalid.status_code == 422, invalid.text
+    saved = await client.patch(path, json={"base_version": version, "dirty_fields": {"year": 9999}})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["book_details"]["year"] == 9999
+    assert saved.json()["book_details"]["pages"] == 321
+    assert "year" in saved.json()["manual_locks_json"]
+
+
+async def test_patch_archived_item_preserves_legacy_annotation_until_plot_edit(studio, db_env):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    legacy_annotation = "Старая аннотация Ozon\nПрежний текст магазина"
+    async with factory() as session:
+        item = Item(
+            category_code="BK", workflow_status="archived", base_title="Книга", title="Книга",
+            annotation_final=legacy_annotation,
+            field_meta_json={"annotation_plot": {"status": "yellow", "legacy_ozon_annotation": True}},
+            listings=[OzonListing(account_id=account_id, ozon_status="archived", ozon_product_id=123)],
+        )
+        session.add(item)
+        await session.commit()
+        item_id, version = item.id, item.version
+
+    path = f"/api/items/{item_id}"
+    edited = await client.patch(path, json={
+        "base_version": version, "dirty_fields": {"defect_notes": "См. фото"},
+    })
+    assert edited.status_code == 200, edited.text
+    saved = edited.json()
+    assert saved["title"] == "Книга (дефект)"
+    assert saved["defect_notes"] == "См. фото"
+    assert saved["annotation_plot"] is None
+    assert saved["annotation_final"] == legacy_annotation
+    assert saved["field_meta_json"]["annotation_plot"]["legacy_ozon_annotation"] is True
+    persisted = await client.get(path)
+    assert persisted.status_code == 200, persisted.text
+    assert persisted.json()["annotation_final"] == legacy_annotation
+
+    edited = await client.patch(path, json={
+        "base_version": saved["version"], "dirty_fields": {"annotation_plot": "Уточнённый сюжет"},
+    })
+    assert edited.status_code == 200, edited.text
+    saved = edited.json()
+    assert saved["annotation_final"] == "Уточнённый сюжет\nСостояние: См. фото"
+
+    edited = await client.patch(path, json={
+        "base_version": saved["version"], "dirty_fields": {"annotation_final": "Ручной текст"},
+    })
+    assert edited.status_code == 200, edited.text
+    saved = edited.json()
+    assert "annotation_final" in saved["manual_locks_json"]
+
+    edited = await client.patch(path, json={
+        "base_version": saved["version"], "dirty_fields": {"annotation_plot": None},
+    })
+    assert edited.status_code == 200, edited.text
+    saved = edited.json()
+    assert saved["annotation_plot"] is None
+    assert saved["annotation_final"] == "Ручной текст"
 
 
 async def test_patch_templates_existing_field_merge_transfer_and_soft_delete(studio, db_env):

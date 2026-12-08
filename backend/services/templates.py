@@ -66,7 +66,14 @@ def rebuild_item_texts(
             item.title = title
             updated.add("title")
 
-    if "annotation_final" not in locked and (
+    plot_meta = (item.field_meta_json or {}).get("annotation_plot")
+    needs_legacy_review = (
+        not (item.annotation_plot or "").strip()
+        and isinstance(plot_meta, dict)
+        and plot_meta.get("legacy_ozon_annotation")
+        and not {"annotation_plot", "annotation_final"}.intersection(changed)
+    )
+    if "annotation_final" not in locked and not needs_legacy_review and (
         _ANNOTATION_INPUTS.intersection(changed) or "annotation_final" in changed
     ):
         annotation = build_annotation(item, profile)
