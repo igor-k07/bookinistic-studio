@@ -20,13 +20,22 @@ from backend.db.models import (
     SkuHistory,
 )
 from backend.db.session import lock_for_write
-from backend.services.item_patch.errors import InvalidPatchFieldError
+from backend.services.item_patch.errors import InvalidPatchFieldError, ItemConflictError
 from backend.services.item_patch.types import (
     ACTIVE_JOB_STATUSES,
     BOOK_DETAILS_EDITABLE_FIELDS,
     ITEM_EDITABLE_FIELDS,
     OZON_BLOCKING_JOB_TYPES,
 )
+
+
+def require_item_account(item: Item, expected_account_id: int | None) -> None:
+    if expected_account_id is not None and not any(
+        listing.account_id == expected_account_id for listing in item.listings
+    ):
+        raise ItemConflictError(
+            item_id=item.id, current_version=item.version, reason="account_changed",
+        )
 
 
 def apply_soft_delete_filter(

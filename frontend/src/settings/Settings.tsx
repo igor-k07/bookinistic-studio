@@ -5,6 +5,7 @@ import { CategoryForm } from "./Categories";
 import { Pools } from "./Pools";
 import { Field, request } from "./shared";
 import type { Account, Category, Schema } from "./shared";
+import { NewItem } from "../intake/NewItem";
 import "./settings.css";
 
 const sections = [
@@ -15,6 +16,7 @@ const sections = [
 type SettingsLocation = {
   section: typeof sections[number][0];
   categoryCode: string;
+  intake?: boolean;
 };
 const categoryOrder = ["BK", "MG", "VN", "CS", "CD"];
 
@@ -40,7 +42,7 @@ function storedLocation(key: string): SettingsLocation {
     const saved: Partial<SettingsLocation> | null = JSON.parse(sessionStorage.getItem(key) ?? "null");
     const section = sections.find(([name]) => name === saved?.section)?.[0] ?? "accounts";
     const categoryCode = typeof saved?.categoryCode === "string" ? saved.categoryCode : "BK";
-    return { section, categoryCode };
+    return { section, categoryCode, intake: saved?.intake === true };
   } catch {
     return { section: "accounts", categoryCode: "BK" };
   }
@@ -58,7 +60,8 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
   const [categories, setCategories] = useState<Category[]>([]);
   const [accountId, setAccountId] = useState(() => storedAccount(storageKey));
   const [location, setLocation] = useState(() => storedLocation(locationKey));
-  const { section, categoryCode } = location;
+  const { section, categoryCode, intake } = location;
+  const [intakeBusy, setIntakeBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -115,12 +118,22 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
   const theme = { "--account-accent": accent, "--account-contrast": textOnColor(accent) } as CSSProperties;
 
   return <div className="settings-app" style={theme}>
-    <header className="studio-header">
+    <header className={intake ? "intake-account" : "studio-header"}>
+      {intake ? <label className="mx-auto flex min-h-11 max-w-[42rem] items-center gap-2 px-3 text-xs font-medium sm:px-6">
+        <span className="shrink-0">Активный кабинет</span>
+        <select className="min-h-11 min-w-0 grow bg-transparent px-1 text-base font-semibold"
+          value={active?.id ?? ""} disabled={!accounts?.length || intakeBusy} onChange={(event) => activate(Number(event.target.value))}>
+          {!accounts?.length && <option value="">Кабинет не выбран</option>}
+          {accounts?.map((row) => <option className="bg-white text-slate-950" key={row.id} value={row.id}>
+            {row.name} · {row.code}{row.is_test ? " (тестовый)" : ""}
+          </option>)}
+        </select>
+      </label> : <>
       <div className="studio-header-inner">
         <div className="studio-name">Букинистика <span>/ Ozon Studio</span></div>
         <label className="account-picker">
           <span>Активный кабинет</span>
-          <select value={active?.id ?? ""} disabled={!accounts?.length} onChange={(event) => activate(Number(event.target.value))}>
+          <select value={active?.id ?? ""} disabled={!accounts?.length || intakeBusy} onChange={(event) => activate(Number(event.target.value))}>
             {!accounts?.length && <option value="">Кабинет не выбран</option>}
             {accounts?.map((account) => <option value={account.id} key={account.id}>
               {account.name} · {account.code}{account.is_test ? " (тестовый)" : ""}
@@ -132,10 +145,20 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
           <button type="button" onClick={onSignOut} disabled={busy}>{busy ? "Выходим…" : "Выйти"}</button>
         </div>
       </div>
+      </>}
     </header>
-    <div className="settings-layout">
+    {active && <div hidden={!intake}>
+      <NewItem key={active.id} account={active} categories={categories} employeeId={employee.id} visible={Boolean(intake)}
+        onSettings={() => setLocation({ ...location, intake: false })} onBusy={setIntakeBusy} />
+    </div>}
+    {intake && !active && <main className="mx-auto max-w-[42rem] space-y-3 p-4">
+      <p role="status">{loadError || (accounts ? "Добавьте кабинет Ozon в настройках." : "Загружаем настройки…")}</p>
+      <button className="secondary" type="button" onClick={() => setLocation({ ...location, intake: false })}>Настройки</button>
+    </main>}
+    {!intake && <div className="settings-layout">
       <aside className="settings-sidebar">
         <h1>Настройки</h1>
+        <button className="intake-entry" type="button" onClick={() => setLocation({ ...location, intake: true })}>+ Новый товар</button>
         <nav aria-label="Разделы настроек">
           {sections.map(([key, label]) => <button type="button" key={key} aria-current={section === key ? "page" : undefined}
             onClick={() => { setLocation({ ...location, section: key }); setAdding(false); }}>{label}</button>)}
@@ -168,6 +191,6 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
           {section !== "accounts" && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}
         </>}
       </main>
-    </div>
+    </div>}
   </div>;
 }

@@ -1228,6 +1228,8 @@ export interface components {
              * @default BK
              */
             category_code: string;
+            /** Draft Id */
+            draft_id?: string | null;
         };
         /** ItemPatch */
         ItemPatch: {
@@ -1606,6 +1608,11 @@ export interface components {
              * Format: uuid
              */
             target_item_id: string;
+            /**
+             * Create Target
+             * @default false
+             */
+            create_target: boolean;
         };
         /** PhotoResponse */
         PhotoResponse: {
@@ -2637,6 +2644,7 @@ export interface operations {
                 account_id: number;
                 limit?: number;
                 offset?: number;
+                draft_only?: boolean;
             };
             header?: never;
             path?: never;
@@ -2759,7 +2767,9 @@ export interface operations {
     };
     patch_item_endpoint_api_items__item_id__patch: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_account_id?: number | null;
+            };
             header?: never;
             path: {
                 item_id: string;
@@ -2829,7 +2839,9 @@ export interface operations {
     };
     recognize_item_api_items__item_id__recognize_post: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_account_id?: number | null;
+            };
             header?: never;
             path: {
                 item_id: string;
@@ -2860,7 +2872,9 @@ export interface operations {
     };
     upload_photo_api_items__item_id__photos_post: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_account_id?: number | null;
+            };
             header?: never;
             path: {
                 item_id: string;
@@ -2904,7 +2918,10 @@ export interface operations {
     };
     move_photo_api_photos__photo_id__move_post: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_account_id?: number | null;
+                expected_item_id?: string | null;
+            };
             header?: never;
             path: {
                 photo_id: string;
@@ -2939,7 +2956,10 @@ export interface operations {
     };
     set_cover_api_photos__photo_id__cover_put: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_account_id?: number | null;
+                expected_item_id?: string | null;
+            };
             header?: never;
             path: {
                 photo_id: string;
@@ -2970,7 +2990,10 @@ export interface operations {
     };
     delete_photo_api_photos__photo_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                expected_account_id?: number | null;
+                expected_item_id?: string | null;
+            };
             header?: never;
             path: {
                 photo_id: string;

@@ -7,8 +7,9 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
+from pydantic import UUID4, BaseModel, ConfigDict, Field, JsonValue, StringConstraints, model_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -16,6 +17,7 @@ from backend.api.auth import CurrentUser, DbSession
 from backend.api.jobs import BackgroundJobResponse
 from backend.api.photos import PhotoResponse
 from backend.db.models import BackgroundJob, CategoryProfile, Item, OzonAccount, OzonListing, utcnow
+from backend.db.session import begin_immediate_if_sqlite
 from backend.services.item_patch import (
     ACTIVE_JOB_STATUSES,
     InvalidPatchFieldError,
@@ -27,7 +29,11 @@ from backend.services.item_patch import (
     reevaluate_item_soft_validations,
     soft_delete_item,
 )
-from backend.services.item_patch.storage import _has_active_ozon_flight, _load_item_context_for_write
+from backend.services.item_patch.storage import (
+    _has_active_ozon_flight,
+    _load_item_context_for_write,
+    require_item_account,
+)
 from backend.services.sku import SkuAccountNotFoundError, SkuInvalidStateError, transfer_draft_to_account
 from backend.services.worker import cancel_active_item_jobs, enqueue_job
 from backend.services.worker.queue import invalidate_recognition
@@ -45,6 +51,7 @@ class ItemCreate(BaseModel):
 
     account_id: AccountId
     category_code: CategoryCode = "BK"
+    draft_id: UUID4 | None = None
 
 
 class BookFields(BaseModel):
@@ -160,11 +167,9 @@ def _item_response(item: Item) -> ItemResponse:
     return ItemResponse(photos_hash=compute_photos_hash(item.photos), **values)
 
 
-def _item_stmt():
-    return (
-        select(Item).where(Item.deleted_at.is_(None))
-        .options(selectinload(Item.book_details), selectinload(Item.photos), selectinload(Item.listings))
-    )
+def _item_stmt(*, include_deleted: bool = False):
+    stmt = select(Item).options(selectinload(Item.book_details), selectinload(Item.photos), selectinload(Item.listings))
+    return stmt if include_deleted else stmt.where(Item.deleted_at.is_(None))
 
 
 async def _get_item(session: AsyncSession, item_id: str) -> Item:
@@ -187,8 +192,28 @@ def _item_error(exc: ItemNotFoundError | ItemDeletedError | ItemConflictError) -
     return HTTPException(404, "Карточка не найдена")
 
 
+async def _replay_draft(session: AsyncSession, item_id: str, user_id: int, account_id: int) -> Item | None:
+    item = await session.scalar(_item_stmt(include_deleted=True).where(Item.id == item_id))
+    if item is None:
+        return None
+    if item.deleted_at is not None or item.created_by != user_id:
+        raise HTTPException(404, "Карточка не найдена")
+    try:
+        require_item_account(item, account_id)
+    except ItemConflictError as exc:
+        raise _item_error(exc) from exc
+    return item
+
+
 @router.post("", response_model=ItemResponse, status_code=201)
 async def create_item(body: ItemCreate, session: DbSession, user: CurrentUser) -> ItemResponse:
+    draft_id = str(body.draft_id) if body.draft_id is not None else None
+    user_id = user.id
+    if draft_id is not None:
+        await begin_immediate_if_sqlite(session)
+        existing = await _replay_draft(session, draft_id, user_id, body.account_id)
+        if existing is not None:
+            return _item_response(existing)
     account = await session.get(OzonAccount, body.account_id)
     if account is None:
         raise HTTPException(404, "Кабинет Ozon не найден")
@@ -197,13 +222,22 @@ async def create_item(body: ItemCreate, session: DbSession, user: CurrentUser) -
         raise HTTPException(422, "Категория не найдена")
 
     item = Item(
-        category_code=body.category_code, created_by=user.id, book_details=None, photos=[],
+        id=draft_id, category_code=body.category_code, created_by=user_id, book_details=None, photos=[],
         listings=[OzonListing(account_id=body.account_id, ozon_status="draft")],
     )
     session.add(item)
-    await session.flush()
-    reevaluate_item_soft_validations(item, profile, account)
-    await session.commit()
+    try:
+        await session.flush()
+        reevaluate_item_soft_validations(item, profile, account)
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        if draft_id is None:
+            raise
+        existing = await _replay_draft(session, draft_id, user_id, body.account_id)
+        if existing is None:
+            raise
+        return _item_response(existing)
     return _item_response(item)
 
 
@@ -212,11 +246,13 @@ async def list_items(
     session: DbSession, account_id: Annotated[AccountId, Query()],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    draft_only: bool = False,
 ) -> list[ItemResponse]:
-    stmt = (
-        _item_stmt().where(Item.listings.any(OzonListing.account_id == account_id))
-        .order_by(Item.updated_at.desc(), Item.id).limit(limit).offset(offset)
-    )
+    listing = OzonListing.account_id == account_id
+    if draft_only:
+        listing &= OzonListing.ozon_status == "draft"
+        listing &= OzonListing.ozon_product_id.is_(None)
+    stmt = _item_stmt().where(Item.listings.any(listing)).order_by(Item.updated_at.desc(), Item.id).limit(limit).offset(offset)
     return [_item_response(item) for item in await session.scalars(stmt)]
 
 
@@ -226,7 +262,9 @@ async def get_item(item_id: UUID, session: DbSession) -> ItemResponse:
 
 
 @router.patch("/{item_id}", response_model=ItemPatchResponse)
-async def patch_item_endpoint(item_id: UUID, body: ItemPatch, session: DbSession) -> ItemPatchResponse:
+async def patch_item_endpoint(
+    item_id: UUID, body: ItemPatch, session: DbSession, expected_account_id: AccountId | None = None,
+) -> ItemPatchResponse:
     dirty_fields = body.dirty_fields.model_dump(exclude_unset=True)
     category_code = dirty_fields.get("category_code")
     if category_code and await session.get(CategoryProfile, category_code) is None:
@@ -236,6 +274,7 @@ async def patch_item_endpoint(item_id: UUID, body: ItemPatch, session: DbSession
         result = await patch_item(
             session, str(item_id), base_version=body.base_version, dirty_fields=dirty_fields,
             unlock_fields=body.unlock_fields, client_id=body.client_id,
+            expected_account_id=expected_account_id,
         )
     except InvalidPatchFieldError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -281,10 +320,15 @@ async def delete_item(item_id: UUID, session: DbSession) -> None:
 @router.post("/{item_id}/recognize", response_model=BackgroundJobResponse, status_code=202)
 async def recognize_item(
     item_id: UUID, request: Request, session: DbSession, user: CurrentUser,
+    expected_account_id: AccountId | None = None,
 ) -> BackgroundJob:
     item, _, _, _ = await _load_item_context_for_write(session, str(item_id))
     if item is None or item.deleted_at is not None:
         raise HTTPException(404, "Карточка не найдена")
+    try:
+        require_item_account(item, expected_account_id)
+    except ItemConflictError as exc:
+        raise _item_error(exc) from exc
     if len(item.listings) != 1 or await _has_active_ozon_flight(session, item):
         raise HTTPException(409, "Карточка недоступна для распознавания")
     if item.workflow_status not in {"draft", "review", "error", "recognizing"}:

@@ -25,6 +25,7 @@ from backend.services.item_patch.storage import (
     _read_current_field_value,
     _sync_primary_isbn,
     _write_field_value,
+    require_item_account,
 )
 from backend.services.item_patch.types import (
     AI_PHYSICAL_PROTECTED_FIELDS,
@@ -219,6 +220,7 @@ async def patch_item(
     unlock_fields: Sequence[str] = (),
     field_meta_updates: Mapping[str, Mapping[str, Any]] | None = None,
     client_id: str | None = None,
+    expected_account_id: int | None = None,
     commit: bool = True,
 ) -> PatchResult:
     """Apply a field-level human `PATCH` with worker-friendly optimistic merge.
@@ -252,6 +254,7 @@ async def patch_item(
         raise ItemNotFoundError(item_id)
     if item.deleted_at is not None:
         raise ItemDeletedError(item_id)
+    require_item_account(item, expected_account_id)
 
     if await _has_active_ozon_flight(session, item):
         raise ItemConflictError(

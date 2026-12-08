@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
+    "test:intake": "node --test tests/intake-draft.test.cjs",
     "generate:api": "node scripts/generate-api.mjs"
   },
   "dependencies": {

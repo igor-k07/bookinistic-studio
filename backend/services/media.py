@@ -21,11 +21,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
-from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonListing, utcnow
+from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonListing, utcnow
 from backend.db.session import begin_immediate_if_sqlite, lock_for_write
 from backend.heavy_cpu import run_heavy_cpu
-from backend.services.item_patch import ItemConflictError, ItemNotFoundError, compute_photos_hash
-from backend.services.item_patch.storage import _has_active_ozon_flight
+from backend.services.item_patch import (
+    ItemConflictError,
+    ItemNotFoundError,
+    compute_photos_hash,
+    reevaluate_item_soft_validations,
+)
+from backend.services.item_patch.storage import _has_active_ozon_flight, require_item_account
 from backend.services.worker.queue import invalidate_recognition
 
 register_heif_opener()
@@ -260,6 +265,7 @@ async def ingest_photo(
     item_id: str,
     stream: BinaryIO,
     timezone: ZoneInfo,
+    expected_account_id: int | None = None,
 ) -> tuple[ItemPhoto, bool]:
     """Normalize once off-loop, then publish the files and DB row as a short write."""
     # Auth uses the same session. Release its read transaction before CPU work.
@@ -270,6 +276,7 @@ async def ingest_photo(
         staging = Path(staging_name)
         normalized = await run_heavy_cpu(_normalize_upload, stream, staging, timezone)
         item = (await _lock_items(session, item_id))[item_id]
+        require_item_account(item, expected_account_id)
         existing = _find_duplicate(item.photos, normalized.sha256)
         if existing is not None:
             await session.commit()
@@ -327,9 +334,51 @@ async def _lock_photo_context(
     return photo, items
 
 
-async def move_photo(session: AsyncSession, photo_id: str, target_item_id: str) -> ItemPhoto:
-    photo, items = await _lock_photo_context(session, photo_id, target_item_id)
-    source, target = items[photo.item_id], items[target_item_id]
+def _require_photo_source(photo: ItemPhoto, expected_item_id: str | None) -> None:
+    if expected_item_id is not None and photo.item_id != expected_item_id:
+        raise PhotoConflictError("Фото уже перенесли в другую карточку")
+
+
+async def move_photo(
+    session: AsyncSession, photo_id: str, target_item_id: str, *,
+    expected_item_id: str | None = None, expected_account_id: int | None = None,
+    create_for_user: int | None = None,
+) -> ItemPhoto:
+    await begin_immediate_if_sqlite(session)
+    target_exists = create_for_user is None or await session.get(Item, target_item_id) is not None
+    photo, items = await _lock_photo_context(session, photo_id, target_item_id if target_exists else None)
+    source = items[photo.item_id]
+    require_item_account(source, expected_account_id)
+    if expected_item_id is not None and source.id != expected_item_id and source.id != target_item_id:
+        _require_photo_source(photo, expected_item_id)
+
+    if not target_exists:
+        account = await session.get(OzonAccount, expected_account_id) if expected_account_id is not None else None
+        profile = await session.get(CategoryProfile, source.category_code)
+        if account is None or profile is None:
+            raise PhotoConflictError("Не удалось определить кабинет или категорию новой карточки")
+        target = Item(
+            id=target_item_id, category_code=source.category_code,
+            created_by=create_for_user, photos=[], book_details=None,
+            listings=[OzonListing(account_id=account.id, ozon_status="draft")],
+        )
+        session.add(target)
+        await session.flush()
+        reevaluate_item_soft_validations(target, profile, account)
+    else:
+        target = items[target_item_id]
+        require_item_account(target, expected_account_id)
+        if create_for_user is not None and (target.created_by != create_for_user or source.id != target.id):
+            raise PhotoConflictError("Идентификатор новой карточки уже используется")
+
+    if expected_account_id is not None and not any(
+        listing.account_id == expected_account_id
+        and listing.ozon_status == "draft"
+        and listing.ozon_product_id is None
+        for listing in target.listings
+    ):
+        raise PhotoConflictError("Фото можно перенести только в черновик")
+
     if source.id != target.id:
         if _find_duplicate(target.photos, photo.sha256):
             raise PhotoConflictError("Такое фото уже есть в карточке назначения")
@@ -346,9 +395,14 @@ async def move_photo(session: AsyncSession, photo_id: str, target_item_id: str) 
     return photo
 
 
-async def set_cover_photo(session: AsyncSession, photo_id: str) -> ItemPhoto:
+async def set_cover_photo(
+    session: AsyncSession, photo_id: str, *,
+    expected_item_id: str | None = None, expected_account_id: int | None = None,
+) -> ItemPhoto:
     photo, items = await _lock_photo_context(session, photo_id)
+    _require_photo_source(photo, expected_item_id)
     item = items[photo.item_id]
+    require_item_account(item, expected_account_id)
     if not photo.is_cover:
         for entry in item.photos:
             entry.is_cover = entry.id == photo.id
@@ -372,9 +426,14 @@ def resolve_photo_file(data_dir: Path, photo: ItemPhoto, variant: PhotoVariant) 
     return path if path.resolve() == path else None
 
 
-async def delete_photo(session: AsyncSession, data_dir: Path, photo_id: str) -> None:
+async def delete_photo(
+    session: AsyncSession, data_dir: Path, photo_id: str, *,
+    expected_item_id: str | None = None, expected_account_id: int | None = None,
+) -> None:
     photo, items = await _lock_photo_context(session, photo_id)
+    _require_photo_source(photo, expected_item_id)
     item = items[photo.item_id]
+    require_item_account(item, expected_account_id)
     path = resolve_photo_file(data_dir, photo, "orig")
     await _update_photo_state(
         session, item, list(item.photos), [entry for entry in item.photos if entry.id != photo.id],

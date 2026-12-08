@@ -1,0 +1,275 @@
+import { useEffect, useState } from "react";
+import type { Account, Category, Schema } from "../settings/shared";
+import { message, useDraft } from "./draft";
+import { Photos } from "./Photos";
+
+const input = "mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-base font-normal text-slate-950 aria-[invalid=true]:border-red-600 aria-[invalid=true]:bg-red-50";
+const panel = "space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5";
+const chip = "min-h-11 rounded-full border border-slate-300 bg-white px-3 text-sm font-medium hover:border-blue-500 aria-pressed:border-blue-600 aria-pressed:bg-blue-50 aria-pressed:text-blue-900";
+const largestInteger = 2147483647;
+const labels: Record<string, string> = { BK: "Книга", MG: "Журнал", VN: "Винил", CS: "Кассета", CD: "Диск" };
+const angles: Record<string, string> = {
+  BK: "Обложка, титульный лист, штрихкод и заметные дефекты.",
+  MG: "Обложка, выходные данные с номером выпуска и заметные дефекты.",
+  VN: "Конверт с обеих сторон, этикетки пластинки и заметные дефекты.",
+  CS: "Вкладыш, обе стороны кассеты и заметные дефекты.",
+  CD: "Обложка, оборот коробки, маркировка диска и заметные дефекты.",
+};
+const measurements = [
+  ["length_mm", "Длина, мм"], ["width_mm", "Ширина, мм"],
+  ["height_mm", "Высота, мм"], ["weight_g", "Вес, г"],
+] as const;
+
+function NumberField({ label, value, minimum = 1, onChange }: {
+  label: string;
+  value?: number | null;
+  minimum?: number;
+  onChange: (value: number | null) => void;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const number = editing ? Number(editing) : null;
+  const invalid = number != null && (number < minimum || number > largestInteger);
+  return <label className="block min-w-0 text-sm font-medium text-slate-700">
+    {label}
+    <input className={input} inputMode="numeric" value={editing ?? value ?? ""} placeholder="—"
+      aria-invalid={invalid} onBlur={() => setEditing(null)} onChange={(event) => {
+        const raw = event.currentTarget.value;
+        if (!/^\d{0,10}$/.test(raw)) return;
+        setEditing(raw);
+        if (!raw) onChange(null);
+        else if (Number(raw) >= minimum && Number(raw) <= largestInteger) onChange(Number(raw));
+      }} />
+    {invalid && <span role="alert" className="mt-1 block text-xs font-normal text-red-800">
+      {number < minimum ? `Минимум — ${minimum}` : `Максимум — ${largestInteger}`}
+    </span>}
+  </label>;
+}
+
+export function NewItem({ account, categories, employeeId, visible, onSettings, onBusy }: {
+  account: Account;
+  categories: Category[];
+  employeeId: number;
+  visible: boolean;
+  onSettings: () => void;
+  onBusy: (busy: boolean) => void;
+}) {
+  const editor = useDraft(employeeId, account.id, visible);
+  const [mediaPending, setMediaPending] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
+  useEffect(() => onBusy(mediaPending || finishing), [onBusy, mediaPending, finishing]);
+  useEffect(() => () => onBusy(false), [onBusy]);
+  const values = { ...editor.draft.snapshot, ...editor.item, ...editor.draft.pending };
+  const category = categories.find(({ category_code }) => category_code === (values.category_code ?? "BK")) ?? categories[0];
+  const hasPages = ["BK", "MG"].includes(category?.category_code ?? "");
+  const photos = editor.item?.photos ?? [];
+  const unavailable = editor.loadMissing || editor.saveMissing || editor.saveTransferred;
+  const locked = editor.loading || !!editor.loadError || editor.conflict || unavailable || finishing;
+  const isBundle = values.is_bundle ?? false;
+  const count = values.bundle_count ?? 1;
+  const pageText = editor.draft.pagesText ?? (editor.item?.book_details?.pages_breakdown_json ?? []).join(" + ");
+  const pages = pageText.match(/\d+/g)?.map(Number) ?? [];
+  const total = pages.reduce((sum, entry) => sum + entry, 0);
+  const validPages = /^\s*(?:\d+(?:\s*\+\s*\d+)*\s*\+?\s*)?$/.test(pageText) && total <= largestInteger;
+  const chips = values.defect_chips_json ?? [];
+  const sizes = category?.size_presets_json ?? [];
+  const prices = category?.price_presets_json ?? [];
+  const price = values.price;
+  const overrides = account.profile_overrides_json?.[category?.category_code ?? ""];
+  const priceSetting = <K extends "price_min" | "price_max" | "price_must_end_with">(key: K): Category[K] =>
+    overrides && Object.hasOwn(overrides, key) ? overrides[key] as Category[K] : category?.[key];
+  const min = priceSetting("price_min");
+  const max = priceSetting("price_max");
+  const ending = priceSetting("price_must_end_with");
+  const priceHints: string[] = [];
+  if (price != null) {
+    if (min != null && price < min) priceHints.push(`Рекомендуемая цена от ${min} ₽.`);
+    if (max != null && price > max) priceHints.push(`Рекомендуемая цена до ${max} ₽.`);
+    if (ending && !String(price).endsWith(ending)) priceHints.push(`Рекомендуем окончание на ${ending}.`);
+  }
+
+  function editPages(text: string) {
+    const entries = text.match(/\d+/g)?.map(Number) ?? [];
+    const sum = entries.reduce((result, value) => result + value, 0);
+    if (!/^\s*(?:\d+(?:\s*\+\s*\d+)*\s*\+?\s*)?$/.test(text) || sum > largestInteger) {
+      editor.edit({}, text);
+      return;
+    }
+    editor.edit({ pages_breakdown_json: entries.length ? entries : null, pages: entries.length ? sum : null }, text);
+  }
+
+  async function finish(recognize: boolean) {
+    setFinishing(true);
+    setActionError("");
+    setNotice("");
+    try {
+      await editor.next(recognize);
+      setNotice(recognize ? "Карточка поставлена в очередь распознавания." : "Черновик сохранён.");
+      window.scrollTo(0, 0);
+    } catch (error) {
+      setActionError(message(error));
+    } finally {
+      setFinishing(false);
+    }
+  }
+
+  function applySize(preset: Schema["SizePreset"]) {
+    const { length_mm, width_mm, height_mm, weight_g } = preset;
+    editor.edit({ length_mm, width_mm, height_mm, ...(weight_g == null ? {} : { weight_g }) });
+  }
+
+  const canFinish = !locked && !mediaPending && (!isBundle || !hasPages || validPages)
+    && Boolean(editor.draft.id || editor.draft.createId || Object.keys(editor.draft.pending).length);
+  const hasStoredPages = Boolean(
+    editor.draft.pagesText
+    || editor.draft.pending.pages_breakdown_json?.length
+    || editor.item?.book_details?.pages_breakdown_json?.length,
+  );
+
+  function changeCategory(nextCode: string) {
+    const clearPages = !["BK", "MG"].includes(nextCode) && hasStoredPages;
+    editor.edit(
+      { category_code: nextCode, ...(clearPages ? { pages_breakdown_json: null, pages: null } : {}) },
+      clearPages ? "" : editor.draft.pagesText,
+    );
+  }
+
+  function toggleBundle(bundled: boolean) {
+    if (bundled) {
+      editor.edit({ is_bundle: true, bundle_count: Math.max(count, 2) });
+      return;
+    }
+    editor.edit(
+      {
+        is_bundle: false,
+        bundle_count: 1,
+        ...(hasStoredPages ? { pages_breakdown_json: null, pages: null } : {}),
+      },
+      hasStoredPages ? "" : editor.draft.pagesText,
+    );
+  }
+
+  return <main data-intake className="mx-auto max-w-[42rem] px-3 pb-4 pt-4 sm:px-6 sm:pt-6">
+    <div className="mb-3 flex items-center justify-between gap-1.5">
+      <h1 className="text-[1.65rem] font-bold leading-tight tracking-tight">Новый товар</h1>
+      <button type="button" className={chip} onClick={onSettings}>Настройки</button>
+    </div>
+    {(notice || editor.staleNotice) && <p role="status" className="mb-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">
+      {notice || editor.staleNotice}
+    </p>}
+    {editor.loading && <p role="status" className="mb-3 text-sm">Загружаем черновик…</p>}
+    {editor.loadError && <div className="mb-3 flex flex-wrap items-center gap-2">
+      <p role="alert" className="text-sm text-red-800">{editor.loadError}</p>
+      {!editor.loadMissing && <button className={chip} type="button" onClick={editor.load}>Повторить загрузку черновика</button>}
+      {editor.loadMissing && <button className={chip} type="button" onClick={editor.detachAndSave}>
+        Сохранить как новую карточку
+      </button>}
+      <button className={chip} type="button" onClick={() => editor.reset()}>Начать новый черновик</button>
+    </div>}
+    {!editor.hasDraft && editor.recoveries.length > 0 && <details className="mb-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
+      <summary className="cursor-pointer font-medium">Черновики из других вкладок</summary>
+      <ul className="mt-2 space-y-2">
+        {editor.recoveries.map(({ key, draft }) => <li key={key}>
+          <button type="button" className={chip} onClick={() => editor.recover(key)}>
+            Открыть · {labels[draft.pending.category_code ?? draft.snapshot?.category_code ?? "BK"] ?? "Черновик"}
+            {draft.editedAt ? ` · ${new Date(draft.editedAt).toLocaleString("ru-RU")}` : ""}
+          </button>
+        </li>)}
+      </ul>
+    </details>}
+    {!category ? <p>Добавьте профиль категории в настройках.</p> : <>
+      <fieldset disabled={locked} className="grid min-w-0 gap-3">
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
+          <label htmlFor="intake-category" className="text-sm font-semibold">Категория</label>
+          <select id="intake-category" className="min-h-11 min-w-0 grow rounded-lg border border-slate-300 bg-white px-2 text-base"
+            value={category.category_code} onChange={(event) => changeCategory(event.target.value)}>
+            {categories.map((row) => <option value={row.category_code} key={row.category_code}>{labels[row.category_code] ?? row.display_name}</option>)}
+          </select>
+        </div>
+        <Photos key={editor.resetSeq} photos={photos} itemId={editor.item?.id} hint={angles[category.category_code] ?? "Снимите товар со всех сторон и отдельно покажите дефекты."}
+          limit={isBundle ? category.max_photos_bundle : category.max_photos_single} locked={locked}
+          upload={editor.upload} changePhoto={editor.changePhoto} movePhoto={editor.movePhoto}
+          photoTargets={editor.photoTargets} openMovedDraft={editor.openMovedDraft} onPending={setMediaPending} />
+        <section className={panel} aria-labelledby="intake-dimensions">
+          <h2 id="intake-dimensions" className="text-lg font-semibold">Габариты и вес</h2>
+          <p className="text-sm text-slate-600">{isBundle ? "Измерьте весь комплект без упаковки." : "Введите замеры без упаковки."}</p>
+          {sizes.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Пресеты размеров">
+            {sizes.map((preset, index) => <button type="button" className={chip}
+              key={index} onClick={() => applySize(preset)}>{preset.name}</button>)}
+          </div>}
+          <div className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4">
+            {measurements.map(([key, label]) => <NumberField key={key} label={label} value={values[key]}
+              onChange={(value) => editor.edit({ [key]: value })} />)}
+          </div>
+        </section>
+        <section className={panel} aria-labelledby="intake-price">
+          <h2 id="intake-price" className="text-lg font-semibold">Цена</h2>
+          <NumberField label="Цена, ₽" value={price} minimum={0} onChange={(value) => editor.edit({ price: value })} />
+          {prices.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Пресеты цены">
+            {prices.map((preset, index) => <button type="button" className={chip} key={index}
+              aria-pressed={preset === price} onClick={() => editor.edit({ price: preset })}>{preset} ₽</button>)}
+          </div>}
+          {priceHints.length > 0 && <p role="status" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{priceHints.join(" ")}</p>}
+        </section>
+        <section className={panel} aria-labelledby="intake-defects">
+          <h2 id="intake-defects" className="text-lg font-semibold">Дефекты</h2>
+          <div className="flex flex-wrap gap-2">
+            {[...new Set([...(category.defect_chips_json ?? []), ...chips])].map((defect) => <button type="button" key={defect} className={chip}
+              aria-pressed={chips.includes(defect)} onClick={() => editor.edit({
+                defect_chips_json: chips.includes(defect) ? chips.filter((value) => value !== defect) : [...chips, defect],
+              })}>{defect}</button>)}
+          </div>
+          <label className="block text-sm font-medium text-slate-700">Примечание о дефектах
+            <textarea className={`${input} py-2`} rows={2} placeholder="Например, надрыв на задней обложке"
+              value={values.defect_notes ?? ""} onChange={(event) => editor.edit({ defect_notes: event.target.value || null })} />
+          </label>
+        </section>
+        <section className={panel} aria-label="Комплект">
+          <label className="flex min-h-11 items-center justify-between gap-3 text-lg font-semibold">
+            <span>Комплект{isBundle ? ` (${count} шт.)` : ""}</span>
+            <input type="checkbox" role="switch" className="h-6 w-6 accent-blue-700" checked={isBundle}
+              onChange={(event) => toggleBundle(event.target.checked)} />
+          </label>
+          {isBundle && <>
+            <NumberField label="Количество, шт." value={count} minimum={2}
+              onChange={(value) => { if (value != null) editor.edit({ bundle_count: value }); }} />
+            {hasPages && <>
+              <label className="block text-sm font-medium text-slate-700">Страницы по томам
+                <input className={input} placeholder="128 + 96 + 112" value={pageText}
+                  aria-invalid={!validPages} aria-describedby="intake-pages-total" onChange={(event) => editPages(event.target.value)} />
+              </label>
+              <p id="intake-pages-total" role="status" className={validPages ? "text-sm text-slate-700" : "text-sm text-red-800"}>
+                {validPages ? `Всего страниц — ${total}` : "Укажите число страниц каждого тома через знак +."}
+              </p>
+            </>}
+          </>}
+        </section>
+      </fieldset>
+      <footer className="sticky bottom-0 z-[2] mt-3 space-y-2 border-t border-slate-200 bg-slate-50/95 pt-2.5 pb-[max(.5rem,env(safe-area-inset-bottom))] backdrop-blur">
+        {editor.storageError && <p role="alert" className="text-sm text-amber-900">Браузер не смог сохранить локальную копию правок.</p>}
+        {editor.saveError && <div className="flex flex-wrap items-center gap-2">
+          <p role="alert" className="text-sm text-red-800">{editor.saveError}</p>
+          {editor.saveMissing || editor.saveTransferred ? <>
+            <button type="button" className={chip} onClick={editor.detachAndSave}>Сохранить как новую карточку</button>
+            <button type="button" className={chip} onClick={() => editor.reset()}>Начать новый черновик</button>
+          </> : <button type="button" className={chip} onClick={() => void editor.saveChanges(editor.conflict)}>
+            {editor.conflict ? "Сохранить мои правки" : "Повторить сохранение"}
+          </button>}
+        </div>}
+        {actionError && <p role="alert" className="text-sm text-red-800">{actionError}</p>}
+        <div className="flex min-h-6 items-center justify-between gap-2 text-xs text-slate-600">
+          <span role="status">{editor.saving ? "Сохраняем…" : editor.saveError ? "Правки ожидают отправки"
+            : editor.item ? "Черновик сохранён" : "Черновик появится после первых правок"}</span>
+          {mediaPending && <span>Фото в очереди</span>}
+        </div>
+        <button type="button" className="min-h-12 w-full rounded-xl bg-blue-800 px-3 font-semibold text-white hover:bg-blue-900 disabled:bg-slate-300 disabled:text-slate-700"
+          disabled={!canFinish || !editor.item?.photos_hash} onClick={() => void finish(true)}>
+          {finishing ? "Сохраняем карточку…" : "Распознать и следующая"}
+        </button>
+        <button type="button" className="min-h-10 w-full rounded-lg px-3 text-sm font-medium text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+          disabled={!canFinish} onClick={() => void finish(false)}>Сохранить и следующая</button>
+      </footer>
+    </>}
+  </main>;
+}

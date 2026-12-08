@@ -9,6 +9,7 @@ from collections.abc import AsyncIterator
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import AsyncMock
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -198,6 +199,95 @@ async def test_move_and_remove_photo_cancel_only_stale_jobs_and_keep_files_until
     assert [p["id"] for p in view["photos"] if p["is_cover"]] == [target_cover["id"]]
 
 
+async def test_draft_creation_replays_the_same_id_and_never_resurrects_trash(studio):
+    client, settings, user_id, account_id = studio
+    await login(client, settings, user_id)
+    draft_id = str(uuid4())
+    body = {"account_id": account_id, "draft_id": draft_id}
+    path = f"/api/items/{draft_id}"
+
+    responses = await asyncio.gather(*(client.post("/api/items", json=body) for _ in range(2)))
+    assert [response.status_code for response in responses] == [201, 201]
+    assert [response.json()["id"] for response in responses] == [draft_id, draft_id]
+    saved = await client.patch(path, json={"base_version": 1, "dirty_fields": {"price": 314}})
+    assert saved.status_code == 200
+    replay = await client.post("/api/items", json=body)
+    assert replay.status_code == 201 and replay.json()["price"] == 314
+
+    assert (await client.delete(path)).status_code == 204
+    assert (await client.post("/api/items", json=body)).status_code == 404
+    assert (await client.get(path)).status_code == 404
+
+
+async def test_stale_intake_cannot_change_a_transferred_draft(studio, db_env):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    async with factory() as session:
+        target = OzonAccount(
+            code="TT", name="Второй тестовый кабинет", is_test=True,
+            client_id_env="OZON_TEST_CLIENT_ID", api_key_env="OZON_TEST_API_KEY",
+        )
+        session.add(target)
+        await session.flush()
+        target_id = target.id
+        await session.commit()
+
+    await login(client, settings, user_id)
+    body = {"account_id": account_id, "draft_id": str(uuid4())}
+    draft = (await client.post("/api/items", json=body)).json()
+    path = f"/api/items/{draft['id']}"
+    photo = (await upload(client, draft["id"], picture())).json()
+    assert (await client.post(f"{path}/transfer", json={"target_account_id": target_id})).status_code == 200
+    query = {"expected_account_id": account_id}
+    responses = [
+        await client.post("/api/items", json=body),
+        await client.patch(path, params=query, json={"base_version": draft["version"], "dirty_fields": {"price": 314}}),
+        await client.post(f"{path}/recognize", params=query),
+        await client.post(f"{path}/photos", params=query, files={"file": ("sample.jpg", picture("blue"))}),
+        await client.put(f"/api/photos/{photo['id']}/cover", params=query),
+        await client.delete(f"/api/photos/{photo['id']}", params=query),
+    ]
+    assert [response.status_code for response in responses] == [409] * len(responses)
+    assert all(response.json()["detail"]["reason"] == "account_changed" for response in responses)
+    detail = (await client.get(path)).json()
+    assert detail["listings"][0]["account_id"] == target_id
+    assert detail["price"] is None and [entry["id"] for entry in detail["photos"]] == [photo["id"]]
+
+
+async def test_intake_move_creates_target_atomically_and_can_be_retried(studio):
+    client, settings, user_id, account_id = studio
+    await login(client, settings, user_id)
+    source = (await create_draft(client, account_id))["id"]
+    existing = (await create_draft(client, account_id))["id"]
+    photo = (await upload(client, source, picture())).json()
+    cover = (await upload(client, source, picture("green"))).json()
+    path = f"/api/photos/{photo['id']}"
+    params = {"expected_account_id": account_id, "expected_item_id": source}
+    new_id = str(uuid4())
+    body = {"target_item_id": new_id, "create_target": True}
+
+    conflict = await client.post(f"{path}/move", params={**params, "expected_item_id": existing}, json=body)
+    assert conflict.status_code == 409
+    assert (await client.get(f"/api/items/{new_id}")).status_code == 404
+    first = await client.post(f"{path}/move", params=params, json=body)
+    retry = await client.post(f"{path}/move", params=params, json=body)
+    assert first.status_code == retry.status_code == 200
+    assert first.json() == retry.json()
+    assert first.json()["item_id"] == new_id and first.json()["is_cover"]
+    target = (await client.get(f"/api/items/{new_id}")).json()
+    assert target["created_by"] == user_id and target["listings"][0]["account_id"] == account_id
+    after = (await client.get(f"/api/items/{source}")).json()
+    assert after["photos"] == [{**cover, "is_cover": True}]
+
+    assert (await client.delete(path, params=params)).status_code == 409
+    assert (await client.post(
+        f"{path}/move", params={**params, "expected_item_id": new_id}, json={"target_item_id": existing},
+    )).status_code == 200
+    drafts = await client.get("/api/items", params={"account_id": account_id, "draft_only": True})
+    assert {row["id"] for row in drafts.json()} == {source, existing, new_id}
+    assert (await client.get(f"/api/items/{existing}")).json()["photos"][0]["id"] == photo["id"]
+
+
 async def test_invalid_images_limits_and_move_conflict_leave_card_unchanged(studio, db_env):
     client, settings, user_id, account_id = studio
     _, factory, _ = db_env
@@ -206,6 +296,8 @@ async def test_invalid_images_limits_and_move_conflict_leave_card_unchanged(stud
     target = (await create_draft(client, account_id))["id"]
     assert (await client.post(f"/api/items/{source}/recognize")).status_code == 422
     assert (await upload(client, source, b"not a photo")).status_code == 422
+    missing_upload = await upload(client, "00000000-0000-0000-0000-000000000000", picture())
+    assert missing_upload.status_code == 404 and missing_upload.json()["detail"] == "Карточка не найдена"
     assert list((settings.data_dir / "tmp_uploads").iterdir()) == []
 
     data = picture()

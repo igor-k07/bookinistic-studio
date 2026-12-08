@@ -7,7 +7,7 @@ from typing import Literal
 
 from backend.db.models import Item
 
-ConflictReason = Literal["field_conflict", "ozon_in_flight", "invalid_base_version"]
+ConflictReason = Literal["field_conflict", "ozon_in_flight", "invalid_base_version", "account_changed"]
 WorkerDiscardReason = Literal["item_deleted_or_missing", "stale_photos_hash", "recognition_job_inactive"]
 
 ITEM_EDITABLE_FIELDS: frozenset[str] = frozenset(

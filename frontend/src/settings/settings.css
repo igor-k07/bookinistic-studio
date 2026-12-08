@@ -178,3 +178,17 @@
   .inline-form > .settings-field { flex: 1 1 100%; }
   .attribute-list strong { max-width: 84px; }
 }
+
+.intake-account {
+  background: var(--account-accent);
+  color: var(--account-contrast);
+}
+
+.settings-sidebar .intake-entry {
+  margin-bottom: 12px;
+  background: #253e8b;
+  color: white;
+  text-align: center;
+}
+
+.settings-sidebar .intake-entry:hover { background: #1d3273; }
