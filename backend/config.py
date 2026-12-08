@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     # Адаптер ИИ (Vision + LLM, OpenAI-совместимый формат)
     ai_provider: str = "openai_compatible"
     ai_api_key: str = ""
-    ai_model: str = "gemini-2.5-flash"
+    ai_model: str = "gemini-3.1-flash-lite"
     ai_base_url: str = ""
     ai_proxy_url: str = ""
     ai_daily_request_limit: int = 200

@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from backend.config import Settings
-from backend.db.models import BackgroundJob, utcnow
+from backend.db.models import BackgroundJob, Item, utcnow
 from backend.main import create_app
 from backend.services.worker import (
     BackgroundWorker,
@@ -295,6 +295,51 @@ async def test_worker_lifecycle_duplicate_guard_error_and_cancellation(
             await worker.stop()
     finally:
         await engine.dispose()
+
+
+@pytest.mark.parametrize("limit", [1, 2])
+async def test_worker_limits_recognition_without_blocking_ozon(db_env: DbEnv, limit: int) -> None:
+    _, factory, _ = db_env
+    async with factory.begin() as session:
+        for _ in range(3):
+            item = Item(category_code="BK")
+            session.add(item)
+            await session.flush()
+            await enqueue_job(session, job_type="recognize_item", item_id=item.id)
+        await enqueue_job(session, job_type="ozon_poll_task")
+
+    recognition_jobs = []
+    initial_batch_started = asyncio.Event()
+    all_recognition_started = asyncio.Event()
+    ozon_started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def recognize(ctx: JobExecutionContext) -> None:
+        recognition_jobs.append(ctx.job_id)
+        if len(recognition_jobs) == limit:
+            initial_batch_started.set()
+        if len(recognition_jobs) == 3:
+            all_recognition_started.set()
+        await release.wait()
+
+    async def poll_ozon(_: JobExecutionContext) -> None:
+        ozon_started.set()
+
+    worker = BackgroundWorker(
+        factory,
+        settings=Settings(_env_file=None, ai_max_concurrent_jobs=limit),
+        handlers={"recognize_item": recognize, "ozon_poll_task": poll_ozon},
+    )
+    await worker.start()
+    try:
+        await asyncio.wait_for(initial_batch_started.wait(), timeout=3)
+        await asyncio.wait_for(ozon_started.wait(), timeout=3)
+        assert len(recognition_jobs) == limit
+        release.set()
+        await asyncio.wait_for(all_recognition_started.wait(), timeout=3)
+    finally:
+        release.set()
+        await worker.stop()
 
 
 async def test_worker_preserves_external_cancellation_during_execution(
