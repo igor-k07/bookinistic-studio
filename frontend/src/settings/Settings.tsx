@@ -5,10 +5,12 @@ import { CategoryForm } from "./Categories";
 import { Pools } from "./Pools";
 import { Field, request } from "./shared";
 import type { Account, Category, Schema } from "./shared";
+import { Catalog } from "../catalog/Catalog";
 import { NewItem } from "../intake/NewItem";
 import "./settings.css";
 
 const sections = [
+  ["catalog", "Каталог", ""],
   ["accounts", "Кабинеты Ozon", "Реквизиты, цвет шапки и параметры выгрузки"],
   ["categories", "Профили категорий", "Поля, шаблоны, цены, размеры и дефекты"],
   ["pools", "Пулы артикулов", "Бронирование номеров и сводка смены для Excel"],
@@ -171,16 +173,17 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
           <button className="secondary" type="button" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>Повторить</button>
         </div> : !accounts ? <p role="status">Загружаем настройки…</p> : <>
           <div className="settings-heading">
-            <div><h2>{adding ? "Новый кабинет" : title}</h2><p>{description}</p></div>
+            <div><h2>{adding ? "Новый кабинет" : title}</h2>{description && <p>{description}</p>}</div>
             {section === "accounts" && !adding && admin && accounts.length < 4
               && <button type="button" className="secondary" onClick={() => setAdding(true)}>+ Кабинет</button>}
           </div>
-          {section !== "accounts" && category && <div className="section-filter">
+          {(section === "categories" || section === "pools") && category && <div className="section-filter">
             <Field label="Категория"><select value={category.category_code}
               onChange={(event) => setLocation({ ...location, categoryCode: event.target.value })}>
               {categories.map((row) => <option key={row.category_code} value={row.category_code}>{row.display_name} · {row.category_code}</option>)}
             </select></Field>
           </div>}
+          {section === "catalog" && active && <Catalog key={active.id} accountId={active.id} employeeId={employee.id} />}
           {section === "accounts" && (adding || active) && <AccountForm
             key={adding ? "new" : active?.id} account={adding ? null : active ?? null}
             accounts={accounts} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />}
@@ -188,7 +191,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
             onSaved={(saved) => setCategories((rows) => rows.map((row) => row.category_code === saved.category_code ? saved : row))} />}
           {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category} />}
           {section !== "categories" && !active && !adding && <p className="settings-panel">Добавьте кабинет Ozon.</p>}
-          {section !== "accounts" && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}
+          {(section === "categories" || section === "pools") && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}
         </>}
       </main>
     </div>}

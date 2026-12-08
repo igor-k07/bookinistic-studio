@@ -4,6 +4,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from copy import deepcopy
+from dataclasses import replace
 from datetime import datetime, timezone
 
 import httpx
@@ -26,7 +27,7 @@ from backend.services.ozon_client import (
 )
 from backend.services.ozon_sku_check import OzonSkuChecker
 from backend.services.ozon_sync import (
-    CatalogProduct, CatalogSyncResult, batches, importer, read_photo_observation, sync_catalog,
+    CatalogProduct, CatalogSyncResult, batches, check_photos, importer, read_photo_observation, sync_catalog,
 )
 from backend.services.templates import build_annotation, rebuild_item_texts
 from backend.services.worker import BackgroundWorker, JobExecutionContext, cancel_job, enqueue_job
@@ -580,9 +581,10 @@ def mock_catalog(monkeypatch):
             path = request.url.path
             if path == "/v3/product/list":
                 items = [
-                    {"product_id": key, "offer_id": info["offer_id"], "archived": False}
+                    {"product_id": key, "offer_id": info["offer_id"], "archived": info["is_archived"]}
                     for key, info in info_by_id.items()
-                ] if payload["filter"]["visibility"] == "ALL" else []
+                    if info["is_archived"] == (payload["filter"]["visibility"] == "ARCHIVED")
+                ]
                 return httpx.Response(200, json={"result": {"items": items, "last_id": ""}})
             if path == "/v3/product/info/list":
                 info_requests.append(payload["product_id"])
@@ -646,8 +648,8 @@ async def test_catalog_cancelled_between_committed_batches(catalog_context, cata
     cancellation_committed = asyncio.Event()
     save_products = importer.save_products
 
-    async def cancel_after_first_batch(context, products, *args):
-        await save_products(context, products, *args)
+    async def cancel_after_first_batch(context, products, *args, **kwargs):
+        await save_products(context, products, *args, **kwargs)
         if products[0].product_id == first_id:
             # The next batch starts only after the real save and this cancellation commit.
             async with factory() as session:
@@ -1064,3 +1066,282 @@ async def test_test_account_import_via_cli_and_app_worker(db_env, monkeypatch, t
             assert rows[archived].restore_stage == "unarchived"
     assert any(path.endswith("/values") and payload["attribute_id"] == 22405 for path, payload in calls)
     assert not (tmp_path / "uploads").exists()
+
+
+async def test_quick_sync_fetches_only_new_archive_details_and_preserves_restore(
+    catalog_context, catalog_books, mock_catalog, monkeypatch,
+):
+    ctx = replace(catalog_context, payload={"mode": "quick"})
+    products = deepcopy(catalog_books[:2])
+    active, archived = (info for info, _ in products)
+    archived["is_archived"] = True
+    existing_archive_id = archived["id"]
+    factory = ctx.session_factory
+    archive_item = Item(title="Уже импортирована", workflow_status="archived")
+    restore_item = Item(title="Локальный черновик восстановления", workflow_status="review", price=775)
+
+    async with factory() as session:
+        session.add_all([
+            OzonListing(item=archive_item, account_id=ctx.account_id, ozon_product_id=existing_archive_id,
+                        offer_id=archived["offer_id"], ozon_status="archived"),
+            OzonListing(item=restore_item, account_id=ctx.account_id, ozon_product_id=active["id"],
+                        offer_id=active["offer_id"], ozon_status="archived", restore_stage="unarchived"),
+        ])
+        await session.commit()
+
+    new_info, new_attrs = deepcopy(products[1])
+    new_id = new_info["id"] + 100
+    new_info.update(id=new_id, offer_id="TSBK00100")
+    new_attrs.update(id=new_id, offer_id="TSBK00100")
+    info_requests = mock_catalog([*products, (new_info, new_attrs)])
+    attribute_requests = []
+    original = OzonClient.product_attributes
+
+    async def record_attributes(client, product_ids, visibility):
+        attribute_requests.extend(product_ids)
+        return await original(client, product_ids, visibility)
+
+    monkeypatch.setattr(OzonClient, "product_attributes", record_attributes)
+    for expected_archive_ids in ([new_id], []):
+        result = await sync_catalog(ctx)
+        assert result.added == len(expected_archive_ids)
+        assert result.skipped == 1
+        assert info_requests[-1] == [active["id"], *expected_archive_ids]
+        assert attribute_requests == [active["id"], *expected_archive_ids]
+        attribute_requests.clear()
+
+    async with factory() as session:
+        saved = await session.get(Item, restore_item.id)
+        assert (saved.title, saved.workflow_status, saved.price) == (restore_item.title, "review", 775)
+        listings = {row.ozon_product_id: row for row in await session.scalars(select(OzonListing))}
+        assert listings[existing_archive_id].synced_at is None
+        assert listings[new_id].ozon_status == "archived"
+        assert listings[active["id"]].restore_stage == "unarchived"
+
+
+async def test_point_photo_check_reads_one_product_and_persists_only_complete_observations(
+    catalog_context, catalog_books, mock_catalog,
+):
+    ctx = catalog_context
+    info, details = deepcopy(catalog_books[0])
+    cover, back = "https://ir.ozone.ru/cover.jpg", "https://ir.ozone.ru/back.jpg"
+    info["primary_image"] = [cover]
+    info_requests = mock_catalog([(info, details)])
+    factory = ctx.session_factory
+
+    item = Item(workflow_status="ozon_needs_photos")
+    listing = OzonListing(
+        item=item, account_id=ctx.account_id, ozon_product_id=info["id"], ozon_status="active",
+        last_pushed_template_url="https://shop.example/template.jpg",
+    )
+    async with factory() as session:
+        session.add(listing)
+        await session.commit()
+
+    for images, outcome, status in (
+        ([], "checked", "ozon_needs_photos"),
+        ([cover], "checked", "ozon_needs_photos"),
+        (None, "incomplete", "ozon_needs_photos"),
+        ([back], "checked", "ready"),
+    ):
+        info["images"] = images
+        assert await check_photos(factory, ctx.settings, item.id, ctx.account_id) == outcome
+        async with factory() as session:
+            current = await session.get(Item, item.id)
+            saved = await session.get(OzonListing, listing.id)
+            urls = list(await session.scalars(select(ItemPhoto.remote_url)
+                        .where(ItemPhoto.item_id == item.id).order_by(ItemPhoto.sort_order)))
+            assert saved.last_pushed_template_cdn_url == cover
+            assert current.workflow_status == status
+            assert saved.has_live_photos == (status == "ready")
+            assert urls == ([cover, back] if status == "ready" else [cover])
+
+    assert info_requests == [[info["id"]]] * 4
+    assert await check_photos(factory, ctx.settings, item.id, ctx.account_id) == "unavailable"
+    assert len(info_requests) == 4
+
+
+async def test_quick_sync_skips_dictionary_search_for_cached_values_and_resolves_new(
+    catalog_context, catalog_books, monkeypatch,
+):
+    ctx = replace(catalog_context, payload={"mode": "quick"})
+    factory = ctx.session_factory
+    info, details = deepcopy(catalog_books[0])
+    pair = (details["description_category_id"], details["type_id"])
+    cached_value = {"dictionary_value_id": 1001, "value": "Кэшированный автор"}
+    new_value = {"dictionary_value_id": 1002, "value": "Новый автор"}
+    details["attributes"] = [{"id": 105, "values": [cached_value, new_value]}]
+
+    async with factory() as session:
+        session.add(OzonDictionaryCache(
+            ozon_category_id=pair[0], ozon_type_id=pair[1], attribute_id=105,
+            dictionary_value_id=1001, value_text="Кэшированный автор",
+            normalized_text="кэшированный автор", used_in_shop=True, has_picture=True,
+        ))
+        await session.commit()
+
+    search_queries = []
+    products = {info["id"]: (info, details)}
+
+    def handle(request):
+        path = request.url.path
+        payload = json.loads(request.content)
+        if path == "/v3/product/list":
+            items = [
+                {"product_id": row["id"], "offer_id": row["offer_id"], "archived": False}
+                for row, _ in products.values()
+            ]
+            return httpx.Response(200, json={"result": {
+                "items": items if payload["filter"]["visibility"] == "ALL" else [], "last_id": "",
+            }})
+        if path == "/v3/product/info/list":
+            return httpx.Response(200, json={"items": [products[pid][0] for pid in payload["product_id"]]})
+        if path == "/v4/product/info/attributes":
+            return httpx.Response(200, json={"result": [
+                products[pid][1] for pid in payload["filter"]["product_id"]
+            ]})
+        if path == "/v1/description-category/attribute/values/search":
+            search_queries.append((payload["attribute_id"], payload["value"]))
+            return httpx.Response(200, json={"result": [
+                {"id": 1002, "value": "Новый автор", "picture": "https://example.test/p.jpg"},
+            ]})
+        pytest.fail(f"Unexpected Ozon request: {path}")
+
+    @asynccontextmanager
+    async def for_account(account, settings):
+        async with mock_client(handle) as http:
+            yield OzonClient(http)
+
+    monkeypatch.setattr(OzonClient, "for_account", for_account)
+
+    result = await sync_catalog(ctx)
+    assert result.added == 1
+    assert search_queries == [(105, "Новый автор")]
+
+    # Second quick sync must not query /values/search for either cached value.
+    search_queries.clear()
+    result2 = await sync_catalog(ctx)
+    assert result2.refreshed == 1
+    assert search_queries == []
+
+    async with factory() as session:
+        cached_row = await session.get(OzonDictionaryCache, (*pair, 105, 1001))
+        new_row = await session.get(OzonDictionaryCache, (*pair, 105, 1002))
+        assert cached_row is not None and cached_row.has_picture is True and cached_row.used_in_shop is True
+        assert new_row is not None and new_row.has_picture is True and new_row.used_in_shop is True
+
+    # An explicit picture in a later batch must override an earlier decision to reuse the DB flag.
+    later_info, later_details = deepcopy((info, details))
+    later_info.update(id=info["id"] + 1, offer_id="TSBK00100")
+    later_details.update(id=later_info["id"], offer_id=later_info["offer_id"])
+    later_details["attributes"][0]["values"][0]["picture"] = ""
+    products[later_info["id"]] = later_info, later_details
+    monkeypatch.setattr(importer, "_CATALOG_BATCH_SIZE", 1)
+
+    result3 = await sync_catalog(ctx)
+    assert (result3.added, result3.refreshed) == (1, 1)
+    assert search_queries == []
+    async with factory() as session:
+        cached_row = await session.get(OzonDictionaryCache, (*pair, 105, 1001))
+        assert cached_row is not None and cached_row.has_picture is False
+
+
+async def test_quick_sync_known_archived_without_attributes_count_and_new_archive_retry(
+    catalog_context, catalog_books, monkeypatch,
+):
+    ctx = replace(catalog_context, payload={"mode": "quick"})
+    factory = ctx.session_factory
+    known_info, known_details = deepcopy(catalog_books[0])
+    known_info["is_archived"] = True
+    new_info, new_details = deepcopy(catalog_books[1])
+    new_info["is_archived"] = True
+
+    async with factory() as session:
+        item = Item(title="Была активна", workflow_status="ready")
+        session.add(OzonListing(
+            item=item, account_id=ctx.account_id, ozon_product_id=known_info["id"],
+            offer_id=known_info["offer_id"], ozon_status="active",
+        ))
+        await session.commit()
+
+    return_new_attrs = False
+    attr_calls = []
+
+    def handle(request):
+        path = request.url.path
+        payload = json.loads(request.content)
+        if path == "/v3/product/list":
+            items = [
+                {"product_id": row["id"], "offer_id": row["offer_id"], "archived": True}
+                for row in (known_info, new_info)
+            ] if payload["filter"]["visibility"] == "ARCHIVED" else []
+            return httpx.Response(200, json={"result": {"items": items, "last_id": ""}})
+        if path == "/v3/product/info/list":
+            by_id = {known_info["id"]: known_info, new_info["id"]: new_info}
+            return httpx.Response(200, json={"items": [by_id[pid] for pid in payload["product_id"]]})
+        if path == "/v4/product/info/attributes":
+            attr_calls.append((payload["filter"]["visibility"], payload["filter"]["product_id"]))
+            if return_new_attrs and new_info["id"] in payload["filter"]["product_id"]:
+                return httpx.Response(200, json={"result": [new_details]})
+            return httpx.Response(200, json={"result": []})
+        if path == "/v1/description-category/attribute/values/search":
+            return httpx.Response(200, json={"result": []})
+        pytest.fail(f"Unexpected Ozon request: {path}")
+
+    @asynccontextmanager
+    async def for_account(account, settings):
+        async with mock_client(handle) as http:
+            yield OzonClient(http)
+
+    monkeypatch.setattr(OzonClient, "for_account", for_account)
+
+    # First quick sync: known active->archived refreshes cleanly without counting without_attributes;
+    # brand-new archived without details is skipped so it retries next time.
+    first = await sync_catalog(ctx)
+    assert (first.added, first.refreshed, first.skipped, first.without_attributes) == (0, 1, 1, 1)
+    assert all(known_info["id"] not in pids for _, pids in attr_calls)
+
+    # Second quick sync: known archived is now stable_archive (bypassed); new archive gets details and imports.
+    return_new_attrs = True
+    attr_calls.clear()
+    second = await sync_catalog(ctx)
+    assert (second.added, second.refreshed, second.skipped, second.without_attributes) == (1, 0, 0, 0)
+    assert attr_calls == [("ALL", [new_info["id"]])]
+
+
+async def test_quick_sync_skips_item_modified_concurrently(
+    catalog_context, catalog_books, mock_catalog, monkeypatch,
+):
+    ctx = replace(catalog_context, payload={"mode": "quick"})
+    factory = ctx.session_factory
+    info, details = deepcopy(catalog_books[0])
+    info["primary_image"] = ["https://ir.ozone.ru/a.jpg"]
+    info["images"] = ["https://ir.ozone.ru/b.jpg"]
+    mock_catalog([(info, details)])
+
+    async with factory() as session:
+        item = Item(title="Книга", workflow_status="ozon_needs_photos")
+        listing = OzonListing(
+            item=item, account_id=ctx.account_id, ozon_product_id=info["id"],
+            offer_id=info["offer_id"], ozon_status="active",
+        )
+        session.add(item)
+        await session.commit()
+        item_id = item.id
+
+    original_save = importer.save_products
+
+    async def bump_version_before_save(*args, **kwargs):
+        async with factory() as writer:
+            locked = await writer.get(Item, item_id)
+            locked.version += 1
+            await writer.commit()
+        return await original_save(*args, **kwargs)
+
+    monkeypatch.setattr(importer, "save_products", bump_version_before_save)
+
+    result = await sync_catalog(ctx)
+    assert (result.added, result.refreshed, result.skipped) == (0, 0, 1)
+    async with factory() as session:
+        saved = await session.get(Item, item_id)
+        assert saved.workflow_status == "ozon_needs_photos"

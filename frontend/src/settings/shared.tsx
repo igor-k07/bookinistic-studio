@@ -7,7 +7,11 @@ export type Account = Schema["AccountResponse"];
 export type Category = Schema["CategoryResponse"];
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/settings${path}`, options);
+  return apiRequest<T>(`/api/settings${path}`, options);
+}
+
+export async function apiRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(path, options);
   const data = await response.json().catch(() => null);
   if (response.status === 401) window.dispatchEvent(new Event("session-expired"));
   if (!response.ok) {

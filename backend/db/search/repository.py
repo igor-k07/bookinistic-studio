@@ -229,7 +229,8 @@ class SearchRepository:
                 )
             )
             stmt = stmt.where(
-                or_(Item.workflow_status == "archived", archived_listing_cond)
+                archived_listing_cond if account_id is not None
+                else or_(Item.workflow_status == "archived", archived_listing_cond)
             )
 
         return stmt

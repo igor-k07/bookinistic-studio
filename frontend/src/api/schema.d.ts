@@ -460,6 +460,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search Catalog */
+        get: operations["search_catalog_api_catalog_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refresh Catalog */
+        post: operations["refresh_catalog_api_catalog_sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/catalog/{item_id}/check-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Catalog Photos */
+        post: operations["check_catalog_photos_api_catalog__item_id__check_photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items/{item_id}/photos": {
         parameters: {
             query?: never;
@@ -930,6 +981,23 @@ export interface components {
             genre?: string | null;
             /** Age Restriction */
             age_restriction?: string | null;
+        };
+        /** CatalogItem */
+        CatalogItem: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string | null;
+            /** Offer Id */
+            offer_id: string | null;
+            /** Workflow Status */
+            workflow_status: string;
+            /** Ozon Status */
+            ozon_status: string;
+            /** Cover Url */
+            cover_url: string | null;
+            /** Can Check Photos */
+            can_check_photos: boolean;
         };
         /** CategoryResponse */
         CategoryResponse: {
@@ -1600,6 +1668,14 @@ export interface components {
             ozon_category_id: number;
             /** Ozon Type Id */
             ozon_type_id: number;
+        };
+        /** PhotoCheckResponse */
+        PhotoCheckResponse: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "checked" | "incomplete" | "unavailable";
         };
         /** PhotoMoveRequest */
         PhotoMoveRequest: {
@@ -2857,6 +2933,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackgroundJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_catalog_api_catalog_get: {
+        parameters: {
+            query: {
+                account_id: number;
+                q?: string;
+                only_archived?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refresh_catalog_api_catalog_sync_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_catalog_photos_api_catalog__item_id__check_photos_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoCheckResponse"];
                 };
             };
             /** @description Validation Error */

@@ -106,6 +106,30 @@ def collect_used_values(products: Iterable[CatalogProduct]) -> dict[DictionaryKe
     return values
 
 
+async def load_cached_pictures(
+    ctx: JobExecutionContext, values: dict[DictionaryKey, DictionaryValue], known: dict[DictionaryKey, bool | None],
+) -> None:
+    for key, value in values.items():
+        if value.has_picture is not None:
+            known[key] = value.has_picture
+    missing_keys = [key for key in values if key not in known]
+    if not missing_keys:
+        return
+    cache_key = tuple_(
+        OzonDictionaryCache.ozon_category_id, OzonDictionaryCache.ozon_type_id,
+        OzonDictionaryCache.attribute_id, OzonDictionaryCache.dictionary_value_id,
+    )
+    async with ctx.session_factory() as session:
+        for batch in batched(missing_keys, 200):
+            rows = (await session.execute(select(
+                OzonDictionaryCache.ozon_category_id, OzonDictionaryCache.ozon_type_id,
+                OzonDictionaryCache.attribute_id, OzonDictionaryCache.dictionary_value_id,
+            ).where(cache_key.in_(batch)))).all()
+            for row in rows:
+                # The database already knows this key. Preserve its flag unless Ozon supplies a new observation.
+                known[(row[0], row[1], row[2], row[3])] = None
+
+
 async def resolve_pictures(
     ctx: JobExecutionContext, client: OzonClient, values: dict[DictionaryKey, DictionaryValue],
     known: dict[DictionaryKey, bool | None],

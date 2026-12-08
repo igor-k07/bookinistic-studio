@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import datetime
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,16 +18,42 @@ from backend.services.worker import JobExecutionContext
 
 from .cards import category_code_for, make_item, product_attributes, product_barcodes
 from .dictionaries import write_dictionary
-from .photos import attribute_photo_urls, read_photo_observation
+from .photos import PhotoObservation, attribute_photo_urls, read_photo_observation
 from .types import CatalogProduct, CatalogSyncResult, DictionaryKey, DictionaryValue, ProfileTargets
 
 _STABLE_WORKFLOWS = {"archived", "ready", "ozon_needs_photos"}
 
 
+@dataclass(frozen=True)
+class ListingRevision:
+    listing_id: int
+    updated_at: datetime
+    item_version: int
+
+    def matches(self, item: Item, listing: OzonListing) -> bool:
+        return self == ListingRevision(listing.id, listing.updated_at, item.version)
+
+
+def protected_item(item: Item, listings: list[OzonListing], in_flight: bool) -> bool:
+    return (
+        item.deleted_at is not None or item.workflow_status not in _STABLE_WORKFLOWS or in_flight
+        or any(listing.pending_offer_id or listing.ozon_status == "processing"
+               or listing.restore_stage not in (None, "none") for listing in listings)
+    )
+
+
+async def active_ozon_items(session: AsyncSession, item_ids: set[str]) -> set[str]:
+    return set(await session.scalars(select(BackgroundJob.item_id).where(
+        BackgroundJob.item_id.in_(item_ids),
+        BackgroundJob.job_type.in_((*OZON_BLOCKING_JOB_TYPES, "ozon_poll_task")),
+        BackgroundJob.status.in_(ACTIVE_JOB_STATUSES),
+    )))
+
+
 async def save_products(
     ctx: JobExecutionContext, products: list[CatalogProduct], profiles: dict[str, CategoryProfile],
     targets: ProfileTargets, dictionary: dict[DictionaryKey, DictionaryValue],
-    result: CatalogSyncResult,
+    result: CatalogSyncResult, *, revisions: dict[int, ListingRevision] | None = None,
 ) -> None:
     async with ctx.session_factory() as session:
         await begin_immediate_if_sqlite(session)
@@ -45,18 +74,17 @@ async def save_products(
             if items:
                 listing_query = select(OzonListing).where(
                     OzonListing.item_id.in_(items),
-                    OzonListing.account_id == ctx.account_id,
                 ).order_by(OzonListing.item_id, OzonListing.id)
                 rows = list((await lock_for_write(session, listing_query)).scalars())
 
-        by_id = {row.ozon_product_id: row for row in rows if row.ozon_product_id in product_ids}
-        occupied = {offer for row in rows for offer in (row.offer_id, row.pending_offer_id) if offer}
+        by_item: dict[str, list[OzonListing]] = {}
+        for row in rows:
+            by_item.setdefault(row.item_id, []).append(row)
+        account_rows = [row for row in rows if row.account_id == ctx.account_id]
+        by_id = {row.ozon_product_id: row for row in account_rows if row.ozon_product_id in product_ids}
+        occupied = {offer for row in account_rows for offer in (row.offer_id, row.pending_offer_id) if offer}
         item_ids = {row.item_id for row in by_id.values()}
-        flight = set(await session.scalars(select(BackgroundJob.item_id).where(
-            BackgroundJob.item_id.in_(item_ids),
-            BackgroundJob.job_type.in_((*OZON_BLOCKING_JOB_TYPES, "ozon_poll_task")),
-            BackgroundJob.status.in_(ACTIVE_JOB_STATUSES),
-        )))
+        flight = await active_ozon_items(session, item_ids)
         snapshots = {row.item_id: row for row in await session.scalars(
             select(ItemRawSnapshot).where(ItemRawSnapshot.item_id.in_(item_ids)),
         )}
@@ -69,11 +97,21 @@ async def save_products(
         for product in products:
             listing = by_id.get(product.product_id)
             is_new = listing is None
-            if not (product.info or product.details):
+            if revisions is not None:
+                revision = revisions.get(product.product_id)
+                if ((listing is None and revision is not None)
+                        or (listing is not None and (revision is None or
+                            not revision.matches(items[listing.item_id], listing)))):
+                    result.skipped += 1
+                    continue
+            quick_archive = revisions is not None and product.archived
+            attributes_requested = not quick_archive or is_new
+            if attributes_requested and not product.details:
+                result.without_attributes += 1
+            # Retry a new archive ID next time if Ozon did not supply its attributes.
+            if not (product.info or product.details) or (quick_archive and is_new and not product.details):
                 result.skipped += 1
                 continue
-            if not product.details:
-                result.without_attributes += 1
             template_url = None
             if listing is None:
                 offer = product.offer_id
@@ -97,9 +135,7 @@ async def save_products(
                 result.added += 1
             else:
                 item = items[listing.item_id]
-                if (item.deleted_at is not None or item.workflow_status not in _STABLE_WORKFLOWS
-                        or item.id in flight or listing.pending_offer_id or listing.ozon_status == "processing"
-                        or listing.restore_stage not in (None, "none")):
+                if protected_item(item, by_item[item.id], item.id in flight):
                     result.skipped += 1
                     continue
                 result.refreshed += 1
@@ -130,25 +166,7 @@ async def _refresh_observation(
 ) -> None:
     raw = snapshot.raw_ozon_payload or {}
     observation = read_photo_observation(product.info)
-    if observation is not None:
-        if initial_template_url and initial_template_url in observation.cdn_urls:
-            listing.last_pushed_template_url = initial_template_url
-        listing.has_live_photos, learned_template_cdn = observation.classify(
-            template_url=listing.last_pushed_template_url,
-            template_cdn_url=listing.last_pushed_template_cdn_url,
-        )
-        if learned_template_cdn is not None:
-            listing.last_pushed_template_cdn_url = learned_template_cdn
-
-    if product.archived:
-        status = "archived"
-    elif listing.has_live_photos or (item.workflow_status == "ready" and observation is None):
-        status = "ready"
-    else:
-        status = "ozon_needs_photos"
-    if item.workflow_status is not None and item.workflow_status != status:
-        item.version += 1
-    item.workflow_status = status
+    apply_photo_state(item, listing, observation, archived=product.archived, initial_template_url=initial_template_url)
 
     snapshot.raw_ozon_payload = {
         "list": product.listed,
@@ -162,10 +180,37 @@ async def _refresh_observation(
                 remote_url=url, photo_role="ozon_remote", is_cover=index == 0, sort_order=index,
             ) for index, url in enumerate(urls)]
     elif observation is not None:
-        await _sync_remote_photos(session, item, photos, observation.cdn_urls)
+        await sync_remote_photos(session, item, photos, observation.cdn_urls)
 
 
-async def _sync_remote_photos(
+def apply_photo_state(
+    item: Item, listing: OzonListing, observation: PhotoObservation | None,
+    *, archived: bool, initial_template_url: str | None = None,
+) -> None:
+    if observation is not None:
+        if initial_template_url and initial_template_url in observation.cdn_urls:
+            listing.last_pushed_template_url = initial_template_url
+        listing.has_live_photos, learned_template_cdn = observation.classify(
+            template_url=listing.last_pushed_template_url,
+            template_cdn_url=listing.last_pushed_template_cdn_url,
+        )
+        if learned_template_cdn is not None:
+            listing.last_pushed_template_cdn_url = learned_template_cdn
+
+    if archived:
+        status = "archived"
+    elif observation is None and item.workflow_status in {"ready", "ozon_needs_photos"}:
+        status = item.workflow_status
+    elif listing.has_live_photos:
+        status = "ready"
+    else:
+        status = "ozon_needs_photos"
+    if item.workflow_status is not None and item.workflow_status != status:
+        item.version += 1
+    item.workflow_status = status
+
+
+async def sync_remote_photos(
     session: AsyncSession, item: Item, photos: list[ItemPhoto], urls: tuple[str, ...],
 ) -> None:
     local = [photo for photo in photos if photo.photo_role != "ozon_remote"]

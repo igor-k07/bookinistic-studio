@@ -1,4 +1,4 @@
-"""Worker orchestration for the initial Ozon catalog import."""
+"""Worker orchestration for full and quick Ozon catalog sync."""
 
 from __future__ import annotations
 
@@ -8,15 +8,15 @@ from itertools import batched
 
 from sqlalchemy import select
 
-from backend.db.models import BackgroundJob, CategoryProfile, OzonAccount
+from backend.db.models import BackgroundJob, CategoryProfile, Item, OzonAccount, OzonListing
 from backend.db.session import lock_for_write
 from backend.services.ozon_client import OzonClient, OzonError, OzonResponseError, OzonRow
 from backend.services.worker import JobExecutionContext
 
-from .batches import save_products
+from .batches import ListingRevision, save_products
 from .cards import effective_profiles, profile_targets
 from .dictionaries import (
-    refresh_schemas, resolve_pictures, collect_used_values,
+    collect_used_values, load_cached_pictures, refresh_schemas, resolve_pictures,
 )
 from .runtime import check_running
 from .types import CatalogProduct, CatalogSyncResult, DictionaryKey, positive_id
@@ -42,16 +42,46 @@ async def _catalog_index(ctx: JobExecutionContext, client: OzonClient) -> dict[i
 
 async def _products(
     client: OzonClient, catalog: dict[int, OzonRow], ids: tuple[int, ...],
+    known_ids: set[int] | None = None,
 ) -> list[CatalogProduct]:
+    if not ids:
+        return []
     info = {row.get("id"): row for row in await client.product_info(product_ids=ids)}
-    details = {row.get("id"): row for row in await client.product_attributes(ids, "ALL")}
-    remaining = [product_id for product_id in ids if product_id not in details]
+    attribute_ids = [
+        product_id for product_id in ids
+        if known_ids is None or product_id not in known_ids
+        or not CatalogProduct(product_id, catalog[product_id], info.get(product_id, {}), {}).archived
+    ]
+    details = {row.get("id"): row for row in await client.product_attributes(attribute_ids, "ALL")}
+    remaining = [product_id for product_id in attribute_ids if product_id not in details]
     if remaining:
         details.update({row.get("id"): row for row in await client.product_attributes(remaining, "ARCHIVED")})
     return [
         CatalogProduct(product_id, catalog[product_id], info.get(product_id, {}), details.get(product_id, {}))
         for product_id in ids
     ]
+
+
+async def _quick_batch(
+    ctx: JobExecutionContext, catalog: dict[int, OzonRow], ids: tuple[int, ...],
+) -> tuple[tuple[int, ...], dict[int, ListingRevision]]:
+    async with ctx.session_factory() as session:
+        rows = (await session.execute(select(
+            OzonListing.ozon_product_id, OzonListing.id, OzonListing.updated_at,
+            OzonListing.ozon_status, Item.version, Item.workflow_status,
+        ).join(Item).where(
+            OzonListing.account_id == ctx.account_id, OzonListing.ozon_product_id.in_(ids),
+        ))).all()
+
+    revisions = {product_id: ListingRevision(listing_id, updated_at, version)
+                 for product_id, listing_id, updated_at, _, version, _ in rows}
+    stable_archive = {
+        product_id for product_id, _, _, status, _, workflow in rows
+        if status == "archived" and workflow == "archived"
+        and (catalog[product_id].get("archived") is True
+             or catalog[product_id].get("is_archived") is True)
+    }
+    return tuple(product_id for product_id in ids if product_id not in stable_archive), revisions
 
 
 async def _barcode_permission(client: OzonClient, account: OzonAccount) -> bool | None:
@@ -77,19 +107,28 @@ async def sync_catalog(ctx: JobExecutionContext) -> CatalogSyncResult:
     profiles = effective_profiles(configured_profiles, account)
     targets = profile_targets(list(profiles.values()))
     result = CatalogSyncResult()
+    quick = ctx.payload.get("mode") == "quick"
     async with OzonClient.for_account(account, ctx.settings) as client:
         await check_running(ctx)
-        result.barcode_generation_allowed = await _barcode_permission(client, account)
         known_pictures: dict[DictionaryKey, bool | None] = {}
-        known_pictures.update(await refresh_schemas(ctx, client, targets))
+        if not quick:
+            result.barcode_generation_allowed = await _barcode_permission(client, account)
+            known_pictures.update(await refresh_schemas(ctx, client, targets))
         catalog = await _catalog_index(ctx, client)
         for ids in batched(catalog, _CATALOG_BATCH_SIZE):
             await check_running(ctx)
-            products = await _products(client, catalog, ids)
+            revisions = None
+            if quick:
+                ids, revisions = await _quick_batch(ctx, catalog, ids)
+                if not ids:
+                    continue
+            products = await _products(client, catalog, ids, None if revisions is None else set(revisions))
             dictionary = collect_used_values(products)
+            if quick:
+                await load_cached_pictures(ctx, dictionary, known_pictures)
             await resolve_pictures(ctx, client, dictionary, known_pictures)
             await check_running(ctx)
-            await save_products(ctx, products, profiles, targets, dictionary, result)
+            await save_products(ctx, products, profiles, targets, dictionary, result, revisions=revisions)
 
     async with ctx.session_factory() as session:
         job = (await lock_for_write(session, select(BackgroundJob).where(
