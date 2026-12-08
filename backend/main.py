@@ -17,9 +17,12 @@ from starlette.types import Scope
 
 from backend.api import auth_router, backups_router, jobs_router, users_router
 from backend.api.auth import require_same_origin, require_user
+from backend.api.items import router as items_router
+from backend.api.photos import router as photos_router
 from backend.api.settings import router as settings_router
 from backend.config import DEFAULT_FRONTEND_DIST_DIR, Settings, get_settings
 from backend.db.session import dispose_app_db, init_app_db
+from backend.heavy_cpu import get_heavy_cpu_semaphore
 from backend.services.auth import load_signing_key
 from backend.services.backup import (
     DEFAULT_BACKUP_CHECK_INTERVAL_SECONDS,
@@ -27,6 +30,7 @@ from backend.services.backup import (
     BackupScheduler,
     run_startup_backup_if_due,
 )
+from backend.services.media import recover_staged_uploads
 from backend.services.worker import (
     BackgroundWorker,
     JobHandler,
@@ -120,8 +124,10 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        get_heavy_cpu_semaphore(app_settings.media_max_concurrent_jobs)
         application.state.signing_key = await asyncio.to_thread(load_signing_key, app_settings)
         session_factory = init_app_db(application, settings=app_settings)
+        await recover_staged_uploads(session_factory, app_settings.resolved_data_dir)
         engine = application.state.db_engine
         backups_dir = app_settings.resolved_data_dir / "backups"
 
@@ -190,6 +196,8 @@ def create_app(
     protected = [Depends(require_user), Depends(require_same_origin)]
     application.include_router(jobs_router, dependencies=protected)
     application.include_router(backups_router, dependencies=protected)
+    application.include_router(items_router, dependencies=protected)
+    application.include_router(photos_router, dependencies=protected)
 
     spa_router = APIRouter(route_class=_SpaFallbackRoute)
 

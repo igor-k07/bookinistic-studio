@@ -1,0 +1,327 @@
+"""Media and draft API integration tests against the isolated test cabinet."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import secrets
+from collections.abc import AsyncIterator
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from PIL import Image
+
+from backend.config import Settings
+from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonListing
+from backend.main import create_app
+from backend.services import media
+from backend.services.item_patch import apply_worker_fields
+from backend.tests.factories import DbEnv, seed_test_account_and_bk_profile
+
+
+@pytest.fixture()
+async def studio(db_env: DbEnv, tmp_path: Path) -> AsyncIterator[tuple[AsyncClient, Settings, int, int]]:
+    _, factory, db_path = db_env
+    async with factory() as session:
+        user, account, profile = await seed_test_account_and_bk_profile(session)
+        user_id, account_id = user.id, account.id
+        profile.annotation_template = "{annotation_plot}\r\nСостояние: {defects}"
+        await session.commit()
+
+    pin = secrets.token_hex(4)
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"APP_PIN={pin}\n", encoding="utf-8")
+    settings = Settings(
+        _env_file=env_file,
+        database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
+        data_dir=tmp_path / "studio",
+    )
+    app = create_app(settings=settings)
+    staging = settings.data_dir / "tmp_uploads" / "photo-interrupted"
+    staging.mkdir(parents=True)
+    (staging / "incoming").write_bytes(b"partial")
+    async with app.router.lifespan_context(app):
+        assert not staging.exists()
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
+            yield client, settings, user_id, account_id
+
+
+async def login(client: AsyncClient, settings: Settings, user_id: int) -> None:
+    result = await client.post("/api/auth/login", json={"pin": settings.app_pin, "user_id": user_id})
+    assert result.status_code == 200, result.text
+
+
+async def create_draft(client: AsyncClient, account_id: int) -> dict:
+    response = await client.post("/api/items", json={"account_id": account_id})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def picture(
+    color: str = "red", *, size: tuple[int, int] = (32, 24), orientation: int | None = None,
+    image_format: str = "JPEG",
+) -> bytes:
+    output = BytesIO()
+    with Image.new("RGB", size, color) as image:
+        exif = image.getexif()
+        if orientation is not None:
+            exif[274] = orientation
+            exif[36867] = "2026:12:07 10:11:12"
+            exif[36881] = "+05:00"
+        image.save(output, format=image_format, exif=exif.tobytes())
+    return output.getvalue()
+
+
+async def upload(client: AsyncClient, item_id: str, data: bytes):
+    return await client.post(
+        f"/api/items/{item_id}/photos", files={"file": ("iphone.bin", data, "application/octet-stream")},
+    )
+
+
+@pytest.mark.parametrize("image_format", ["JPEG", "HEIF"])
+async def test_upload_exif_rotation_jpeg_variants_and_concurrent_dedup(studio, image_format):
+    client, settings, user_id, account_id = studio
+    assert (await client.post("/api/items", json={"account_id": account_id})).status_code == 401
+    await login(client, settings, user_id)
+    draft = await create_draft(client, account_id)
+    assert draft["created_by"] == user_id
+    assert draft["listings"] == [{
+        "account_id": account_id, "ozon_status": "draft", "offer_id": None, "ozon_product_id": None,
+    }]
+    data = picture(size=(1800, 900), orientation=6, image_format=image_format)
+
+    first, second = await asyncio.gather(upload(client, draft["id"], data), upload(client, draft["id"], data))
+    assert sorted([first.status_code, second.status_code]) == [200, 201], (first.text, second.text)
+    photo = first.json()
+    assert second.json() == photo
+    assert photo["is_cover"] is True
+    assert photo["sha256"] == hashlib.sha256(data).hexdigest()
+    assert photo["taken_at"] == "2026-12-07T05:11:12Z"
+
+    for field, name, size in (
+        ("local_path", "orig.jpg", (900, 1800)),
+        ("thumb_path", "thumb.jpg", (200, 400)),
+        ("ai_path", "ai.jpg", (800, 1600)),
+    ):
+        path = Path(photo[field])
+        assert path.parts[0] == "uploads"
+        assert path.parts[2:] == (photo["id"], name)
+        assert not path.is_absolute() and "\\" not in photo[field]
+        with Image.open(settings.data_dir / path) as saved:
+            assert saved.format == "JPEG"
+            assert saved.size == size
+            assert saved.getexif().get(274) is None
+
+    assert list((settings.data_dir / "tmp_uploads").iterdir()) == []
+    detail = (await client.get(f"/api/items/{draft['id']}")).json()
+    assert detail["photos"] == [photo]
+    assert detail["photos_hash"] == hashlib.sha256(photo["sha256"].encode("ascii")).hexdigest()
+    preview_url = f"/api/photos/{photo['id']}/file/thumb"
+    preview = await client.get(preview_url)
+    assert preview.status_code == 200 and preview.headers["content-type"] == "image/jpeg"
+    assert (await client.post("/api/auth/logout")).status_code == 204
+    assert (await client.get(preview_url)).status_code == 401
+
+
+async def test_move_and_remove_photo_cancel_only_stale_jobs_and_keep_files_until_delete(studio, db_env):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    source = (await create_draft(client, account_id))["id"]
+    target = (await create_draft(client, account_id))["id"]
+    cover = (await upload(client, source, picture())).json()
+    backup = (await upload(client, source, picture("green"))).json()
+    target_cover = (await upload(client, target, picture("blue"))).json()
+
+    queued = {}
+    for item_id in (source, target):
+        path = f"/api/items/{item_id}/recognize"
+        a, b = await asyncio.gather(client.post(path), client.post(path))
+        assert a.status_code == b.status_code == 202
+        job = queued[item_id] = a.json()
+        assert job == b.json()
+        assert job["triggered_by_user_id"] == user_id
+        assert job["account_id"] == account_id
+        assert job["status"] == "queued"
+        view = (await client.get(f"/api/items/{item_id}")).json()
+        assert view["workflow_status"] == "recognizing"
+        assert job["payload_json"]["photos_hash"] == view["photos_hash"]
+
+    photo_url = f"/api/photos/{cover['id']}"
+    files = [settings.data_dir / cover[field] for field in ("local_path", "thumb_path", "ai_path")]
+    stamps = [path.stat().st_mtime_ns for path in files]
+    moved = await client.post(f"{photo_url}/move", json={"target_item_id": target})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["item_id"] == target
+    assert moved.json()["is_cover"] is False
+    assert [path.stat().st_mtime_ns for path in files] == stamps
+
+    for item_id, expected_cover in ((source, backup), (target, target_cover)):
+        after = (await client.get(f"/api/items/{item_id}")).json()
+        assert [p["id"] for p in after["photos"] if p["is_cover"]] == [expected_cover["id"]]
+        former = queued[item_id]
+        assert after["photos_hash"] != former["payload_json"]["photos_hash"]
+        assert after["workflow_status"] == "draft"
+        assert (await client.get(f"/api/jobs/{former['id']}")).json()["status"] == "cancelled"
+    async with factory() as session:
+        stale = await apply_worker_fields(
+            session, source, worker_fields={"annotation_plot": "Устаревший результат"},
+            expected_photos_hash=queued[source]["payload_json"]["photos_hash"],
+        )
+    assert stale.discard_reason == "stale_photos_hash"
+
+    # Returning the photo restores the exact hash but cannot revive a cancelled job.
+    assert (await client.post(f"{photo_url}/move", json={"target_item_id": source})).status_code == 200
+    before = (await client.get(f"/api/items/{source}")).json()
+    assert before["photos_hash"] == queued[source]["payload_json"]["photos_hash"]
+    async with factory() as session:
+        cancelled = await apply_worker_fields(
+            session, source, worker_fields={"annotation_plot": "Отменённый результат"},
+            recognition_job_id=queued[source]["id"],
+        )
+    assert cancelled.discard_reason == "recognition_job_inactive"
+    assert (await client.post(f"{photo_url}/move", json={"target_item_id": target})).status_code == 200
+
+    job = (await client.post(f"/api/items/{target}/recognize")).json()
+    picked = await client.put(f"{photo_url}/cover")
+    assert picked.status_code == 200 and picked.json()["is_cover"] is True
+    assert (await client.get(f"/api/jobs/{job['id']}")).json()["status"] == "queued"
+    assert (await client.delete(photo_url)).status_code == 204
+    assert all(not path.exists() for path in files)
+    assert not files[0].parent.exists()
+    assert (await client.get(f"/api/jobs/{job['id']}")).json()["status"] == "cancelled"
+    view = (await client.get(f"/api/items/{target}")).json()
+    assert [p["id"] for p in view["photos"] if p["is_cover"]] == [target_cover["id"]]
+
+
+async def test_invalid_images_limits_and_move_conflict_leave_card_unchanged(studio, db_env):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    source = (await create_draft(client, account_id))["id"]
+    target = (await create_draft(client, account_id))["id"]
+    assert (await client.post(f"/api/items/{source}/recognize")).status_code == 422
+    assert (await upload(client, source, b"not a photo")).status_code == 422
+    assert list((settings.data_dir / "tmp_uploads").iterdir()) == []
+
+    data = picture()
+    photo = (await upload(client, source, data)).json()
+    assert (await upload(client, target, data)).status_code == 201
+    async with factory() as session:
+        profile = await session.get(CategoryProfile, "BK")
+        profile.max_photos_single = 1
+        await session.commit()
+
+    assert (await upload(client, source, data)).status_code == 200
+    assert (await upload(client, source, picture("blue"))).status_code == 409
+    move = await client.post(f"/api/photos/{photo['id']}/move", json={"target_item_id": target})
+    assert move.status_code == 409
+    assert (await client.get(f"/api/items/{source}")).json()["photos"] == [photo]
+    assert len(list((settings.data_dir / "uploads").rglob("orig.jpg"))) == 2
+
+
+async def test_patch_templates_existing_field_merge_transfer_and_soft_delete(studio, db_env):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    draft = await create_draft(client, account_id)
+    path = f"/api/items/{draft['id']}"
+    async with factory() as session:
+        cabinet = OzonAccount(
+            code="TT", name="Второй локальный кабинет", is_test=True,
+            client_id_env="OZON_TEST_CLIENT_ID", api_key_env="OZON_TEST_API_KEY",
+        )
+        session.add(cabinet)
+        await session.commit()
+        target_account_id = cabinet.id
+        await apply_worker_fields(
+            session, draft["id"], worker_fields={"annotation_plot": "Сюжет", "year": 1960},
+        )
+
+    patch = await client.patch(path, json={
+        "base_version": draft["version"],
+        "dirty_fields": {
+            "base_title": "Книга", "price": 504, "defect_chips_json": ["пятна"],
+            "extra_attributes_json.100": ["данные"],
+        },
+    })
+    assert patch.status_code == 200, patch.text
+    saved = patch.json()
+    assert saved["merged_over_newer_version"] is True
+    assert saved["title"] == "Книга (дефект)"
+    assert saved["annotation_final"] == "Сюжет\nСостояние: пятна"
+    assert saved["book_details"]["year"] == 1960
+    assert saved["price"] == 504
+    assert saved["extra_attributes_json"] == {"100": ["данные"]}
+    assert (await client.patch(path, json={
+        "base_version": draft["version"], "dirty_fields": {"base_title": "Другое название"},
+    })).status_code == 409
+    for invalid in ({"price": -1}, {"width_mm": None, "is_bundle": None},
+                    {"category_code": "INVALID"}, {"created_by": user_id}):
+        assert (await client.patch(path, json={
+            "base_version": saved["version"], "dirty_fields": invalid,
+        })).status_code == 422
+
+    photo = (await upload(client, draft["id"], picture())).json()
+    job = (await client.post(f"{path}/recognize")).json()
+    moved = await client.post(f"{path}/transfer", json={"target_account_id": target_account_id})
+    assert moved.status_code == 200, moved.text
+    assert moved.json()["listings"][0]["account_id"] == target_account_id
+    assert (await client.get(f"/api/jobs/{job['id']}")).json()["status"] == "cancelled"
+    assert (await client.get("/api/items", params={"account_id": account_id})).json() == []
+    assert len((await client.get("/api/items", params={"account_id": target_account_id})).json()) == 1
+
+    async with factory() as session:
+        listing = await session.get(OzonListing, 1)
+        listing.ozon_product_id = 123
+        await session.commit()
+    assert (await client.post(f"{path}/transfer", json={"target_account_id": account_id})).status_code == 409
+    assert (await client.delete(path)).status_code == 204
+    assert (await client.get(path)).status_code == 404
+    assert (settings.data_dir / photo["local_path"]).is_file()
+    async with factory() as session:
+        stored = await session.get(Item, draft["id"])
+        assert stored.deleted_at is not None and stored.price == 504
+        assert await session.get(ItemPhoto, photo["id"]) is not None
+
+
+async def test_interrupted_operations_reconcile_db_and_disk(studio, db_env, monkeypatch):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    draft = await create_draft(client, account_id)
+    photo = (await upload(client, draft["id"], picture())).json()
+    relative = Path(photo["local_path"]).parent
+    original = settings.data_dir / relative / "orig.jpg"
+    marker = media._mark_photo_write(settings.data_dir, relative)
+    await media.recover_staged_uploads(factory, settings.data_dir)
+    assert original.is_file() and not marker.exists()
+
+    real_unlink = Path.unlink
+
+    def simulate_windows_handle(path, *args, **kwargs):
+        if path == original:
+            raise PermissionError("open file handle")
+        return real_unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as mock:
+        mock.setattr(Path, "unlink", simulate_windows_handle)
+        assert (await client.delete(f"/api/photos/{photo['id']}")).status_code == 204
+    assert original.is_file()
+    await media.recover_staged_uploads(factory, settings.data_dir)
+    assert not original.parent.exists()
+
+    commit_failure = AsyncMock(side_effect=RuntimeError("commit failed"))
+    async with factory() as session:
+        monkeypatch.setattr(session, "commit", commit_failure)
+        with pytest.raises(RuntimeError, match="commit failed"):
+            await media.ingest_photo(
+                session, settings.data_dir, item_id=draft["id"], stream=BytesIO(picture()),
+                timezone=ZoneInfo(settings.app_timezone),
+            )
+    assert not list((settings.data_dir / "uploads").rglob("orig.jpg"))
+    assert not list((settings.data_dir / "tmp_uploads").iterdir())

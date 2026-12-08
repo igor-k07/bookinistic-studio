@@ -6,10 +6,12 @@ import copy
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.db.models import BookDetails, CategoryProfile, Item, ItemIsbn, utcnow
+from backend.db.models import BackgroundJob, BookDetails, CategoryProfile, Item, ItemIsbn, utcnow
 from backend.db.search import clean_isbn_query, compose_item_search_text
+from backend.db.session import lock_for_write
 from backend.services.item_patch.errors import (
     InvalidPatchFieldError,
     ItemConflictError,
@@ -40,6 +42,7 @@ from backend.services.item_patch.validation import (
     calculate_old_price,
     compute_photos_hash,
 )
+from backend.services.templates import rebuild_item_texts
 
 
 def _validate_patch_inputs(
@@ -359,13 +362,17 @@ async def patch_item(
             fmeta["human_version"] = next_version
             current_meta[m_field] = fmeta
 
+    generated_fields = rebuild_item_texts(
+        item, profile, expanded_dirty.keys() | set(unlock_fields), manual_locks,
+    )
+
     # Evaluate DB-driven soft checks (`CategoryProfile` + `OzonAccount.profile_overrides_json`)
     effective_settings = _resolve_effective_profile_settings(item, profile, account)
     _apply_profile_soft_validations(
         item,
         bd_holder[0],
         current_meta,
-        expanded_dirty.keys() | ({"price"} if category_changing else set()),
+        expanded_dirty.keys() | generated_fields | ({"price"} if category_changing else set()),
         effective_settings,
         recheck_all_shop_rules=category_changing,
     )
@@ -547,6 +554,7 @@ async def apply_worker_fields(
     field_meta_updates: Mapping[str, Mapping[str, Any]] | None = None,
     recognized_isbns: Sequence[tuple[str, str | None, Literal["barcode", "ocr"]]] = (),
     expected_photos_hash: str | None = None,
+    recognition_job_id: int | None = None,
     next_workflow_status: str | None = None,
     ignore_manual_locks: bool = False,
     commit: bool = True,
@@ -558,6 +566,7 @@ async def apply_worker_fields(
        dimensions/weight are never overwritten by AI even when `ignore_manual_locks=True`.
     2. AGENTS.md #12: If `expected_photos_hash` is provided and no longer matches the item's
        current local photos, discards the stale AI response atomically without writing anything.
+       Passing `recognition_job_id` also rejects cancelled jobs when the same photos return.
     3. AGENTS.md #8 / ADR-012: Re-reads fresh `manual_locks_json` inside the locked write
        transaction and skips all human-locked fields (storing `worker_suggested` in `field_meta_json`
        for the «Вернуть вариант ИИ» button).
@@ -583,6 +592,25 @@ async def apply_worker_fields(
             skipped_locked_fields=[],
             discard_reason="item_deleted_or_missing",
         )
+
+    if recognition_job_id is not None:
+        job = (await lock_for_write(
+            session,
+            select(BackgroundJob).where(
+                BackgroundJob.id == recognition_job_id,
+                BackgroundJob.item_id == item.id,
+                BackgroundJob.job_type == "recognize_item",
+                BackgroundJob.status == "running",
+            ),
+        )).scalar_one_or_none()
+        if job is None:
+            if commit:
+                await session.commit()
+            return WorkerMergeResult(
+                applied=False, item=item, version=item.version, written_fields=[],
+                skipped_locked_fields=[], discard_reason="recognition_job_inactive",
+            )
+        expected_photos_hash = job.payload_json.get("photos_hash", "")
 
     if expected_photos_hash is not None:
         current_photos_hash = compute_photos_hash(item.photos)
@@ -649,12 +677,15 @@ async def apply_worker_fields(
         fresh_locks = {f for f in fresh_locks if f in AI_PHYSICAL_PROTECTED_FIELDS}
         item.manual_locks_json = sorted(fresh_locks)
 
+    generated_fields = rebuild_item_texts(
+        item, profile, written_fields, fresh_locks | ({"annotation_final"} & set(written_fields)),
+    )
     effective_settings = _resolve_effective_profile_settings(item, profile, account)
     _apply_profile_soft_validations(
         item,
         bd_holder[0],
         current_meta,
-        written_fields,
+        set(written_fields) | generated_fields,
         effective_settings,
     )
 

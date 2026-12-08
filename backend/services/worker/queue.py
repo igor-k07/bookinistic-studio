@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.db.models import BackgroundJob, utcnow
+from backend.db.models import BackgroundJob, Item, utcnow
 from backend.db.session import lock_for_write
 from backend.services.worker.errors import (
     DuplicateActiveJobError,
@@ -119,3 +119,14 @@ async def cancel_active_item_jobs(
     if cancelled_ids:
         await session.flush()
     return cancelled_ids
+
+
+async def invalidate_recognition(session: AsyncSession, item: Item, *, reason: str) -> None:
+    """Cancel recognition under the caller's item lock and restore the prior workflow status."""
+    cancelled = await cancel_active_item_jobs(
+        session, item_id=item.id, job_type="recognize_item", reason=reason,
+    )
+    if item.workflow_status == "recognizing":
+        job = await session.get(BackgroundJob, cancelled[0]) if cancelled else None
+        previous = job.payload_json.get("previous_workflow_status") if job else None
+        item.workflow_status = previous if previous in ("review", "error") else "draft"

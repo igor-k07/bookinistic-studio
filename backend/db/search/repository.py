@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -20,10 +19,7 @@ from backend.db.models import (
     OzonListing,
     SkuHistory,
 )
-from backend.db.search.fuzzy import (
-    _score_fuzzy_candidates_sync,
-    get_heavy_cpu_semaphore,
-)
+from backend.db.search.fuzzy import _score_fuzzy_candidates_sync
 from backend.db.search.text import (
     build_fts5_match_query,
     build_postgres_tsquery,
@@ -33,6 +29,7 @@ from backend.db.search.text import (
     normalize_search_text,
 )
 from backend.db.session import is_postgresql, is_sqlite
+from backend.heavy_cpu import run_heavy_cpu
 
 SearchTier = Literal["exact", "fts", "fuzzy"]
 
@@ -465,16 +462,14 @@ class SearchRepository:
             for r in raw_rows
         ]
 
-        sem = get_heavy_cpu_semaphore()
-        async with sem:
-            return await asyncio.to_thread(
-                _score_fuzzy_candidates_sync,
-                normalized_query,
-                query_tokens,
-                candidates,
-                threshold,
-                limit,
-            )
+        return await run_heavy_cpu(
+            _score_fuzzy_candidates_sync,
+            normalized_query,
+            query_tokens,
+            candidates,
+            threshold,
+            limit,
+        )
 
     async def search(
         self,

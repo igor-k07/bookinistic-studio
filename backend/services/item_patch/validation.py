@@ -107,6 +107,8 @@ def _normalize_field_value(field_name: str, value: Any) -> Any:
         if base_name == "isbn_clean":
             cleaned = clean_isbn_query(stripped)
             return cleaned if cleaned is not None else stripped
+        if base_name in {"annotation_plot", "annotation_final"}:
+            return value.replace("\r\n", "\n").replace("\r", "\n")
         return value
     if field_name.startswith("extra_attributes_json.") and isinstance(value, str):
         return value.strip() or None

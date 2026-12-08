@@ -389,6 +389,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Items */
+        get: operations["list_items_api_items_get"];
+        put?: never;
+        /** Create Item */
+        post: operations["create_item_api_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Item */
+        get: operations["get_item_api_items__item_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Item */
+        delete: operations["delete_item_api_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Item Endpoint */
+        patch: operations["patch_item_endpoint_api_items__item_id__patch"];
+        trace?: never;
+    };
+    "/api/items/{item_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Transfer Item */
+        post: operations["transfer_item_api_items__item_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}/recognize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recognize Item */
+        post: operations["recognize_item_api_items__item_id__recognize_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Photo */
+        post: operations["upload_photo_api_items__item_id__photos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{photo_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move Photo */
+        post: operations["move_photo_api_photos__photo_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{photo_id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Cover */
+        put: operations["set_cover_api_photos__photo_id__cover_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{photo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Photo */
+        delete: operations["delete_photo_api_photos__photo_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/photos/{photo_id}/file/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Photo File */
+        get: operations["get_photo_file_api_photos__photo_id__file__variant__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -734,6 +890,47 @@ export interface components {
             /** Keep Count */
             keep_count: number;
         };
+        /** Body_upload_photo_api_items__item_id__photos_post */
+        Body_upload_photo_api_items__item_id__photos_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** BookFields */
+        BookFields: {
+            /** Authors Json */
+            authors_json?: components["schemas"]["JsonValue"][] | null;
+            /** Publisher */
+            publisher?: string | null;
+            /** Year */
+            year?: number | null;
+            /** Isbn Clean */
+            isbn_clean?: string | null;
+            /** Isbn Formatted */
+            isbn_formatted?: string | null;
+            /** Pages */
+            pages?: number | null;
+            /** Pages Breakdown Json */
+            pages_breakdown_json?: number[] | null;
+            /** Print Run */
+            print_run?: number | null;
+            /** Binding */
+            binding?: string | null;
+            /** Series */
+            series?: string | null;
+            /** Translators Json */
+            translators_json?: components["schemas"]["JsonValue"][] | null;
+            /** Illustrators Json */
+            illustrators_json?: components["schemas"]["JsonValue"][] | null;
+            /** Language */
+            language?: string | null;
+            /** Genre */
+            genre?: string | null;
+            /** Age Restriction */
+            age_restriction?: string | null;
+        };
         /** CategoryResponse */
         CategoryResponse: {
             /** Ozon Category Id */
@@ -1022,6 +1219,349 @@ export interface components {
             /** Frontend Built */
             frontend_built: boolean;
         };
+        /** ItemCreate */
+        ItemCreate: {
+            /** Account Id */
+            account_id: number;
+            /**
+             * Category Code
+             * @default BK
+             */
+            category_code: string;
+        };
+        /** ItemPatch */
+        ItemPatch: {
+            /** Base Version */
+            base_version: number;
+            dirty_fields: components["schemas"]["ItemPatchFields"];
+            /** Unlock Fields */
+            unlock_fields?: string[];
+            /** Client Id */
+            client_id?: string | null;
+        };
+        /** ItemPatchFields */
+        ItemPatchFields: {
+            /** Authors Json */
+            authors_json?: components["schemas"]["JsonValue"][] | null;
+            /** Publisher */
+            publisher?: string | null;
+            /** Year */
+            year?: number | null;
+            /** Isbn Clean */
+            isbn_clean?: string | null;
+            /** Isbn Formatted */
+            isbn_formatted?: string | null;
+            /** Pages */
+            pages?: number | null;
+            /** Pages Breakdown Json */
+            pages_breakdown_json?: number[] | null;
+            /** Print Run */
+            print_run?: number | null;
+            /** Binding */
+            binding?: string | null;
+            /** Series */
+            series?: string | null;
+            /** Translators Json */
+            translators_json?: components["schemas"]["JsonValue"][] | null;
+            /** Illustrators Json */
+            illustrators_json?: components["schemas"]["JsonValue"][] | null;
+            /** Language */
+            language?: string | null;
+            /** Genre */
+            genre?: string | null;
+            /** Age Restriction */
+            age_restriction?: string | null;
+            /**
+             * Category Code
+             * @default BK
+             */
+            category_code: string;
+            /** Title */
+            title?: string | null;
+            /** Base Title */
+            base_title?: string | null;
+            /** Price */
+            price?: number | null;
+            /** Old Price */
+            old_price?: number | null;
+            /** Length Mm */
+            length_mm?: number | null;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Weight G */
+            weight_g?: number | null;
+            /**
+             * Dimensions Include Packaging
+             * @default false
+             */
+            dimensions_include_packaging: boolean;
+            /**
+             * Is Bundle
+             * @default false
+             */
+            is_bundle: boolean;
+            /**
+             * Bundle Count
+             * @default 1
+             */
+            bundle_count: number;
+            /** Defect Chips Json */
+            defect_chips_json?: string[];
+            /** Defect Notes */
+            defect_notes?: string | null;
+            /**
+             * Has Defect
+             * @default false
+             */
+            has_defect: boolean;
+            /** Annotation Plot */
+            annotation_plot?: string | null;
+            /** Annotation Final */
+            annotation_final?: string | null;
+            /** Extra Attributes Json */
+            extra_attributes_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Review Confirmed
+             * @default false
+             */
+            review_confirmed: boolean;
+            /**
+             * Stock Status
+             * @default in_stock
+             * @enum {string}
+             */
+            stock_status: "in_stock" | "sold" | "written_off";
+            /**
+             * Storage Location
+             * @default ozon_warehouse
+             * @enum {string}
+             */
+            storage_location: "ozon_warehouse" | "offline_hall" | "shared";
+            /** Hall External Id */
+            hall_external_id?: string | null;
+        } & {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        /** ItemPatchResponse */
+        ItemPatchResponse: {
+            /**
+             * Category Code
+             * @default BK
+             */
+            category_code: string;
+            /** Title */
+            title?: string | null;
+            /** Base Title */
+            base_title?: string | null;
+            /** Price */
+            price?: number | null;
+            /** Old Price */
+            old_price?: number | null;
+            /** Length Mm */
+            length_mm?: number | null;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Weight G */
+            weight_g?: number | null;
+            /**
+             * Dimensions Include Packaging
+             * @default false
+             */
+            dimensions_include_packaging: boolean;
+            /**
+             * Is Bundle
+             * @default false
+             */
+            is_bundle: boolean;
+            /**
+             * Bundle Count
+             * @default 1
+             */
+            bundle_count: number;
+            /** Defect Chips Json */
+            defect_chips_json?: string[];
+            /** Defect Notes */
+            defect_notes?: string | null;
+            /**
+             * Has Defect
+             * @default false
+             */
+            has_defect: boolean;
+            /** Annotation Plot */
+            annotation_plot?: string | null;
+            /** Annotation Final */
+            annotation_final?: string | null;
+            /** Extra Attributes Json */
+            extra_attributes_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Review Confirmed
+             * @default false
+             */
+            review_confirmed: boolean;
+            /**
+             * Stock Status
+             * @default in_stock
+             * @enum {string}
+             */
+            stock_status: "in_stock" | "sold" | "written_off";
+            /**
+             * Storage Location
+             * @default ozon_warehouse
+             * @enum {string}
+             */
+            storage_location: "ozon_warehouse" | "offline_hall" | "shared";
+            /** Hall External Id */
+            hall_external_id?: string | null;
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /** Created By */
+            created_by: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workflow Status */
+            workflow_status: string;
+            /** Manual Locks Json */
+            manual_locks_json: string[];
+            /** Field Meta Json */
+            field_meta_json: {
+                [key: string]: unknown;
+            };
+            book_details: components["schemas"]["BookFields"] | null;
+            /** Listings */
+            listings: components["schemas"]["ListingResponse"][];
+            /** Photos */
+            photos: components["schemas"]["PhotoResponse"][];
+            /** Photos Hash */
+            photos_hash: string;
+            /** Applied Fields */
+            applied_fields: string[];
+            /** Merged Over Newer Version */
+            merged_over_newer_version: boolean;
+        };
+        /** ItemResponse */
+        ItemResponse: {
+            /**
+             * Category Code
+             * @default BK
+             */
+            category_code: string;
+            /** Title */
+            title?: string | null;
+            /** Base Title */
+            base_title?: string | null;
+            /** Price */
+            price?: number | null;
+            /** Old Price */
+            old_price?: number | null;
+            /** Length Mm */
+            length_mm?: number | null;
+            /** Width Mm */
+            width_mm?: number | null;
+            /** Height Mm */
+            height_mm?: number | null;
+            /** Weight G */
+            weight_g?: number | null;
+            /**
+             * Dimensions Include Packaging
+             * @default false
+             */
+            dimensions_include_packaging: boolean;
+            /**
+             * Is Bundle
+             * @default false
+             */
+            is_bundle: boolean;
+            /**
+             * Bundle Count
+             * @default 1
+             */
+            bundle_count: number;
+            /** Defect Chips Json */
+            defect_chips_json?: string[];
+            /** Defect Notes */
+            defect_notes?: string | null;
+            /**
+             * Has Defect
+             * @default false
+             */
+            has_defect: boolean;
+            /** Annotation Plot */
+            annotation_plot?: string | null;
+            /** Annotation Final */
+            annotation_final?: string | null;
+            /** Extra Attributes Json */
+            extra_attributes_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Review Confirmed
+             * @default false
+             */
+            review_confirmed: boolean;
+            /**
+             * Stock Status
+             * @default in_stock
+             * @enum {string}
+             */
+            stock_status: "in_stock" | "sold" | "written_off";
+            /**
+             * Storage Location
+             * @default ozon_warehouse
+             * @enum {string}
+             */
+            storage_location: "ozon_warehouse" | "offline_hall" | "shared";
+            /** Hall External Id */
+            hall_external_id?: string | null;
+            /** Id */
+            id: string;
+            /** Version */
+            version: number;
+            /** Created By */
+            created_by: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Workflow Status */
+            workflow_status: string;
+            /** Manual Locks Json */
+            manual_locks_json: string[];
+            /** Field Meta Json */
+            field_meta_json: {
+                [key: string]: unknown;
+            };
+            book_details: components["schemas"]["BookFields"] | null;
+            /** Listings */
+            listings: components["schemas"]["ListingResponse"][];
+            /** Photos */
+            photos: components["schemas"]["PhotoResponse"][];
+            /** Photos Hash */
+            photos_hash: string;
+        };
         /**
          * JobCancelRequest
          * @description Optional cancellation reason.
@@ -1031,6 +1571,17 @@ export interface components {
             reason?: string | null;
         };
         JsonValue: unknown;
+        /** ListingResponse */
+        ListingResponse: {
+            /** Account Id */
+            account_id: number;
+            /** Ozon Status */
+            ozon_status: string;
+            /** Offer Id */
+            offer_id: string | null;
+            /** Ozon Product Id */
+            ozon_product_id: number | null;
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1047,6 +1598,41 @@ export interface components {
             ozon_category_id: number;
             /** Ozon Type Id */
             ozon_type_id: number;
+        };
+        /** PhotoMoveRequest */
+        PhotoMoveRequest: {
+            /**
+             * Target Item Id
+             * Format: uuid
+             */
+            target_item_id: string;
+        };
+        /** PhotoResponse */
+        PhotoResponse: {
+            /** Id */
+            id: string;
+            /** Item Id */
+            item_id: string | null;
+            /** Local Path */
+            local_path: string | null;
+            /** Thumb Path */
+            thumb_path: string | null;
+            /** Ai Path */
+            ai_path: string | null;
+            /** Remote Url */
+            remote_url: string | null;
+            /** Photo Role */
+            photo_role: string;
+            /** Slot Type */
+            slot_type: string | null;
+            /** Sort Order */
+            sort_order: number;
+            /** Taken At */
+            taken_at: string | null;
+            /** Sha256 */
+            sha256: string | null;
+            /** Is Cover */
+            is_cover: boolean;
         };
         /** PoolReservation */
         PoolReservation: {
@@ -1139,6 +1725,11 @@ export interface components {
             constants_json?: {
                 [key: string]: components["schemas"]["JsonValue"];
             };
+        };
+        /** TransferRequest */
+        TransferRequest: {
+            /** Target Account Id */
+            target_account_id: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -2027,6 +2618,404 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_items_api_items_get: {
+        parameters: {
+            query: {
+                account_id: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_item_api_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_item_api_items__item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_item_api_items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_item_endpoint_api_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemPatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_item_api_items__item_id__transfer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recognize_item_api_items__item_id__recognize_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_photo_api_items__item_id__photos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_photo_api_items__item_id__photos_post"];
+            };
+        };
+        responses: {
+            /** @description Повторная загрузка снимка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoResponse"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_photo_api_photos__photo_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_cover_api_photos__photo_id__cover_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_photo_api_photos__photo_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_photo_file_api_photos__photo_id__file__variant__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+                variant: "orig" | "thumb" | "ai";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
                 };
             };
             /** @description Validation Error */

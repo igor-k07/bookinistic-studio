@@ -2,32 +2,12 @@
 
 from __future__ import annotations
 
-import asyncio
-import weakref
 from collections.abc import Sequence
 
 from rapidfuzz import fuzz
 
-from backend.config import get_settings
 from backend.db.search.text import _WORD_TOKEN_RE
-
-_LOOP_CPU_SEMAPHORES: weakref.WeakKeyDictionary[
-    asyncio.AbstractEventLoop,
-    tuple[int, asyncio.Semaphore],
-] = weakref.WeakKeyDictionary()
-
-
-def get_heavy_cpu_semaphore(max_concurrency: int | None = None) -> asyncio.Semaphore:
-    """Return per-event-loop semaphore enforcing `MEDIA_MAX_CONCURRENT_JOBS` (AGENTS.md #9)."""
-    limit = max(1, max_concurrency or get_settings().media_max_concurrent_jobs)
-    loop = asyncio.get_running_loop()
-    cached = _LOOP_CPU_SEMAPHORES.get(loop)
-    if cached is not None and cached[0] == limit:
-        return cached[1]
-    sem = asyncio.Semaphore(limit)
-    _LOOP_CPU_SEMAPHORES[loop] = (limit, sem)
-    return sem
-
+from backend.heavy_cpu import get_heavy_cpu_semaphore as get_heavy_cpu_semaphore
 
 def _score_fuzzy_candidates_sync(
     normalized_query: str,

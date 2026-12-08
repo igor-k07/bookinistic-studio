@@ -298,8 +298,8 @@ async def test_worker_commits_first_then_stale_human_patch_merges_without_409(
         assert p_res.item.old_price == 1005
         assert p_res.item.book_details is not None
         assert p_res.item.book_details.year == 1980
-        # AI-recognized fields that human did NOT touch are 100% preserved!
-        assert p_res.item.title == "Пикник на обочине"
+        # The worker's title is preserved with the suffix derived from the manual defect.
+        assert p_res.item.title == "Пикник на обочине (дефект)"
         assert p_res.item.book_details.publisher == "Молодая гвардия"
         assert p_res.item.annotation_plot == "Фантастическая повесть о Зоне Посещения."
         assert p_res.item.has_defect is True
@@ -472,7 +472,7 @@ async def test_parallel_asyncio_gather_race_patch_vs_worker_zero_lost_updates(
         assert loaded.weight_g == 410
         assert loaded.defect_notes == "дарственная надпись на форзаце"
         assert loaded.has_defect is True
-        assert loaded.title == "Фёдор Достоевский — Бесы"
+        assert loaded.title == "Фёдор Достоевский — Бесы (дефект)"
         assert loaded.book_details is not None
         assert loaded.book_details.publisher == "Художественная литература"
         assert loaded.book_details.pages == 608
