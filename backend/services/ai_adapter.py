@@ -31,6 +31,13 @@ _SYSTEM_PROMPT = (
 )
 
 
+class MediaAttribute(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    attribute_id: int
+    values: list[str]
+
+
 class RecognitionAttributes(BaseModel):
     """Fields the model can propose based on the photos and context."""
 
@@ -50,6 +57,7 @@ class RecognitionAttributes(BaseModel):
     language: str | None
     genre: str | None
     age_restriction: str | None
+    media_attributes: list[MediaAttribute]
 
 
 class RecognitionResult(BaseModel):

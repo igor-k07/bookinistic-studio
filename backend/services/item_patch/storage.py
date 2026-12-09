@@ -20,6 +20,7 @@ from backend.db.models import (
     SkuHistory,
 )
 from backend.db.session import lock_for_write
+from backend.services.isbn import isbn_identity
 from backend.services.item_patch.errors import InvalidPatchFieldError, ItemConflictError
 from backend.services.item_patch.types import (
     ACTIVE_JOB_STATUSES,
@@ -128,13 +129,22 @@ def _sync_primary_isbn(
                 entry.is_primary = False
         return
 
-    matched: ItemIsbn | None = None
-    for entry in item.isbns:
-        if entry.isbn_clean.upper() == isbn_clean.upper():
-            matched = entry
+    identity = isbn_identity(isbn_clean.upper())
+    equivalents = [entry for entry in item.isbns if isbn_identity(entry.isbn_clean.upper()) == identity]
+    # Prefer the exact row when old data contains both ISBN forms.
+    matched = next((entry for entry in equivalents if entry.isbn_clean == isbn_clean), None)
+    if matched is None and equivalents:
+        matched = equivalents[0]
+    for entry in list(item.isbns):
+        if entry is matched:
+            if source == "manual":
+                entry.source = source
+            entry.isbn_clean = isbn_clean
             entry.is_primary = True
             if isbn_formatted:
                 entry.isbn_formatted = isbn_formatted
+        elif entry in equivalents:
+            item.isbns.remove(entry)
         elif entry.is_primary:
             entry.is_primary = False
 

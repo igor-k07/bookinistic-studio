@@ -15,6 +15,7 @@ from backend.config import Settings, get_settings
 from backend.db.models import JOB_TYPES, BackgroundJob, utcnow
 from backend.db.session import lock_for_write
 from backend.services.worker.errors import JobCancelledError
+from backend.services.worker.queue import lock_recognizing_item
 from backend.services.worker.recovery import recover_interrupted_jobs
 from backend.services.worker.types import (
     JobExecutionContext,
@@ -194,6 +195,7 @@ class BackgroundWorker:
         error_message: str | None = None,
     ) -> None:
         async with self._session_factory() as session:
+            item = await lock_recognizing_item(session, job_id) if status != "done" else None
             locked = await lock_for_write(
                 session,
                 select(BackgroundJob).where(BackgroundJob.id == job_id),
@@ -202,9 +204,13 @@ class BackgroundWorker:
             if job is None:
                 return
             # Preserve an external cancellation that arrived while the handler was running
-            if job.status == "cancelled":
+            if job.status not in {"queued", "running"}:
                 return
 
+            if item is not None and item.workflow_status == "recognizing":
+                previous = job.payload_json.get("previous_workflow_status", "draft")
+                item.workflow_status = "error" if status == "failed" else previous
+                item.version += 1
             job.status = status
             job.finished_at = utcnow()
             job.error_message = error_message

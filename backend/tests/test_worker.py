@@ -416,7 +416,7 @@ async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
         # Pre-seed interrupted jobs before app startup
         async with factory() as session:
             rec_job = BackgroundJob(
-                job_type="recognize_item",
+                job_type="ozon_poll_task",
                 item_id=item_id,
                 account_id=account_id,
                 status="running",

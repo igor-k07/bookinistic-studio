@@ -440,6 +440,7 @@ class ItemPhoto(Base):
         server_default=sa.text("0"),
     )
     taken_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    barcode_isbns_json: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     edit_recipe_json: Mapped[dict[str, Any] | None] = mapped_column(
         JSON,
         nullable=True,

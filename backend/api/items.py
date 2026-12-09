@@ -17,8 +17,9 @@ from backend.api.auth import CurrentUser, DbSession
 from backend.api.jobs import BackgroundJobResponse
 from backend.api.photos import PhotoResponse
 from backend.book_year import BOOK_YEAR_MAX, BOOK_YEAR_MIN, normalize_book_year
-from backend.db.models import BackgroundJob, CategoryProfile, Item, OzonAccount, OzonListing, utcnow
+from backend.db.models import BackgroundJob, CategoryProfile, Item, ItemRawSnapshot, OzonAccount, OzonListing, utcnow
 from backend.db.session import begin_immediate_if_sqlite
+from backend.services.isbn import isbn_identity
 from backend.services.item_patch import (
     ACTIVE_JOB_STATUSES,
     InvalidPatchFieldError,
@@ -35,6 +36,7 @@ from backend.services.item_patch.storage import (
     _load_item_context_for_write,
     require_item_account,
 )
+from backend.services.recognition import RecognitionMode, lookup_code
 from backend.services.sku import SkuAccountNotFoundError, SkuInvalidStateError, transfer_draft_to_account
 from backend.services.worker import cancel_active_item_jobs, enqueue_job
 from backend.services.worker.queue import invalidate_recognition
@@ -328,6 +330,8 @@ async def delete_item(item_id: UUID, session: DbSession) -> None:
 async def recognize_item(
     item_id: UUID, request: Request, session: DbSession, user: CurrentUser,
     expected_account_id: AccountId | None = None,
+    mode: RecognitionMode = "keep_manual",
+    repeat: bool = False,
 ) -> BackgroundJob:
     item, _, _, _ = await _load_item_context_for_write(session, str(item_id))
     if item is None or item.deleted_at is not None:
@@ -342,8 +346,12 @@ async def recognize_item(
         raise HTTPException(409, "Распознавание доступно для черновика или карточки на проверке")
 
     photos_hash = compute_photos_hash(item.photos)
-    if not photos_hash:
-        raise HTTPException(422, "Сначала загрузите фото карточки")
+    snapshot = await session.get(ItemRawSnapshot, item.id)
+    code = lookup_code(item, photos_hash, snapshot)
+    if mode != "annotation" and not photos_hash and not code:
+        raise HTTPException(422, "Загрузите фото или введите ISBN")
+    if mode == "annotation" and not (item.base_title or item.title or item.book_details or item.annotation_plot):
+        raise HTTPException(422, "Сначала заполните данные для аннотации")
 
     active_job = await session.scalar(
         select(BackgroundJob).where(
@@ -354,8 +362,17 @@ async def recognize_item(
     account_id = item.listings[0].account_id
     if active_job is not None:
         if active_job.payload_json.get("photos_hash") == photos_hash and active_job.account_id == account_id:
+            if active_job.payload_json.get("mode", "keep_manual") != mode:
+                raise HTTPException(409, "Уже выполняется другая операция распознавания")
             return active_job
         await cancel_active_item_jobs(session, item_id=item.id, job_type="recognize_item")
+
+    if mode != "annotation" and not repeat and snapshot and snapshot.last_ai_photos_hash == photos_hash:
+        previous_code = (snapshot.isbn_raw_json or {}).get("isbn")
+        if photos_hash or (
+            code is not None and isinstance(previous_code, str) and isbn_identity(code) == isbn_identity(previous_code)
+        ):
+            raise HTTPException(409, detail={"reason": "already_recognized", "photos_hash": photos_hash})
 
     previous = item.workflow_status
     if previous == "recognizing":
@@ -364,7 +381,8 @@ async def recognize_item(
     job = await enqueue_job(
         session, job_type="recognize_item", item_id=item.id, account_id=account_id,
         triggered_by_user_id=user.id,
-        payload={"photos_hash": photos_hash, "previous_workflow_status": previous},
+        payload={"photos_hash": photos_hash, "previous_workflow_status": previous,
+                 "base_version": item.version, "mode": mode},
     )
     item.workflow_status = "recognizing"
     item.version += 1

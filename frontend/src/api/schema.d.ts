@@ -2917,6 +2917,8 @@ export interface operations {
         parameters: {
             query?: {
                 expected_account_id?: number | null;
+                mode?: "keep_manual" | "reset_texts" | "annotation";
+                repeat?: boolean;
             };
             header?: never;
             path: {

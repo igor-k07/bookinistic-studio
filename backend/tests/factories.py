@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from alembic import command
 from alembic.config import Config
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -31,6 +32,12 @@ def make_alembic_config(db_url: str) -> Config:
     )
     cfg.set_main_option("sqlalchemy.url", db_url)
     return cfg
+
+
+def migrate_without_catalog_seed(cfg: Config) -> None:
+    command.upgrade(cfg, "0003_seed_initial_admin")
+    command.stamp(cfg, "0004_seed_ozon_settings")  # Data only. Tests seed their own cabinets.
+    command.upgrade(cfg, "head")
 
 
 async def init_sqlite_db(

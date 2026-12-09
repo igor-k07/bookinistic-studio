@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy.schema import CreateIndex, CreateTable
 
+from backend.tests.factories import migrate_without_catalog_seed
 from backend.config import PROJECT_ROOT
 from backend.db import (
     AiUsageLog,
@@ -102,7 +103,7 @@ async def migrated_session_factory(
 
     cfg = _make_alembic_config(db_url)
     # These tests install their own accounts, categories and attribute fixtures.
-    command.upgrade(cfg, "0003_seed_initial_admin")
+    migrate_without_catalog_seed(cfg)
     assert db_path.is_file(), "Alembic should auto-create nested SQLite directory and DB file"
 
     engine: AsyncEngine = create_async_engine(db_url)

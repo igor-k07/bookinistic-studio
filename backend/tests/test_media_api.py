@@ -46,6 +46,8 @@ async def studio(db_env: DbEnv, tmp_path: Path) -> AsyncIterator[tuple[AsyncClie
     staging.mkdir(parents=True)
     (staging / "incoming").write_bytes(b"partial")
     async with app.router.lifespan_context(app):
+        # Queue and media tests inspect queued jobs before dispatch.
+        await app.state.worker.stop()
         assert not staging.exists()
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
             yield client, settings, user_id, account_id

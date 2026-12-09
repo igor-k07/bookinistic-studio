@@ -21,9 +21,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import selectinload
 
-from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonListing, utcnow
+from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonListing, SkuHistory, utcnow
 from backend.db.session import begin_immediate_if_sqlite, lock_for_write
 from backend.heavy_cpu import run_heavy_cpu
+from backend.services.isbn import read_book_barcodes, sync_photo_isbns
 from backend.services.item_patch import (
     ItemConflictError,
     ItemNotFoundError,
@@ -95,6 +96,7 @@ class TemplateUrlPublisher:
 class _NormalizedPhoto:
     sha256: str
     taken_at: datetime | None
+    barcodes: list[str]
 
 
 def _managed_photo_dir(data_dir: Path, relative: Path) -> Path | None:
@@ -191,6 +193,7 @@ def _normalize_upload(stream: BinaryIO, staging: Path, timezone: ZoneInfo) -> _N
             # The HEIF opener applies container orientation and resets EXIF orientation to 1.
             with ImageOps.exif_transpose(image) as oriented:
                 with oriented.convert("RGB") as rgb:
+                    barcodes = read_book_barcodes(rgb)
                     rgb.save(normalized / "orig.jpg", quality=92)
                     for name, size in (("ai", 1600), ("thumb", 400)):
                         rgb.thumbnail((size, size), Image.Resampling.LANCZOS)
@@ -201,14 +204,15 @@ def _normalize_upload(stream: BinaryIO, staging: Path, timezone: ZoneInfo) -> _N
         if not isinstance(exc, UnidentifiedImageError) and exc.errno is not None:
             raise  # A filesystem error is different from a malformed photo.
         raise InvalidPhotoError("Не удалось декодировать изображение") from exc
-    return _NormalizedPhoto(digest.hexdigest(), taken_at)
+    return _NormalizedPhoto(digest.hexdigest(), taken_at, barcodes)
 
 
 async def _lock_items(session: AsyncSession, *item_ids: str) -> dict[str, Item]:
     # The same lock order is used when photos move in opposite directions.
     stmt = (
         select(Item).where(Item.id.in_(item_ids)).order_by(Item.id)
-        .options(selectinload(Item.photos), selectinload(Item.listings))
+        .options(selectinload(Item.photos), selectinload(Item.listings),
+                 selectinload(Item.book_details), selectinload(Item.isbns))
     )
     items = {item.id: item for item in (await lock_for_write(session, stmt)).scalars()}
     for item_id in item_ids:
@@ -249,6 +253,10 @@ async def _update_photo_state(
     for photo in ordered:
         photo.is_cover = photo is cover
 
+    if any(p.barcode_isbns_json for p in [*before, *after]):
+        history = list(await session.scalars(select(SkuHistory).where(SkuHistory.item_id == item.id)))
+        sync_photo_isbns(session, item, ordered, history)
+
     if compute_photos_hash(before) != compute_photos_hash(after):
         await invalidate_recognition(
             session, item, reason="Состав фото изменился",
@@ -288,6 +296,7 @@ async def ingest_photo(
         photo = ItemPhoto(
             id=photo_id, item_id=item.id, photo_role="raw_source", sha256=normalized.sha256,
             local_path=(relative / "orig.jpg").as_posix(),
+            barcode_isbns_json=normalized.barcodes,
             thumb_path=(relative / "thumb.jpg").as_posix(),
             ai_path=(relative / "ai.jpg").as_posix(),
             sort_order=_next_sort_order(item.photos), taken_at=normalized.taken_at, is_cover=False,
@@ -359,7 +368,7 @@ async def move_photo(
             raise PhotoConflictError("Не удалось определить кабинет или категорию новой карточки")
         target = Item(
             id=target_item_id, category_code=source.category_code,
-            created_by=create_for_user, photos=[], book_details=None,
+            created_by=create_for_user, photos=[], book_details=None, isbns=[],
             listings=[OzonListing(account_id=account.id, ozon_status="draft")],
         )
         session.add(target)

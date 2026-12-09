@@ -63,6 +63,15 @@ async def enqueue_job(
     return job
 
 
+async def lock_recognizing_item(session: AsyncSession, job_id: int) -> Item | None:
+    """Follow the item -> job lock order used by recognition, photo edits and enqueue."""
+    item_id = select(BackgroundJob.item_id).where(
+        BackgroundJob.id == job_id, BackgroundJob.job_type == "recognize_item",
+    ).scalar_subquery()
+    result = await lock_for_write(session, select(Item).where(Item.id == item_id))
+    return result.scalar_one_or_none()
+
+
 async def cancel_job(
     session: AsyncSession,
     job_id: int,
@@ -70,6 +79,7 @@ async def cancel_job(
     reason: str | None = None,
 ) -> BackgroundJob:
     """Cancel a `queued` or `running` job in the database."""
+    item = await lock_recognizing_item(session, job_id)
     result = await lock_for_write(
         session,
         select(BackgroundJob).where(BackgroundJob.id == job_id),
@@ -82,6 +92,10 @@ async def cancel_job(
             f"Job {job_id} is already in terminal status '{job.status}'",
         )
 
+    if item is not None and item.workflow_status == "recognizing":
+        previous = job.payload_json.get("previous_workflow_status")
+        item.workflow_status = previous if previous in {"review", "error"} else "draft"
+        item.version += 1
     job.status = "cancelled"
     job.finished_at = utcnow()
     if reason is not None:

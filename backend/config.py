@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     ozon_owner2_api_key: str = ""
 
     # Адаптер ИИ (Vision + LLM, OpenAI-совместимый формат)
+    google_books_api_key: str = ""
     ai_provider: str = "openai_compatible"
     ai_api_key: str = ""
     ai_model: str = "gemini-3.1-flash-lite"

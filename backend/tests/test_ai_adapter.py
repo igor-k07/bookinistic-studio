@@ -40,6 +40,7 @@ _RESULT = {
         "language": None,
         "genre": None,
         "age_restriction": None,
+        "media_attributes": [],
     },
     "text_isbns": [],
     "annotation_plot": None,

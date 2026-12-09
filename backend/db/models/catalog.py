@@ -174,6 +174,7 @@ class OzonCategoryAttribute(Base):
     ozon_type_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     attribute_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    prompt_value_ids_json: Mapped[list[int] | None] = mapped_column(JSON, nullable=True)
     attr_type: Mapped[str] = mapped_column(String(64), nullable=False)
     is_required: Mapped[bool] = mapped_column(
         Boolean,

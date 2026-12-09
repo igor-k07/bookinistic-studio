@@ -43,6 +43,9 @@ from backend.services.item_patch.validation import (
     calculate_old_price,
     compute_photos_hash,
 )
+from backend.services.isbn import book_code, checksum_warning, isbn_forms, isbn_identity
+from backend.services.isbn_lookup import PERSON_FIELDS, names
+from backend.services.worker.queue import invalidate_recognition
 from backend.services.templates import rebuild_item_texts
 
 
@@ -181,6 +184,16 @@ def _apply_human_dirty_fields(
     if bd is not None and (
         "isbn_clean" in expanded_dirty or "isbn_formatted" in expanded_dirty
     ):
+        if "isbn_formatted" in expanded_dirty and "isbn_clean" not in expanded_dirty:
+            bd.isbn_clean = clean_isbn_query(bd.isbn_formatted)
+        elif "isbn_clean" in expanded_dirty and "isbn_formatted" not in expanded_dirty:
+            if clean_isbn_query(bd.isbn_formatted) != bd.isbn_clean:
+                bd.isbn_formatted = bd.isbn_clean
+        code = book_code(bd.isbn_clean)
+        if code and not isbn_forms(code):
+            current_meta["isbn_checksum"] = {"status": "yellow", "warnings": [checksum_warning(code)]}
+        else:
+            current_meta.pop("isbn_checksum", None)
         _sync_primary_isbn(
             item,
             bd.isbn_clean,
@@ -331,6 +344,12 @@ async def patch_item(
     manual_locks = set(item.manual_locks_json or [])
     bd_holder: list[BookDetails | None] = [item.book_details]
 
+    if item.workflow_status == "recognizing" and any(
+        _read_current_field_value(item, item.book_details, key) != expanded_dirty[key]
+        for key in {"category_code", "isbn_clean", "isbn_formatted", "is_bundle", "bundle_count"} & expanded_dirty.keys()
+    ):
+        await invalidate_recognition(session, item, reason="Изменились исходные данные распознавания")
+
     applied_fields = _apply_human_dirty_fields(
         session,
         item,
@@ -448,6 +467,9 @@ def _apply_worker_field_writes(
             cur_val = _read_current_field_value(item, bd_holder[0], fname)
             fmeta = dict(current_meta.get(fname) or {})
             fmeta["worker_suggested"] = copy.deepcopy(val)
+            if fname in PERSON_FIELDS:
+                cur_val = names(cur_val)
+            fmeta.pop("conflict_hint", None)
             if cur_val != val:
                 fmeta["conflict_hint"] = {
                     "human_value": copy.deepcopy(cur_val),
@@ -497,13 +519,13 @@ def _merge_worker_isbns(
             source="ocr",
         )
 
-    existing_isbn_set = {e.isbn_clean.upper() for e in item.isbns}
+    existing_isbn_set = {isbn_identity(e.isbn_clean.upper()) for e in item.isbns}
     has_any_primary = any(e.is_primary for e in item.isbns)
     for clean_code, formatted_code, src in recognized_isbns:
         norm_code = clean_isbn_query(clean_code) or clean_code.strip().upper()
-        if not norm_code or norm_code in existing_isbn_set:
+        if not norm_code or isbn_identity(norm_code) in existing_isbn_set:
             continue
-        make_primary = (not has_any_primary) and ("isbn_clean" not in fresh_locks)
+        make_primary = (not has_any_primary) and not {"isbn_clean", "isbn_formatted"} & fresh_locks
         item.isbns.append(
             ItemIsbn(
                 item_id=item.id,
@@ -513,7 +535,7 @@ def _merge_worker_isbns(
                 source=src,
             )
         )
-        existing_isbn_set.add(norm_code)
+        existing_isbn_set.add(isbn_identity(norm_code))
         if make_primary:
             has_any_primary = True
             if bd is None:
@@ -539,6 +561,8 @@ def _merge_worker_field_meta(
         fmeta = dict(current_meta.get(m_field) or {})
         if (not ignore_manual_locks) and (m_field in fresh_locks):
             # Do not overwrite human dictionary selection on locked field; store only warnings/hints
+            if "catalog_conflicts" in m_patch:
+                fmeta["catalog_conflicts"] = copy.deepcopy(m_patch["catalog_conflicts"])
             if "conflict_hint" in m_patch:
                 fmeta["conflict_hint"] = copy.deepcopy(m_patch["conflict_hint"])
             if m_patch.get("status") == "yellow" and fmeta.get("status") != "red":
@@ -558,6 +582,7 @@ async def apply_worker_fields(
     recognized_isbns: Sequence[tuple[str, str | None, Literal["barcode", "ocr"]]] = (),
     expected_photos_hash: str | None = None,
     recognition_job_id: int | None = None,
+    rebuild_annotation: bool = False,
     next_workflow_status: str | None = None,
     ignore_manual_locks: bool = False,
     commit: bool = True,
@@ -681,7 +706,8 @@ async def apply_worker_fields(
         item.manual_locks_json = sorted(fresh_locks)
 
     generated_fields = rebuild_item_texts(
-        item, profile, written_fields, fresh_locks | ({"annotation_final"} & set(written_fields)),
+        item, profile, [*written_fields, "annotation_plot"] if rebuild_annotation else written_fields,
+        fresh_locks | ({"annotation_final"} & set(written_fields)),
     )
     effective_settings = _resolve_effective_profile_settings(item, profile, account)
     _apply_profile_soft_validations(

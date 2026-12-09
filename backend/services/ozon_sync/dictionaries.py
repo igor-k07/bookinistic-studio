@@ -13,7 +13,7 @@ from backend.db.models import (
     OzonCategoryAttribute, OzonDictionaryCache, OzonDictionaryMiss,
 )
 from backend.db.search.text import normalize_search_text
-from backend.db.session import begin_immediate_if_sqlite, for_update_if_supported
+from backend.db.session import begin_immediate_if_sqlite, for_update_if_supported, lock_for_write
 from backend.services.ozon_client import OzonClient, OzonHTTPError, OzonResponseError
 from backend.services.worker import JobExecutionContext
 
@@ -25,7 +25,7 @@ from .types import (
 
 # These compact dictionaries are scoped to a category/type even where Ozon's schema
 # marks category_dependent=false. Giant dictionaries are searched only for used values.
-_COMPACT_DICTIONARIES = {8229, 22232, 9236, 9300, 22405, 20688, 22958}
+_COMPACT_DICTIONARIES = {8229, 22232, 9236, 9300, 22405, 20688, 22958, 23273}
 
 
 async def refresh_schemas(
@@ -67,6 +67,10 @@ async def refresh_schemas(
         for attr_id in sorted(new_rows.keys() & _COMPACT_DICTIONARIES):
             if not positive_id(new_rows[attr_id].get("dictionary_id")):
                 continue
+            if attr_id == 23273:
+                values = await refresh_directions(ctx, client, category_id, type_id)
+                pictures.update({key: value.has_picture for key, value in values.items()})
+                continue
             async for page in client.dictionary_pages(category_id, type_id, attr_id):
                 await check_running(ctx)
                 values = {}
@@ -80,6 +84,27 @@ async def refresh_schemas(
                     await write_dictionary(session, values)
                     await session.commit()
     return pictures
+
+
+async def refresh_directions(ctx, client, category_id, type_id) -> dict[DictionaryKey, DictionaryValue]:
+    """Publish a complete dictionary atomically, retaining historical cache candidates for 7.1."""
+    values = {}
+    async for page in client.dictionary_pages(category_id, type_id, 23273):
+        await check_running(ctx)
+        for row in page:
+            value_id, name = positive_id(row.get("id")), trimmed_text(row.get("value"))
+            if not value_id or not name:
+                raise OzonResponseError("Неполная строка в справочнике 23273")
+            values[(category_id, type_id, 23273, value_id)] = DictionaryValue(name, bool(row.get("picture")), False)
+    async with ctx.session_factory.begin() as session:
+        attribute = (await lock_for_write(session, select(OzonCategoryAttribute).where(
+            OzonCategoryAttribute.ozon_category_id == category_id,
+            OzonCategoryAttribute.ozon_type_id == type_id, OzonCategoryAttribute.attribute_id == 23273,
+        ))).scalar_one_or_none()
+        await write_dictionary(session, values)
+        if attribute is not None:
+            attribute.prompt_value_ids_json = sorted(key[-1] for key in values)
+    return values
 
 
 def collect_used_values(products: Iterable[CatalogProduct]) -> dict[DictionaryKey, DictionaryValue]:
