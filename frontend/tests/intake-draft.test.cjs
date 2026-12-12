@@ -4,17 +4,19 @@ const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { test } = require("node:test");
 const { runInNewContext } = require("node:vm");
+const jsxRuntime = require("react/jsx-runtime");
 const ts = require("typescript");
 
-function compile(name) {
-  const file = join(__dirname, "..", "src", "intake", `${name}.ts`);
+function compile(name, extension = "ts") {
+  const file = join(__dirname, "..", "src", "intake", `${name}.${extension}`);
   return ts.transpileModule(readFileSync(file, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
 }
 
 const storageSource = compile("draftStorage");
 const draftSource = compile("draft");
+const intakeSource = compile("NewItem", "tsx");
 const printStorage = { exports: {}, crypto: webcrypto };
 runInNewContext(storageSource, printStorage);
 const requirements = { exports: {}, require: () => printStorage.exports };
@@ -37,26 +39,32 @@ function storage(initial) {
 
 // Each render uses the same component slots; asynchronous effects are flushed explicitly.
 function editor(local, session, navigation, server) {
-  const slots = [];
+  const rootSlots = [];
+  let slots = rootSlots;
   const effects = [];
   let cursor = 0;
   const react = {
     useState(initial) {
       const index = cursor++;
-      if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
-      return [slots[index], (value) => { slots[index] = typeof value === "function" ? value(slots[index]) : value; }];
+      const componentSlots = slots;
+      if (!(index in componentSlots)) componentSlots[index] = typeof initial === "function" ? initial() : initial;
+      return [componentSlots[index], (value) => {
+        componentSlots[index] = typeof value === "function" ? value(componentSlots[index]) : value;
+      }];
     },
     useRef(initial) {
       const index = cursor++;
       return slots[index] ??= { current: initial };
     },
+    useMemo(factory) { return factory(); },
     useEffect(effect, dependencies) {
       const index = cursor++;
-      const previous = slots[index];
+      const componentSlots = slots;
+      const previous = componentSlots[index];
       if (!previous || !dependencies || dependencies.some((value, i) => value !== previous.dependencies?.[i])) {
         effects.push(() => {
           previous?.cleanup?.();
-          slots[index] = { dependencies, cleanup: effect() };
+          componentSlots[index] = { dependencies, cleanup: effect() };
         });
       }
     },
@@ -65,15 +73,56 @@ function editor(local, session, navigation, server) {
     AbortSignal, TypeError, crypto: webcrypto,
     localStorage: storage(local), sessionStorage: storage(session),
     performance: { getEntriesByType: () => [{ type: navigation }] },
-    window: { addEventListener() {}, removeEventListener() {} },
+    window: { addEventListener() {}, removeEventListener() {}, scrollTo() {} },
     fetch: (path, request) => server(path, request.method, request.body ? JSON.parse(request.body) : {}),
   };
   const store = { exports: {}, ...environment };
   runInNewContext(storageSource, store);
   const context = { exports: {}, ...environment, require: (name) => name === "react" ? react : store.exports };
   runInNewContext(draftSource, context);
+  const modules = {
+    react,
+    "react/jsx-runtime": jsxRuntime,
+    "./draft": context.exports,
+    "./draftStorage": store.exports,
+    "./requirements": requirements.exports,
+    "./printDictionary": { usePrintDictionary: () => ({}) },
+    "./Photos": { Photos: () => null },
+  };
+  const intake = { exports: {}, ...environment, require: (name) => modules[name] };
+  runInNewContext(intakeSource, intake);
+  let mounted = new Map();
+
+  function renderIntake(props) {
+    const components = new Map();
+    const elements = [];
+    function visit(node, path) {
+      if (Array.isArray(node)) {
+        node.forEach((child, index) => visit(child, `${path}/${index}`));
+      } else if (node?.type) {
+        const key = `${path}/${node.key ?? ""}`;
+        if (typeof node.type === "function") {
+          const previous = mounted.get(key);
+          slots = previous?.type === node.type ? previous.slots : [];
+          components.set(key, { type: node.type, slots });
+          cursor = 0;
+          visit(node.type(node.props), `${key}/render`);
+        } else {
+          elements.push(node);
+          visit(node.props.children, key);
+        }
+      }
+    }
+    visit(jsxRuntime.jsx(intake.exports.NewItem, props), "");
+    mounted = components;
+    effects.splice(0).forEach((effect) => effect());
+    return elements;
+  }
+
   return {
+    renderIntake,
     render(active = true) {
+      slots = rootSlots;
       cursor = 0;
       const value = context.exports.useDraft(1, 1, active);
       effects.splice(0).forEach((effect) => effect());
@@ -104,6 +153,89 @@ test("a second tab cannot overwrite the first tab's offline changes", async () =
   assert.equal(JSON.parse(local[`${prefix}.draft.${secondSession[editorKey]}`]).snapshot.weight_g, 350);
   const restored = editor(local, legacySession, "reload", async () => { throw new TypeError("offline"); });
   assert.equal(restored.render().draft.pending.price, 444);
+});
+
+test("intake blocks both next actions when a saved price is replaced with invalid input", async () => {
+  const dimensions = { length_mm: 120, width_mm: 120, height_mm: 10, weight_g: 100 };
+  const category = {
+    category_code: "CD", price_presets_json: [304],
+    size_presets_json: [{ name: "Коробка CD", ...dimensions }],
+    field_rules_json: Object.fromEntries([...Object.keys(dimensions), "price"].map(
+      (field) => [field, { required_at_intake: true }],
+    )),
+  };
+  let saved = { ...item, ...dimensions, category_code: "CD", price: null, photos_hash: "photo", field_meta_json: {} };
+  const patches = [];
+  const draft = editor({ [prefix]: JSON.stringify({ id: item.id, version: 2, pending: {} }) }, {}, "navigate",
+    async (_, method, body) => {
+      if (method === "PATCH") {
+        patches.push(body.dirty_fields);
+        saved = { ...saved, ...body.dirty_fields, version: saved.version + 1 };
+      }
+      return response(200, saved);
+    });
+  const props = { account: { id: 1 }, categories: [category], employeeId: 1, visible: true, onBusy() {} };
+  const render = () => draft.renderIntake(props);
+  function button(label) {
+    const element = render().find(({ type, props }) =>
+      type === "button" && [props.children].flat().join("") === label);
+    assert.ok(element, label);
+    return element.props;
+  }
+  function field(label) {
+    const element = render().find(({ type, props }) => type === "label" && props.children[0] === label);
+    assert.ok(element, label);
+    return element.props.children.find((child) => child?.type === "input").props;
+  }
+  function change(label, value) {
+    field(label).onChange({ currentTarget: { value } });
+  }
+  function assertBlocked(blocked) {
+    assert.equal(button("Сохранить и следующая").disabled, blocked, "save and next");
+    assert.equal(button("Распознать и следующая").disabled, blocked, "recognize and next");
+  }
+  const price = "Цена, ₽";
+  render();
+  await drain();
+  change(price, "304");
+  await drain();
+  assert.equal(saved.price, 304);
+  assertBlocked(false);
+
+  change(price, "0");
+  assert.equal(field(price)["aria-invalid"], true);
+  assert.ok(render().some(({ props }) => props.role === "alert" && props.children === "Минимум — 1"));
+  assertBlocked(true);
+  field(price).onBlur?.();
+  await drain();
+  assert.equal(field(price).value, "0");
+  assertBlocked(true);
+  assert.deepEqual(patches, [{ price: 304 }]);
+
+  change(price, "314");
+  field(price).onBlur?.();
+  await drain();
+  assert.deepEqual(patches, [{ price: 304 }, { price: 314 }]);
+  assert.equal(saved.price, 314);
+  assertBlocked(false);
+
+  change(price, "0");
+  change("Длина, мм", "0");
+  button("304 ₽").onClick();
+  assert.equal(String(field(price).value), "304");
+  assert.equal(field(price)["aria-invalid"], false);
+  assertBlocked(true);
+  button("Коробка CD").onClick();
+  await drain();
+  assert.equal(String(field("Длина, мм").value), "120");
+  assertBlocked(false);
+
+  change(price, "314");
+  button("Сохранить и следующая").onClick();
+  await drain();
+  assert.equal(saved.price, 314);
+  assert.equal(field(price).value, "");
+  assert.equal(button("Сохранить и следующая").disabled, true);
 });
 
 test("reloading a pending first POST reuses its UUID and sends the fields without another edit", async () => {

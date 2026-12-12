@@ -19,31 +19,37 @@ const angles: Record<string, string> = {
   CS: "Вкладыш, обе стороны кассеты и заметные дефекты.",
   CD: "Обложка, оборот коробки, маркировка диска и заметные дефекты.",
 };
-function NumberField({ label, value, minimum = 1, required, missing, readOnly, onChange }: {
+type NumericField = typeof measurements[number][0] | "price" | "pages" | "bundle_count";
+type NumberEdit = { text: string; error?: string };
+type NumberEdits = Partial<Record<NumericField, NumberEdit>>;
+
+function NumberField({ label, value, minimum = 1, required, missing, readOnly, editing, onEdit, onBlur }: {
   label: string;
   value?: number | null;
   minimum?: number;
   required?: boolean;
   missing?: boolean;
   readOnly?: boolean;
-  onChange: (value: number | null) => void;
+  editing?: NumberEdit;
+  onEdit: (edit: NumberEdit, value: number | null) => void;
+  onBlur: () => void;
 }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const number = editing ? Number(editing) : null;
-  const invalid = number != null && (number < minimum || number > largestInteger);
+  const activeEdit = readOnly ? undefined : editing;
   return <label className="block min-w-0 text-sm font-medium text-slate-700">
     {label}{required && <span aria-hidden="true"> *</span>}
-    <input className={input} inputMode="numeric" value={editing ?? value ?? ""} placeholder="—"
-      aria-invalid={invalid || missing} aria-required={required} readOnly={readOnly}
-      onBlur={() => setEditing(null)} onChange={(event) => {
-        const raw = event.currentTarget.value;
-        if (!/^\d{0,10}$/.test(raw)) return;
-        setEditing(raw);
-        if (!raw) onChange(null);
-        else if (Number(raw) >= minimum && Number(raw) <= largestInteger) onChange(Number(raw));
+    <input className={input} inputMode="numeric" value={activeEdit?.text ?? value ?? ""} placeholder="—"
+      aria-invalid={Boolean(activeEdit?.error || missing)} aria-required={required} readOnly={readOnly}
+      onBlur={onBlur} onChange={(event) => {
+        const text = event.currentTarget.value;
+        if (!/^\d{0,10}$/.test(text)) return;
+        const number = text ? Number(text) : null;
+        let error: string | undefined;
+        if (number != null && number < minimum) error = `Минимум — ${minimum}`;
+        if (number != null && number > largestInteger) error = `Максимум — ${largestInteger}`;
+        onEdit({ text, error }, number);
       }} />
-    {invalid && <span role="alert" className="mt-1 block text-xs font-normal text-red-800">
-      {number < minimum ? `Минимум — ${minimum}` : `Максимум — ${largestInteger}`}
+    {activeEdit?.error && <span role="alert" className="mt-1 block text-xs font-normal text-red-800">
+      {activeEdit.error}
     </span>}
   </label>;
 }
@@ -95,6 +101,8 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
   const [finishing, setFinishing] = useState(false);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
+  const [numericDraft, setNumericDraft] = useState({ resetSeq: editor.resetSeq, edits: {} as NumberEdits });
+  const numberEdits = numericDraft.resetSeq === editor.resetSeq ? numericDraft.edits : {};
   useEffect(() => onBusy(mediaPending || finishing), [onBusy, mediaPending, finishing]);
   useEffect(() => () => onBusy(false), [onBusy]);
   const values = {
@@ -113,6 +121,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
   const pages = pageText.match(/\d+/g)?.map(Number) ?? [];
   const total = pages.reduce((sum, entry) => sum + entry, 0);
   const validPages = /^\s*(?:\d+(?:\s*\+\s*\d+)*\s*\+?\s*)?$/.test(pageText) && total <= largestInteger;
+  const pagesReadOnly = isBundle && validPages && pages.length > 0;
   const chips = values.defect_chips_json ?? [];
   const sizes = category?.size_presets_json ?? [];
   const prices = category?.price_presets_json ?? [];
@@ -153,6 +162,31 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
     if (ending && !String(price).endsWith(ending)) priceHints.push(`Рекомендуем окончание на ${ending}.`);
   }
 
+  function clearNumberEdits(...fields: NumericField[]) {
+    setNumericDraft((current) => {
+      if (current.resetSeq !== editor.resetSeq || !fields.some((field) => current.edits[field])) return current;
+      const edits = { ...current.edits };
+      fields.forEach((field) => delete edits[field]);
+      return { ...current, edits };
+    });
+  }
+
+  function numberInput(field: NumericField) {
+    return {
+      editing: numberEdits[field],
+      onBlur() {
+        if (!numberEdits[field]?.error) clearNumberEdits(field);
+      },
+      onEdit(edit: NumberEdit, value: number | null) {
+        setNumericDraft((current) => ({
+          resetSeq: editor.resetSeq,
+          edits: { ...(current.resetSeq === editor.resetSeq ? current.edits : {}), [field]: edit },
+        }));
+        if (!edit.error && (field !== "bundle_count" || value != null)) editor.edit({ [field]: value });
+      },
+    };
+  }
+
   function editPages(text: string) {
     const entries = text.match(/\d+/g)?.map(Number) ?? [];
     const sum = entries.reduce((result, value) => result + value, 0);
@@ -160,6 +194,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
       editor.edit({}, text);
       return;
     }
+    if (entries.length) clearNumberEdits("pages");
     editor.edit({ pages_breakdown_json: entries.length ? entries : null, pages: entries.length ? sum : null }, text);
   }
 
@@ -181,10 +216,15 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
 
   function applySize(preset: Schema["SizePreset"]) {
     const { length_mm, width_mm, height_mm, weight_g } = preset;
+    const fields: NumericField[] = ["length_mm", "width_mm", "height_mm"];
+    if (weight_g != null) fields.push("weight_g");
+    clearNumberEdits(...fields);
     editor.edit({ length_mm, width_mm, height_mm, ...(weight_g == null ? {} : { weight_g }) });
   }
 
-  const canFinish = !locked && !mediaPending && !missingFields.length && (!isBundle || !hasPages || validPages)
+  const hasNumericError = numberEdits.price?.error || measurements.some(([field]) => numberEdits[field]?.error)
+    || (hasPages && !pagesReadOnly && numberEdits.pages?.error) || (isBundle && numberEdits.bundle_count?.error);
+  const canFinish = !locked && !mediaPending && !missingFields.length && !hasNumericError && (!isBundle || !hasPages || validPages)
     && Boolean(editor.draft.id || editor.draft.createId || Object.keys(editor.draft.pending).length);
   const hasStoredPages = Boolean(pageText || values.pages_breakdown_json?.length);
 
@@ -193,6 +233,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
       editor.edit({ is_bundle: true, bundle_count: Math.max(count, 2) });
       return;
     }
+    clearNumberEdits("bundle_count");
     editor.edit(
       {
         is_bundle: false,
@@ -236,7 +277,11 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
           <label htmlFor="intake-category" className="text-sm font-semibold">Категория</label>
           <select id="intake-category" className="min-h-11 min-w-0 grow rounded-lg border border-slate-300 bg-white px-2 text-base"
-            value={category.category_code} onChange={(event) => editor.edit({ category_code: event.target.value })}>
+            value={category.category_code} onChange={(event) => {
+              const category_code = event.target.value;
+              if (!isPrintedEdition(category_code)) clearNumberEdits("pages");
+              editor.edit({ category_code });
+            }}>
             {categories.map((row) => <option value={row.category_code} key={row.category_code}>{labels[row.category_code] ?? row.display_name}</option>)}
           </select>
         </div>
@@ -253,17 +298,19 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
           </div>}
           <div className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4">
             {measurements.map(([key, label]) => <NumberField key={key} label={label} value={values[key]}
-              required={required(key)} missing={missing(key)}
-              onChange={(value) => editor.edit({ [key]: value })} />)}
+              required={required(key)} missing={missing(key)} {...numberInput(key)} />)}
           </div>
         </section>
         <section className={panel} aria-labelledby="intake-price">
           <h2 id="intake-price" className="text-lg font-semibold">Цена</h2>
           <NumberField label="Цена, ₽" value={price} required={required("price")} missing={missing("price")}
-            onChange={(value) => editor.edit({ price: value })} />
+            {...numberInput("price")} />
           {prices.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Пресеты цены">
             {prices.map((preset, index) => <button type="button" className={chip} key={index}
-              aria-pressed={preset === price} onClick={() => editor.edit({ price: preset })}>{preset} ₽</button>)}
+              aria-pressed={preset === price} onClick={() => {
+                clearNumberEdits("price");
+                editor.edit({ price: preset });
+              }}>{preset} ₽</button>)}
           </div>}
           {priceHints.length > 0 && <p role="status" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{priceHints.join(" ")}</p>}
         </section>
@@ -279,8 +326,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
               onChange={(choice) => editor.edit({ [paperField]: printChoice(choice) })} />
             <NumberField label="Количество страниц" value={values.pages}
               required={required("pages")} missing={missing("pages")}
-              readOnly={isBundle && validPages && pages.length > 0}
-              onChange={(value) => editor.edit({ pages: value })} />
+              readOnly={pagesReadOnly} {...numberInput("pages")} />
           </div>
         </section>}
         <section className={panel} aria-labelledby="intake-defects">
@@ -309,7 +355,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
           </label>
           {isBundle && <>
             <NumberField label="Количество, шт." value={count} minimum={2}
-              onChange={(value) => { if (value != null) editor.edit({ bundle_count: value }); }} />
+              {...numberInput("bundle_count")} />
             {hasPages && <>
               <label className="block text-sm font-medium text-slate-700">Страницы по томам
                 <input className={input} placeholder="128 + 96 + 112" value={pageText}
