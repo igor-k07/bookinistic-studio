@@ -389,6 +389,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dictionaries/{item_id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Dictionaries
+         * @description Проверить поля карточки. recheck — ID атрибута для кнопки «Проверить снова».
+         */
+        post: operations["resolve_dictionaries_api_dictionaries__item_id__resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionaries/{item_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Dictionary
+         * @description Поиск в Ozon для ручного выбора без изменения карточки.
+         */
+        get: operations["search_dictionary_api_dictionaries__item_id__search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionaries/{item_id}/select": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Select Dictionary Value
+         * @description Сохранить выбор для конкретной позиции списка и запомнить синоним.
+         */
+        post: operations["select_dictionary_value_api_dictionaries__item_id__select_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items": {
         parameters: {
             query?: never;
@@ -982,6 +1042,21 @@ export interface components {
             /** Age Restriction */
             age_restriction?: string | null;
         };
+        /** Candidate */
+        Candidate: {
+            /** Dictionary Value Id */
+            dictionary_value_id: number;
+            /** Value */
+            value: string;
+            /** Used In Shop */
+            used_in_shop: boolean;
+            /** Has Picture */
+            has_picture: boolean;
+            /** Score */
+            score: number;
+            /** Initials Conflict */
+            initials_conflict: boolean;
+        };
         /** CatalogItem */
         CatalogItem: {
             /** Id */
@@ -1193,6 +1268,73 @@ export interface components {
              */
             max_photos_bundle: number;
         };
+        /** Decision */
+        Decision: {
+            /** Source */
+            source: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "green" | "yellow" | "red";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "alias" | "cache" | "ozon" | "manual" | "ambiguous" | "missing" | "fallback" | "text" | "constant" | "invalid_constant";
+            /** Dictionary Value Id */
+            dictionary_value_id?: number | null;
+            /** Value */
+            value?: string | null;
+            /** Candidates */
+            candidates?: components["schemas"]["Candidate"][];
+            /**
+             * Skipped
+             * @default false
+             */
+            skipped: boolean;
+        };
+        /** DictionaryChoice */
+        DictionaryChoice: {
+            /** Version */
+            version: number;
+            /** Attribute Id */
+            attribute_id: number;
+            /** Index */
+            index: number;
+            /** Dictionary Value Id */
+            dictionary_value_id: number;
+        };
+        /** DictionaryField */
+        DictionaryField: {
+            /** Name */
+            name: string;
+            /** Required */
+            required: boolean;
+            /** Values */
+            values: components["schemas"]["Decision"][];
+        };
+        /** DictionaryReview */
+        DictionaryReview: {
+            /** Account Id */
+            account_id: number;
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /**
+             * Status
+             * @default green
+             * @enum {string}
+             */
+            status: "green" | "yellow" | "red";
+            /** Fields */
+            fields: {
+                [key: string]: components["schemas"]["DictionaryField"];
+            };
+            /** Append Missing */
+            append_missing: boolean;
+        };
         /** EmployeeChoice */
         EmployeeChoice: {
             /** Id */
@@ -1232,6 +1374,12 @@ export interface components {
         };
         /** EpochRules */
         EpochRules: {
+            /** Field Rules By Pair */
+            field_rules_by_pair?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["FieldRule"];
+                };
+            };
             /** Ranges */
             ranges?: components["schemas"]["EpochRange"][];
             default?: components["schemas"]["OzonTarget"] | null;
@@ -1723,6 +1871,12 @@ export interface components {
             count: number;
             /** Start Number */
             start_number?: number | null;
+        };
+        /** ReviewResponse */
+        ReviewResponse: {
+            /** Version */
+            version: number;
+            dictionaries: components["schemas"]["DictionaryReview"];
         };
         /** SettingsError */
         SettingsError: {
@@ -2701,6 +2855,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_dictionaries_api_dictionaries__item_id__resolve_post: {
+        parameters: {
+            query: {
+                account_id: number;
+                recheck?: number | null;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_dictionary_api_dictionaries__item_id__search_get: {
+        parameters: {
+            query: {
+                account_id: number;
+                attribute_id: number;
+                q: string;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Candidate"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_dictionary_value_api_dictionaries__item_id__select_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictionaryChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewResponse"];
                 };
             };
             /** @description Validation Error */

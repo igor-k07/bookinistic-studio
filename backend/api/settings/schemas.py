@@ -126,7 +126,11 @@ class EpochRange(OzonTarget):
         return self
 
 
+PairKey = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]*:[1-9][0-9]*$")]
+
+
 class EpochRules(SettingsModel):
+    field_rules_by_pair: dict[PairKey, dict[str, FieldRule]] = Field(default_factory=dict)
     ranges: list[EpochRange] = Field(default_factory=list)
     default: OzonTarget | None = None
 

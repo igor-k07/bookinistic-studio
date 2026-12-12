@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db.models import BookDetails, Item, ItemIsbn, ItemPhoto, SkuHistory
 from backend.db.search import clean_isbn_query, compose_item_search_text
+from backend.services.templates import invalidate_dictionaries
 
 
 def book_code(raw: str | None) -> str | None:
@@ -110,8 +111,11 @@ def sync_photo_isbns(
     session: AsyncSession, item: Item, photos: Iterable[ItemPhoto], history: list[SkuHistory],
 ) -> None:
     codes = photo_barcode_codes(photos)
+    old_code = item.book_details.isbn_clean if item.book_details else None
     reconcile_barcode_isbns(session, item, codes)
     meta = dict(item.field_meta_json or {})
+    if old_code != (item.book_details.isbn_clean if item.book_details else None):
+        invalidate_dictionaries(item, meta, {"isbn_clean"}, item.manual_locks_json or [])
     warnings = [checksum_warning(code) for code in codes.values() if not isbn_forms(code)]
     if warnings:
         meta["barcode"] = {"status": "yellow", "warnings": warnings}

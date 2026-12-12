@@ -18,6 +18,7 @@ from starlette.types import Scope
 from backend.api import auth_router, backups_router, jobs_router, users_router
 from backend.api.auth import require_same_origin, require_user
 from backend.api.catalog import router as catalog_router
+from backend.api.dictionaries import router as dictionaries_router
 from backend.api.items import router as items_router
 from backend.api.photos import router as photos_router
 from backend.api.settings import router as settings_router
@@ -199,6 +200,7 @@ def create_app(
     protected = [Depends(require_user), Depends(require_same_origin)]
     application.include_router(jobs_router, dependencies=protected)
     application.include_router(backups_router, dependencies=protected)
+    application.include_router(dictionaries_router, dependencies=protected)
     application.include_router(items_router, dependencies=protected)
     application.include_router(catalog_router, dependencies=protected)
     application.include_router(photos_router, dependencies=protected)

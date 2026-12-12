@@ -6,6 +6,8 @@ import re
 from collections.abc import Collection
 
 from backend.db.models import CategoryProfile, Item
+from backend.db.search.text import normalize_search_text
+from backend.services.dictionary_choices import remember_manual_choices
 
 _DEFAULT_DEFECT_SUFFIX = "(дефект)"
 _TITLE_INPUTS = {"base_title", "has_defect", "defect_chips_json", "defect_notes", "category_code"}
@@ -26,7 +28,12 @@ def build_title(base_title: str | None, has_defect: bool, profile: CategoryProfi
     return title or None
 
 
-def build_annotation(item: Item, profile: CategoryProfile) -> str | None:
+def ozon_title(item: Item) -> str:
+    """Return the effective source text of Ozon attribute 4180."""
+    return (item.title or item.base_title or "").strip()
+
+
+def _base_annotation(item: Item, profile: CategoryProfile) -> str | None:
     def clean(value: str | None) -> str:
         return (value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
 
@@ -43,9 +50,60 @@ def build_annotation(item: Item, profile: CategoryProfile) -> str | None:
     }
     template = clean(profile.annotation_template)
     rendered = clean(_PLACEHOLDER.sub(lambda match: values.get(match[1], match[0]), template))
-    if "{annotation_plot}" in template:
-        return rendered or None
-    return "\n\n".join(filter(None, (plot, rendered))) or None
+    base = rendered if "{annotation_plot}" in template else "\n\n".join(filter(None, (plot, rendered)))
+    return base or None
+
+
+def build_annotation(item: Item, profile: CategoryProfile) -> str | None:
+    return append_missing(_base_annotation(item, profile), (item.field_meta_json or {}).get("dictionaries"))
+
+
+def append_missing(base: str | None, review: dict | None) -> str | None:
+    if not review or not review.get("append_missing"):
+        return base or None
+    parts = [base] if base else []
+    for field in review["fields"].values():
+        for decision in field["values"]:
+            source = decision["source"]
+            if decision["skipped"] and source and normalize_search_text(source) not in normalize_search_text(" ".join(parts)):
+                parts.append(f"{field['name']}: {source}")
+    return "\n".join(parts) or None
+
+
+def invalidate_dictionaries(
+    item: Item, meta: dict, changed: Collection[str], locked: Collection[str], *,
+    previous_title: str | None = None,
+) -> None:
+    """Clear obsolete review results after text generation and remove their annotation suffix."""
+    title_changed = previous_title is not None and ozon_title(item) != previous_title
+    if not title_changed and not any(
+        key in {
+            "category_code", "year", "account_id", "isbn_clean", "isbn_formatted", "authors_json",
+            "translators_json", "illustrators_json", "publisher", "binding", "series", "language",
+            "genre", "age_restriction",
+        }
+        or key.startswith("extra_attributes_json") for key in changed
+    ):
+        return
+    previous = meta.pop("dictionaries", None)
+    if previous:
+        remember_manual_choices(meta, item.id, previous)
+        item.review_confirmed = False
+        refresh_missing(item, previous, None, locked)
+
+
+def refresh_missing(item: Item, old: dict | None, new: dict | None, locked: Collection[str]) -> None:
+    plot = (item.field_meta_json or {}).get("annotation_plot")
+    if "annotation_final" in locked or (isinstance(plot, dict) and plot.get("legacy_ozon_annotation")):
+        return
+    base = item.annotation_final
+    if old and old.get("annotation_suffix") and base and base.endswith(old["annotation_suffix"]):
+        base = base[:-len(old["annotation_suffix"])] or None
+    item.annotation_final = append_missing(base, new)
+    if new:
+        new.pop("annotation_suffix", None)
+    if new and item.annotation_final != base:
+        new["annotation_suffix"] = item.annotation_final[len(base or ""):]
 
 
 def rebuild_item_texts(
@@ -76,9 +134,10 @@ def rebuild_item_texts(
     if "annotation_final" not in locked and not needs_legacy_review and (
         _ANNOTATION_INPUTS.intersection(changed) or "annotation_final" in changed
     ):
-        annotation = build_annotation(item, profile)
-        if annotation != item.annotation_final:
-            item.annotation_final = annotation
+        previous = item.annotation_final
+        item.annotation_final = _base_annotation(item, profile)
+        refresh_missing(item, None, (item.field_meta_json or {}).get("dictionaries"), locked)
+        if previous != item.annotation_final:
             updated.add("annotation_final")
 
     return updated

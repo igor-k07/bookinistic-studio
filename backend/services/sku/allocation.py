@@ -28,6 +28,7 @@ from backend.services.item_patch import (
     calculate_old_price,
     reevaluate_item_soft_validations,
 )
+from backend.services.templates import invalidate_dictionaries
 from backend.services.sku.errors import (
     SkuAccountNotFoundError,
     SkuConflictError,
@@ -564,6 +565,9 @@ async def transfer_draft_to_account(
         if "old_price" not in set(item.manual_locks_json or []):
             item.old_price = calculate_old_price(item.price, target_account)
 
+        meta = dict(item.field_meta_json or {})
+        invalidate_dictionaries(item, meta, {"account_id"}, item.manual_locks_json or [])
+        item.field_meta_json = meta
         reevaluate_item_soft_validations(item, profile, target_account)
 
         item.updated_at = now

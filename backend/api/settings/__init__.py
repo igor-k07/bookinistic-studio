@@ -234,7 +234,13 @@ async def update_category(
         raise HTTPException(404, "Категория не найдена")
     accounts = list(await session.scalars(select(OzonAccount).order_by(OzonAccount.id)))
     before = {account.id: resolve_prefixes(account, profiles) for account in accounts}
-    apply_values(profile, body.model_dump())
+    values = body.model_dump()
+    if "field_rules_by_pair" not in body.epoch_rules_json.model_fields_set:
+        # Older clients send ranges and default without the per-pair settings.
+        values["epoch_rules_json"]["field_rules_by_pair"] = (profile.epoch_rules_json or {}).get(
+            "field_rules_by_pair", {},
+        )
+    apply_values(profile, values)
     for account in accounts:
         validate_account_profiles(account, profiles)
         await check_reserved_prefixes(session, account.id, before[account.id], resolve_prefixes(account, profiles))

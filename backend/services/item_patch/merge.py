@@ -46,7 +46,7 @@ from backend.services.item_patch.validation import (
 from backend.services.isbn import book_code, checksum_warning, isbn_forms, isbn_identity
 from backend.services.isbn_lookup import PERSON_FIELDS, names
 from backend.services.worker.queue import invalidate_recognition
-from backend.services.templates import rebuild_item_texts
+from backend.services.templates import invalidate_dictionaries, ozon_title, rebuild_item_texts
 
 
 def _validate_patch_inputs(
@@ -343,6 +343,7 @@ async def patch_item(
     next_version = item.version + 1
     manual_locks = set(item.manual_locks_json or [])
     bd_holder: list[BookDetails | None] = [item.book_details]
+    previous_title = ozon_title(item)
 
     if item.workflow_status == "recognizing" and any(
         _read_current_field_value(item, item.book_details, key) != expanded_dirty[key]
@@ -384,9 +385,11 @@ async def patch_item(
             fmeta["human_version"] = next_version
             current_meta[m_field] = fmeta
 
+    item.field_meta_json = current_meta
     generated_fields = rebuild_item_texts(
         item, profile, expanded_dirty.keys() | set(unlock_fields), manual_locks,
     )
+    invalidate_dictionaries(item, current_meta, expanded_dirty, manual_locks, previous_title=previous_title)
 
     # Evaluate DB-driven soft checks (`CategoryProfile` + `OzonAccount.profile_overrides_json`)
     effective_settings = _resolve_effective_profile_settings(item, profile, account)
@@ -670,6 +673,7 @@ async def apply_worker_fields(
 
     next_version = item.version + 1
     bd_holder: list[BookDetails | None] = [item.book_details]
+    previous_title = ozon_title(item)
 
     written_fields, skipped_locked_fields = _apply_worker_field_writes(
         session,
@@ -705,10 +709,12 @@ async def apply_worker_fields(
         fresh_locks = {f for f in fresh_locks if f in AI_PHYSICAL_PROTECTED_FIELDS}
         item.manual_locks_json = sorted(fresh_locks)
 
+    item.field_meta_json = current_meta
     generated_fields = rebuild_item_texts(
         item, profile, [*written_fields, "annotation_plot"] if rebuild_annotation else written_fields,
         fresh_locks | ({"annotation_final"} & set(written_fields)),
     )
+    invalidate_dictionaries(item, current_meta, written_fields, fresh_locks, previous_title=previous_title)
     effective_settings = _resolve_effective_profile_settings(item, profile, account)
     _apply_profile_soft_validations(
         item,

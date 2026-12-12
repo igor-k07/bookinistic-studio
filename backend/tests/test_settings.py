@@ -34,11 +34,23 @@ def test_seeded_settings_and_access(client: TestClient, settings: Settings) -> N
     categories = {row["category_code"]: row for row in client.get(f"{URL}/categories").json()}
     assert set(categories) == {"BK", "MG", "VN", "CS", "CD"}
     assert categories["BK"]["epoch_rules_json"]["default"]["ozon_category_id"] == 200001485
+    pair = "200001483:971445087"
+    rules = categories["BK"]["epoch_rules_json"]["field_rules_by_pair"]
+    assert list(rules) == [pair]
+    assert rules[pair]["9236"]["requirement"] == "shop_required"
     assert categories["CS"]["subtype_profiles_json"]["CS_blank_audio"]["ozon_type_id"] == 970892542
     attributes = client.get(f"{URL}/attributes/200001483/971445087").json()
     assert {row["attribute_id"] for row in attributes if row["is_required"]} == {
         8229, 85, 23273, 4180, 4182, 22232, 4184,
     }
+    books = categories["BK"]
+    books.pop("category_code")
+    rules[pair]["9236"]["autofill"] = "manual"
+    assert client.put(f"{URL}/categories/BK", json=books).is_success
+    books["epoch_rules_json"].pop("field_rules_by_pair")
+    assert client.put(f"{URL}/categories/BK", json=books).is_success
+    saved = next(row for row in client.get(f"{URL}/categories").json() if row["category_code"] == "BK")
+    assert saved["epoch_rules_json"]["field_rules_by_pair"] == rules
 
     employee = client.post("/api/users", json={"name": "Сотрудник настроек"}).json()
     assert login(client, settings.app_pin, employee["id"]).is_success
