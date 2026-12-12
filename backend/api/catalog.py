@@ -53,6 +53,11 @@ async def search_catalog(
              .where(ItemPhoto.item_id == Item.id, ItemPhoto.remote_url.is_not(None))
              .order_by(ItemPhoto.is_cover.desc(), ItemPhoto.sort_order, ItemPhoto.id)
              .limit(1).correlate(Item).scalar_subquery())
+    local_cover = (
+        select(ItemPhoto.id).where(ItemPhoto.item_id == Item.id, ItemPhoto.thumb_path.is_not(None))
+        .order_by(ItemPhoto.is_cover.desc(), ItemPhoto.sort_order, ItemPhoto.id)
+        .limit(1).correlate(Item).scalar_subquery()
+    )
     has_active_ozon_job = exists(
         select(1).where(
             BackgroundJob.item_id == Item.id,
@@ -63,6 +68,7 @@ async def search_catalog(
     stmt = select(
         Item.id, Item.title, OzonListing.offer_id, Item.workflow_status,
         OzonListing.ozon_status, cover.label("cover_url"), OzonListing.ozon_product_id,
+        local_cover.label("local_cover_id"),
         OzonListing.restore_stage, OzonListing.pending_offer_id,
         has_active_ozon_job.label("has_active_ozon_job"),
     ).join(OzonListing).where(Item.deleted_at.is_(None), OzonListing.account_id == account_id)
@@ -76,7 +82,9 @@ async def search_catalog(
     items = {
         row.id: CatalogItem(
             id=row.id, title=row.title, offer_id=row.offer_id, workflow_status=row.workflow_status,
-            ozon_status=row.ozon_status, cover_url=row.cover_url, can_check_photos=(
+            ozon_status=row.ozon_status,
+            cover_url=f"/api/photos/{row.local_cover_id}/file/thumb" if row.local_cover_id else row.cover_url,
+            can_check_photos=(
                 row.workflow_status == "ozon_needs_photos" and row.ozon_status == "active"
                 and row.ozon_product_id is not None
                 and row.restore_stage in (None, "none")

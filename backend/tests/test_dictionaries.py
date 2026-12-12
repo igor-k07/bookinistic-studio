@@ -49,6 +49,72 @@ CUSTOMS_VALUES = next(
 BOOK_CUSTOMS = next(row for row in CUSTOMS_VALUES if row["id"] == 971398243)
 
 
+@pytest.mark.parametrize(("attribute_id", "old_name", "new_name", "other_name"), [
+    (23273, "Детектив", "Приключения", None),
+    (4389, "Россия", "Не указана", "Китай"),
+], ids=["direction", "country-list"])
+async def test_replace_dictionary_value_keeps_old_text_resolution(card, attribute_id, old_name, new_name, other_name):
+    client, factory, item_id, _, replies = card
+    records = next(d["sample_values"] for d in DICTIONARY_SIZES if d["attribute_id"] == attribute_id)
+    entries = {row["value"]: row for row in records}
+    old, new = entries[old_name], entries[new_name]
+    key = str(attribute_id)
+    account = int(client.params["account_id"])
+    control_id = (await create_draft(client, account))["id"]
+    async with factory.begin() as session:
+        attributes(session, attribute_id)
+        if other_name:
+            (await session.get(Item, item_id)).extra_attributes_json = {key: [
+                {"value": other_name, "dictionary_value_id": entries[other_name]["id"]}, old_name,
+            ]}
+            (await session.get(Item, control_id)).extra_attributes_json = {key: [old_name]}
+        else:
+            session.add_all([BookDetails(item_id=item_id, genre=old_name), BookDetails(item_id=control_id, genre=old_name)])
+    replies[attribute_id, None] = records
+    search = await client.get(path(item_id, "search"), params={"attribute_id": attribute_id})
+    assert search.status_code == 200 and new["id"] in {row["dictionary_value_id"] for row in search.json()}
+
+    first = await resolve(client, item_id)
+    assert values(first, attribute_id)[-1]["dictionary_value_id"] == old["id"]
+    position = int(other_name is not None)
+    body = {
+        "version": first["version"], "attribute_id": attribute_id,
+        "index": position, "dictionary_value_id": new["id"],
+    }
+    response = await client.post(path(item_id, "replace"), json=body)
+    assert response.status_code == 204, response.text
+    original, = values(await resolve(client, control_id), attribute_id)
+    assert original["source"] == original["value"] == old_name
+    assert original["dictionary_value_id"] == old["id"]
+
+    async with factory() as session:
+        item = await session.get(Item, item_id)
+        scope = ":".join(map(str, (account, *BK)))
+        choices = item.field_meta_json["dictionary_manual_choices"]["scopes"][scope]
+        assert choices[key][str(position)] == {
+            "source": new_name, "dictionary_value_id": new["id"], "reason": "selected",
+        }
+        assert "dictionaries" not in item.field_meta_json
+    assert (await client.post(path(item_id, "replace"), json=body)).status_code == 409
+
+    checked = await resolve(client, item_id, recheck=attribute_id)
+    result = values(checked, attribute_id)
+    assert [(entry["source"], entry["dictionary_value_id"]) for entry in result] == (
+        [(other_name, entries[other_name]["id"])] if other_name else []
+    ) + [(new_name, new["id"])]
+    async with factory() as session:
+        item = await session.get(Item, item_id)
+        if other_name:
+            assert item.extra_attributes_json[key] == [
+                {"value": other_name, "dictionary_value_id": entries[other_name]["id"]}, new_name,
+            ]
+        else:
+            assert (await session.get(BookDetails, item_id)).genre == new_name
+        assert item.field_meta_json["dictionaries"] == checked["dictionaries"]
+        assert await session.get(Alias, (*BK, attribute_id, normalize_search_text(old_name))) is None
+        assert await session.get(Alias, (*BK, attribute_id, normalize_search_text(new_name))) is None
+
+
 def attributes(session, *ids, category="BK"):
     schema = sample(f"01_attributes_{category}.json")
     pair = schema["description_category_id"], schema["type_id"]
@@ -102,6 +168,47 @@ async def resolve(client, item, **params):
     response = await client.post(path(item), params=params)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+async def test_selected_print_values_are_checked_in_the_card_dictionary(card):
+    client, factory, item_id, _, responses = card
+    print_values = {
+        attribute_id: next(d["sample_values"] for d in DICTIONARY_SIZES if d["attribute_id"] == attribute_id)
+        for attribute_id in (9356, 10755)
+    }
+    async with factory.begin() as session:
+        attributes(session, *print_values)
+    choices = {}
+    for attribute_id, values in print_values.items():
+        responses[attribute_id, None] = values
+        response = await client.get(path(item_id, "search"), params={"attribute_id": attribute_id})
+        assert response.status_code == 200
+        selected = response.json()[0]
+        choices[attribute_id] = {"value": selected["value"], "dictionary_value_id": selected["dictionary_value_id"]}
+    alternative = next(row for row in print_values[9356] if row["id"] != choices[9356]["dictionary_value_id"])
+    async with factory.begin() as session:
+        session.add(Alias(
+            ozon_category_id=BK[0], ozon_type_id=BK[1], attribute_id=9356,
+            normalized_source_text=normalize_search_text(choices[9356]["value"]),
+            dictionary_value_id=alternative["id"], resolved_text=alternative["value"], is_stale=False,
+        ))
+    item = (await client.get(f"/api/items/{item_id}")).json()
+    response = await client.patch(f"/api/items/{item_id}", json={
+        "base_version": item["version"],
+        "dirty_fields": {
+            "binding": choices[9356]["value"],
+            "extra_attributes_json.9356": choices[9356],
+            "extra_attributes_json.10755": {
+                **choices[10755], "dictionary_value_id": choices[9356]["dictionary_value_id"],
+            },
+        },
+    })
+    assert response.status_code == 200, response.text
+    review = (await resolve(client, item_id))["dictionaries"]["fields"]
+    for attribute_id, selected in choices.items():
+        decision, = review[str(attribute_id)]["values"]
+        assert decision["value"] == selected["value"]
+        assert decision["dictionary_value_id"] == selected["dictionary_value_id"]
 
 
 def values(review, aid):
@@ -1179,3 +1286,60 @@ async def test_book_type_required_only_for_modern_pair(card):
     assert invalid["dictionaries"]["status"] == "red"
     assert values(invalid, 9236)[0]["reason"] == "invalid_constant"
     assert calls and all((c["description_category_id"], c["type_id"]) == modern for c in calls)
+
+
+async def test_explicit_edition_epoch_refreshes_book_type_options_without_changing_year_or_autofilling(card):
+    client, factory, item, calls, replies = card
+    field_id = 9236
+    probe = next(row for row in DICTIONARY_SIZES if row["attribute_id"] == field_id)
+    book_types = probe["sample_values"]
+    legacy = next(row for row in book_types if row["value"] == "Букинистика")
+    modern_options = [row for row in book_types if row["id"] != legacy["id"]]
+    already_used = modern_options[0]
+    async with factory.begin() as session:
+        old_pair = attributes(session, field_id)
+        modern_pair = attributes(session, field_id, category="BK_modern")
+        modern_target = dict(zip(("ozon_category_id", "ozon_type_id"), modern_pair))
+        profile = await session.get(CategoryProfile, "BK")
+        profile.epoch_rules_json = {
+            "ranges": [{"min_year": 2011, **modern_target}],
+            "field_rules_by_pair": {f"{modern_pair[0]}:{modern_pair[1]}": {"9236": {"requirement": "shop_required"}}},
+        }
+        session.add(BookDetails(item_id=item, year=1984))
+        # Catalog import can seed one used value in a dictionary without downloading its options.
+        await write_dictionary(session, {
+            (*old_pair, field_id, legacy["id"]): DictionaryValue(legacy["value"], False, True),
+            (*modern_pair, field_id, already_used["id"]): DictionaryValue(already_used["value"], False, True),
+        })
+    replies[field_id, None] = [legacy]
+    request_params = {"attribute_id": field_id, "q": ""}
+    original = await resolve(client, item)
+    assert original["dictionaries"]["ozon_category_id"] == old_pair[0]
+    options = await client.get(path(item, "search"), params=request_params)
+    assert options.is_success, options.text
+    assert [row["dictionary_value_id"] for row in options.json()] == [legacy["id"]]
+    replies[field_id, None] = modern_options
+    calls.clear()
+
+    changed = await client.patch(f"/api/items/{item}", json={
+        "base_version": original["version"],
+        "dirty_fields": {"extra_attributes_json.edition_epoch": f"{modern_pair[0]}:{modern_pair[1]}"},
+    })
+    assert changed.is_success, changed.text
+    assert changed.json()["book_details"]["year"] == 1984
+    assert "dictionaries" not in changed.json()["field_meta_json"]
+
+    modern = await resolve(client, item)
+    assert modern["dictionaries"]["ozon_category_id"] == modern_pair[0]
+    assert modern["dictionaries"]["fields"]["9236"]["required"]
+    assert values(modern, field_id)[0]["reason"] == "missing"
+    options = await client.get(path(item, "search"), params=request_params)
+    assert options.is_success, options.text
+    assert {row["dictionary_value_id"] for row in options.json()} == {
+        row["id"] for row in modern_options
+    }
+    assert len(calls) == 1 and calls[0]["description_category_id"] == modern_pair[0]
+    saved = await client.get(f"/api/items/{item}")
+    assert saved.is_success, saved.text
+    assert "9236" not in saved.json()["extra_attributes_json"]
+    assert saved.json()["version"] == modern["version"]

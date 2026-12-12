@@ -17,15 +17,17 @@ from backend.db.models import (
 from backend.db.search.text import normalize_search_text
 from backend.db.session import begin_immediate_if_sqlite, lock_for_write
 from backend.heavy_cpu import run_heavy_cpu
-from backend.services.dictionary_choices import manual_fields, remember_manual_choices
+from backend.services.dictionary_choices import manual_fields, remember_manual_choices, store_selected_value
 from backend.services.dictionary_fields import (
-    Decision, DictionaryField, DictionaryReview, Target, missing, sources, target_for,
+    BOOK_ATTRIBUTES, Decision, DictionaryField, DictionaryReview, Target, missing, sources, target_for,
 )
 from backend.services.dictionary_matching import (
     YELLOW, Candidate, Entry, automatic, rank_candidates, search_queries,
 )
+from backend.services.isbn_lookup import PERSON_FIELDS, names
+from backend.services.item_patch.merge import patch_item
 from backend.services.item_patch.storage import _has_active_ozon_flight
-from backend.services.ozon_client import OzonClient, OzonResponseError
+from backend.services.ozon_client import OzonClient, OzonError, OzonResponseError
 from backend.services.ozon_sync.dictionaries import write_dictionary
 from backend.services.ozon_sync.types import DictionaryValue, positive_id, trimmed_text
 from backend.services.templates import refresh_missing
@@ -163,6 +165,15 @@ class Lookup:
             return Decision(source=source, status="yellow", reason="ambiguous", candidates=ranked[:50])
         return None
 
+    async def cached_selection(self, scope: Scope, source: str, selected_id: int) -> Entry | None:
+        async with self.factory() as session:
+            cached = await session.get(Cache, (*scope, selected_id))
+            alias = await session.get(Alias, (*scope, normalize_search_text(source)))
+        rejected = alias and alias.is_stale and alias.dictionary_value_id == selected_id
+        if cached and cached.value_text == source and not rejected:
+            return Entry(selected_id, source)
+        return None
+
     async def check_field(
         self, target: Target, attr: Attribute, item: Item, choices: dict, force: bool,
     ) -> DictionaryField | None:
@@ -184,8 +195,25 @@ class Lookup:
             decision = None
             if source and attr.dictionary_id:
                 choice = choices.get(str(index))
-                manual_id = choice["dictionary_value_id"] if choice and choice["source"] == source else None
-                decision = await self.resolve(scope, source, force=force, manual_id=manual_id)
+                if choice and choice["source"] != source:
+                    choice = None
+                manual_id = None
+                if choice and choice.get("reason") == "selected":
+                    entry = await self.cached_selection(scope, source, choice["dictionary_value_id"])
+                    if entry:
+                        decision = _matched(source, "selected", entry)
+                elif choice:
+                    manual_id = choice["dictionary_value_id"]
+                if decision is None and manual_id is None and not force and aid in {9356, 10755}:
+                    selected = (item.extra_attributes_json or {}).get(str(aid))
+                    if isinstance(selected, dict) and selected.get("value") == source:
+                        selected_id = positive_id(selected.get("dictionary_value_id"))
+                        if selected_id:
+                            entry = await self.cached_selection(scope, source, selected_id)
+                            if entry:
+                                decision = _matched(source, "cache", entry)
+                if decision is None:
+                    decision = await self.resolve(scope, source, force=force, manual_id=manual_id)
             elif source:
                 decision = Decision(source=source, status="green", reason="text", value=source)
             elif aid == 8229:
@@ -284,6 +312,20 @@ async def search(
         attr = await session.get(Attribute, scope)
         if not attr or not attr.dictionary_id:
             raise ValueError("Нет такого справочника для этой категории и типа")
+    if not query.strip() and attribute_id in COMPACT:
+        try:
+            async with AsyncExitStack() as stack:
+                entries = await Lookup(factory, settings, account, stack).remote(scope, [])
+        except OzonError:
+            async with factory() as session:
+                entries = await _entries(session, scope)
+            if not entries:
+                raise
+        return [
+            Candidate(dictionary_value_id=entry.dictionary_value_id, value=entry.value,
+                      used_in_shop=entry.used_in_shop, has_picture=entry.has_picture, score=0, initials_conflict=False)
+            for entry in sorted(entries, key=lambda row: row.value.casefold())[:50]
+        ]
     queries = search_queries(attribute_id, query)
     if not queries:
         raise ValueError("Введите не менее двух символов")
@@ -385,25 +427,37 @@ async def resolve_item(
         return _save(current, review), review
 
 
+async def _choice_context(
+    session: AsyncSession, item_id: str, account_id: int, version: int,
+    attribute_id: int, dictionary_value_id: int,
+) -> tuple[Item, Target, DictionaryReview, Attribute, Cache]:
+    item, _, target = await _context(session, item_id, account_id, write=True)
+    saved = (item.field_meta_json or {}).get("dictionaries")
+    if not saved or item.version != version:
+        raise ReviewConflict("Повторите проверку для текущей версии карточки")
+    review = DictionaryReview.model_validate(saved)
+    if review.account_id != account_id or (review.ozon_category_id, review.ozon_type_id) != target.pair:
+        raise ReviewConflict("Изменилась категория, тип или кабинет")
+    if str(attribute_id) in target.constants:
+        raise ValueError("Для поля задана фиксированная константа профиля")
+    scope = (*target.pair, attribute_id)
+    attr = await session.get(Attribute, scope)
+    row = await session.get(Cache, (*scope, dictionary_value_id))
+    if not attr or not attr.dictionary_id or not row:
+        raise ValueError("Значение не принадлежит справочнику или полю")
+    return item, target, review, attr, row
+
+
 async def select_value(
     factory: Factory, item_id: str, account_id: int, version: int,
     attribute_id: int, index: int, dictionary_value_id: int,
 ) -> tuple[int, DictionaryReview]:
     async with factory.begin() as session:
-        item, _, target = await _context(session, item_id, account_id, write=True)
-        saved = (item.field_meta_json or {}).get("dictionaries")
-        if not saved or item.version != version:
-            raise ReviewConflict("Повторите проверку для текущей версии карточки")
-        review = DictionaryReview.model_validate(saved)
-        if review.account_id != account_id or (review.ozon_category_id, review.ozon_type_id) != target.pair:
-            raise ReviewConflict("Изменилась категория, тип или кабинет")
-        if str(attribute_id) in target.constants:
-            raise ValueError("Для поля задана фиксированная константа профиля")
-        scope = (*target.pair, attribute_id)
-        attr = await session.get(Attribute, scope)
+        item, target, review, attr, row = await _choice_context(
+            session, item_id, account_id, version, attribute_id, dictionary_value_id,
+        )
         field = review.fields.get(str(attribute_id))
-        row = await session.get(Cache, (*scope, dictionary_value_id))
-        if not attr or not attr.dictionary_id or not field or not row or not 0 <= index < len(field.values):
+        if not field or not 0 <= index < len(field.values):
             raise ValueError("Значение не принадлежит справочнику или полю")
         inputs = sources(item, attr)
         source = field.values[index].source
@@ -412,6 +466,7 @@ async def select_value(
         normalized = normalize_search_text(source)
         if len(normalized) > 512:
             raise ValueError("Слишком длинное значение для синонима")
+        scope = (*target.pair, attribute_id)
         await session.merge(Alias(
             ozon_category_id=scope[0], ozon_type_id=scope[1], attribute_id=attribute_id,
             normalized_source_text=normalized, dictionary_value_id=dictionary_value_id,
@@ -420,4 +475,56 @@ async def select_value(
         await _clear_miss(session, scope, normalized)
         field.values[index] = _matched(source, "manual", Entry(dictionary_value_id, row.value_text))
         review.append_missing = target.append_missing
-        return _save(item, review), review
+        version = _save(item, review)
+        if any(listing.ozon_product_id is not None for listing in item.listings):
+            item.field_meta_json = {**item.field_meta_json, "has_unpublished_changes": True}
+        return version, review
+
+
+def _replacement_fields(
+    item: Item, attr: Attribute, book_field: str | None, collection: bool, index: int, row: Cache,
+) -> dict:
+    aid = attr.attribute_id
+    extra_key = f"extra_attributes_json.{aid}"
+    raw = getattr(item.book_details, book_field, None) if book_field else (item.extra_attributes_json or {}).get(str(aid))
+    value = row.value_text
+    if aid in {9356, 10755}:
+        fields = {extra_key: {"value": value, "dictionary_value_id": row.dictionary_value_id}}
+        if book_field:
+            fields[book_field] = value
+        return fields
+    if collection:
+        entries = list(raw) if isinstance(raw, list) else ([raw] if names([raw]) else [])
+        positions = [position for position, entry in enumerate(entries) if names([entry])]
+        if index < len(positions):
+            entries[positions[index]] = value
+        else:
+            entries.append(value)
+        return {book_field or extra_key: entries}
+    return {book_field or extra_key: value}
+
+
+async def replace_value(
+    factory: Factory, item_id: str, account_id: int, version: int,
+    attribute_id: int, index: int, dictionary_value_id: int,
+) -> None:
+    async with factory.begin() as session:
+        item, target, _, attr, row = await _choice_context(
+            session, item_id, account_id, version, attribute_id, dictionary_value_id,
+        )
+        inputs = sources(item, attr)
+        book_field = BOOK_ATTRIBUTES.get(attribute_id) if item.category_code in {"BK", "MG"} else None
+        collection = book_field in PERSON_FIELDS if book_field else attr.is_collection
+        if not (0 <= index <= len(inputs)) or (index > 0 and not collection):
+            raise ValueError("Недопустимая позиция значения")
+        if index == len(inputs) and attr.max_value_count and index >= attr.max_value_count:
+            raise ValueError("Достигнут предел числа значений")
+        if collection and index == len(inputs) and row.value_text in inputs:
+            return
+        await patch_item(
+            session, item_id, base_version=version, expected_account_id=account_id,
+            dirty_fields=_replacement_fields(item, attr, book_field, collection, index, row), commit=False,
+        )
+        meta = dict(item.field_meta_json)
+        store_selected_value(meta, item.id, account_id, target.pair, attribute_id, index, row.value_text, dictionary_value_id)
+        item.field_meta_json = meta

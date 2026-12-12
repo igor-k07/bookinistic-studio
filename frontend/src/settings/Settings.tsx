@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { AccountForm } from "./Accounts";
 import { CategoryForm } from "./Categories";
@@ -7,9 +7,12 @@ import { Field, request } from "./shared";
 import type { Account, Category, Schema } from "./shared";
 import { Catalog } from "../catalog/Catalog";
 import { NewItem } from "../intake/NewItem";
+import { Workspace } from "../workspace/Workspace";
+import type { ReviewSaveHandle } from "../workspace/review";
 import "./settings.css";
 
 const sections = [
+  ["workspace", "Список смены", ""],
   ["catalog", "Каталог", ""],
   ["accounts", "Кабинеты Ozon", "Реквизиты, цвет шапки и параметры выгрузки"],
   ["categories", "Профили категорий", "Поля, шаблоны, цены, размеры и дефекты"],
@@ -19,6 +22,7 @@ type SettingsLocation = {
   section: typeof sections[number][0];
   categoryCode: string;
   intake?: boolean;
+  itemId?: string;
 };
 const categoryOrder = ["BK", "MG", "VN", "CS", "CD"];
 
@@ -42,11 +46,11 @@ function storedAccount(key: string) {
 function storedLocation(key: string): SettingsLocation {
   try {
     const saved: Partial<SettingsLocation> | null = JSON.parse(sessionStorage.getItem(key) ?? "null");
-    const section = sections.find(([name]) => name === saved?.section)?.[0] ?? "accounts";
+    const section = sections.find(([name]) => name === saved?.section)?.[0] ?? "workspace";
     const categoryCode = typeof saved?.categoryCode === "string" ? saved.categoryCode : "BK";
-    return { section, categoryCode, intake: saved?.intake === true };
+    return { section, categoryCode, intake: saved?.intake === true, itemId: typeof saved?.itemId === "string" ? saved.itemId : undefined };
   } catch {
-    return { section: "accounts", categoryCode: "BK" };
+    return { section: "workspace", categoryCode: "BK" };
   }
 }
 
@@ -67,6 +71,8 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
   const [adding, setAdding] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const reviewRef = useRef<ReviewSaveHandle>(null);
+  const leavingReview = useRef(false);
   const admin = employee.role === "admin";
   const active = accounts?.find(({ id }) => id === accountId) ?? accounts?.[0];
   const category = categories.find(({ category_code }) => category_code === categoryCode) ?? categories[0];
@@ -99,7 +105,25 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
     return () => controller.abort();
   }, [attempt]);
 
+  async function navigate(change: () => void) {
+    if (leavingReview.current) return;
+    const save = reviewRef.current?.saveBeforeLeave();
+    if (save) {
+      leavingReview.current = true;
+      try {
+        await save;
+      } catch {
+        // Keep the editor open with its buffered changes and retry controls.
+        return;
+      } finally {
+        leavingReview.current = false;
+      }
+    }
+    change();
+  }
+
   function activate(id: number) {
+    if (id !== active?.id) setLocation((previous) => ({ ...previous, itemId: undefined }));
     setAccountId(id);
     setAdding(false);
     try {
@@ -107,6 +131,10 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
     } catch {
       // The selection still works with browser storage disabled.
     }
+  }
+
+  function pickAccount(id: number) {
+    if (id !== active?.id) return navigate(() => activate(id));
   }
 
   function accountSaved(saved: Account) {
@@ -124,7 +152,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
       {intake ? <label className="mx-auto flex min-h-11 max-w-[42rem] items-center gap-2 px-3 text-xs font-medium sm:px-6">
         <span className="shrink-0">Активный кабинет</span>
         <select className="min-h-11 min-w-0 grow bg-transparent px-1 text-base font-semibold"
-          value={active?.id ?? ""} disabled={!accounts?.length || intakeBusy} onChange={(event) => activate(Number(event.target.value))}>
+          value={active?.id ?? ""} disabled={!accounts?.length || intakeBusy} onChange={(event) => pickAccount(Number(event.target.value))}>
           {!accounts?.length && <option value="">Кабинет не выбран</option>}
           {accounts?.map((row) => <option className="bg-white text-slate-950" key={row.id} value={row.id}>
             {row.name} · {row.code}{row.is_test ? " (тестовый)" : ""}
@@ -135,7 +163,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
         <div className="studio-name">Букинистика <span>/ Ozon Studio</span></div>
         <label className="account-picker">
           <span>Активный кабинет</span>
-          <select value={active?.id ?? ""} disabled={!accounts?.length || intakeBusy} onChange={(event) => activate(Number(event.target.value))}>
+          <select value={active?.id ?? ""} disabled={!accounts?.length || intakeBusy} onChange={(event) => pickAccount(Number(event.target.value))}>
             {!accounts?.length && <option value="">Кабинет не выбран</option>}
             {accounts?.map((account) => <option value={account.id} key={account.id}>
               {account.name} · {account.code}{account.is_test ? " (тестовый)" : ""}
@@ -160,10 +188,11 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
     {!intake && <div className="settings-layout">
       <aside className="settings-sidebar">
         <h1>Настройки</h1>
-        <button className="intake-entry" type="button" onClick={() => setLocation({ ...location, intake: true })}>+ Новый товар</button>
-        <nav aria-label="Разделы настроек">
+        <button className="intake-entry" type="button"
+          onClick={() => navigate(() => setLocation({ ...location, intake: true }))}>+ Новый товар</button>
+        <nav aria-label="Разделы студии">
           {sections.map(([key, label]) => <button type="button" key={key} aria-current={section === key ? "page" : undefined}
-            onClick={() => { setLocation({ ...location, section: key }); setAdding(false); }}>{label}</button>)}
+            onClick={() => navigate(() => { setLocation({ ...location, section: key, itemId: undefined }); setAdding(false); })}>{label}</button>)}
         </nav>
       </aside>
       <main className="settings-content">
@@ -173,7 +202,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
           <button className="secondary" type="button" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>Повторить</button>
         </div> : !accounts ? <p role="status">Загружаем настройки…</p> : <>
           <div className="settings-heading">
-            <div><h2>{adding ? "Новый кабинет" : title}</h2>{description && <p>{description}</p>}</div>
+            <div><h2>{adding ? "Новый кабинет" : section === "workspace" && location.itemId ? "Проверка карточки" : title}</h2>{description && <p>{description}</p>}</div>
             {section === "accounts" && !adding && admin && accounts.length < 4
               && <button type="button" className="secondary" onClick={() => setAdding(true)}>+ Кабинет</button>}
           </div>
@@ -183,7 +212,13 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
               {categories.map((row) => <option key={row.category_code} value={row.category_code}>{row.display_name} · {row.category_code}</option>)}
             </select></Field>
           </div>}
-          {section === "catalog" && active && <Catalog key={active.id} accountId={active.id} employeeId={employee.id} />}
+          {section === "workspace" && active && <Workspace key={active.id} account={active} accounts={accounts}
+            categories={categories} employeeId={employee.id} itemId={location.itemId} reviewRef={reviewRef}
+            onOpen={(id) => navigate(() => setLocation({ ...location, itemId: id }))}
+            onClose={() => navigate(() => setLocation({ ...location, itemId: undefined }))}
+            onMoved={(id, itemId) => { activate(id); setLocation({ ...location, itemId }); }} />}
+          {section === "catalog" && active && <Catalog key={active.id} accountId={active.id} employeeId={employee.id}
+            onOpen={(id) => setLocation({ ...location, section: "workspace", itemId: id })} />}
           {section === "accounts" && (adding || active) && <AccountForm
             key={adding ? "new" : active?.id} account={adding ? null : active ?? null}
             accounts={accounts} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />}

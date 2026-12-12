@@ -99,6 +99,7 @@ class FieldRule(SettingsModel):
     requirement: Literal["shop_required", "shop_recommended", "optional"] = "optional"
     autofill: Literal["auto", "manual"] = "auto"
     hide_constant: bool = False
+    required_at_intake: bool = False
 
     @model_validator(mode="before")
     @classmethod

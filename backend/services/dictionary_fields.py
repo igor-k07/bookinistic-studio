@@ -25,7 +25,8 @@ class Decision(BaseModel):
     source: str
     status: Status
     reason: Literal[
-        "alias", "cache", "ozon", "manual", "ambiguous", "missing", "fallback", "text", "constant", "invalid_constant",
+        "alias", "cache", "ozon", "manual", "selected", "ambiguous", "missing", "fallback",
+        "text", "constant", "invalid_constant",
     ]
     dictionary_value_id: int | None = None
     value: str | None = None
@@ -67,7 +68,13 @@ def target_for(item: Item, listing: OzonListing, profile: CategoryProfile, accou
     subtypes = overrides.get("subtype_profiles_json", profile.subtype_profiles_json) or {}
     year = normalize_book_year(item.book_details.year) if item.book_details else None
     selected = (item.extra_attributes_json or {}).get("subtype")
-    if selected:
+    edition_epoch = (item.extra_attributes_json or {}).get("edition_epoch")
+    if edition_epoch:
+        target = next((epoch for epoch in epochs.get("ranges", []) if
+                       edition_epoch == f"{epoch['ozon_category_id']}:{epoch['ozon_type_id']}"), None)
+        if target is None:
+            raise ValueError("Эпоха отсутствует в профиле категории")
+    elif selected:
         if not isinstance(selected, str) or selected not in subtypes:
             raise ValueError("Подтип отсутствует в профиле категории")
         target = subtypes[selected]

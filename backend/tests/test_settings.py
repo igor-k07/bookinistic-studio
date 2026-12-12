@@ -287,3 +287,45 @@ def test_saved_shop_rules_are_applied_to_item_fields(client: TestClient, setting
             assert "soft_warnings" not in meta["year"]
 
     client.portal.call(check_account_override)
+
+
+def test_required_at_intake_can_change_independently_of_export_rules(client: TestClient, settings: Settings) -> None:
+    assert login(client, settings.app_pin).is_success
+    categories_url = f"{URL}/categories"
+
+    def profile(code):
+        response = client.get(categories_url)
+        assert response.is_success, response.text
+        return next(row for row in response.json() if row["category_code"] == code)
+
+    books = profile("BK")
+    magazine_rules = profile("MG")["field_rules_json"]
+    physical = {"length_mm", "width_mm", "height_mm", "weight_g", "price"}
+    printed = physical | {"pages", "9356", "10755"}
+    for rules in (books["field_rules_json"], magazine_rules):
+        assert {field for field, rule in rules.items() if rule["required_at_intake"]} == printed
+    vinyl_rules = profile("VN")["field_rules_json"]
+    assert {field for field, rule in vinyl_rules.items() if rule["required_at_intake"]} == physical
+    books.pop("category_code")
+    books["field_rules_json"].update(
+        price={"required_at_intake": True},
+        pages={"requirement": "shop_required"},
+    )
+    saved = client.put(f"{categories_url}/BK", json=books)
+    assert saved.is_success, saved.text
+    rules = profile("BK")["field_rules_json"]
+    assert rules["price"]["required_at_intake"] is True
+    assert rules["price"]["requirement"] == "optional"
+    assert rules["pages"]["required_at_intake"] is False
+    assert rules["pages"]["requirement"] == "shop_required"
+    assert profile("MG")["field_rules_json"] == magazine_rules
+
+    books["field_rules_json"]["price"]["required_at_intake"] = False
+    books["field_rules_json"]["pages"]["required_at_intake"] = True
+    updated = client.put(f"{categories_url}/BK", json=books)
+    assert updated.is_success, updated.text
+    changed = profile("BK")["field_rules_json"]
+    assert changed["price"]["required_at_intake"] is False
+    assert changed["price"]["requirement"] == "optional"
+    assert changed["pages"]["required_at_intake"] is True
+    assert changed["pages"]["requirement"] == "shop_required"

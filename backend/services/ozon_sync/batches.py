@@ -19,7 +19,7 @@ from backend.services.worker import JobExecutionContext
 from .cards import category_code_for, make_item, product_attributes, product_barcodes
 from .dictionaries import write_dictionary
 from .photos import PhotoObservation, attribute_photo_urls, read_photo_observation
-from .types import CatalogProduct, CatalogSyncResult, DictionaryKey, DictionaryValue, ProfileTargets
+from .types import CatalogProduct, CatalogSyncResult, DictionaryKey, DictionaryValue, ProfileTargets, object_rows
 
 _STABLE_WORKFLOWS = {"archived", "ready", "ozon_needs_photos"}
 
@@ -167,6 +167,20 @@ async def _refresh_observation(
     raw = snapshot.raw_ozon_payload or {}
     observation = read_photo_observation(product.info)
     apply_photo_state(item, listing, observation, archived=product.archived, initial_template_url=initial_template_url)
+
+    availabilities = (product.info or {}).get("availabilities")
+    if isinstance(availabilities, list):
+        reason_groups = [row.get("reasons") if isinstance(row, dict) else None for row in availabilities]
+        quarantined = any(reason.get("id") == 17 for group in reason_groups for reason in object_rows(group))
+        complete = all(isinstance(group, list) and all(isinstance(reason, dict) for reason in group)
+                       for group in reason_groups)
+        if quarantined or complete:
+            errors = dict(listing.last_error_json or {})
+            if quarantined:
+                errors["price_quarantine"] = True
+            else:
+                errors.pop("price_quarantine", None)
+            listing.last_error_json = errors or None
 
     snapshot.raw_ozon_payload = {
         "list": product.listed,

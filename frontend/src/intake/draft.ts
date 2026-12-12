@@ -42,6 +42,10 @@ async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> 
   return result as T;
 }
 
+export function readPrintOptions(itemId: string, accountId: number, attributeId: number) {
+  return api<Schema["Candidate"][]>(`/dictionaries/${itemId}/search?account_id=${accountId}&attribute_id=${attributeId}`);
+}
+
 function sendPhoto(path: string, file: File, progress: (value: number) => void) {
   return new Promise<void>((resolve, reject) => {
     const request = new XMLHttpRequest();
@@ -402,7 +406,14 @@ export function useDraft(employeeId: number, accountId: number, active = true) {
     });
   }
 
-  return { draft, item, edit, upload, changePhoto, photoTargets, movePhoto, openMovedDraft, next, reset, resetSeq, detachAndSave,
+  function preparePrintOptions() {
+    return runForDraft(async () => {
+      await flush();
+      await ensureItem();
+    });
+  }
+
+  return { draft, item, edit, upload, changePhoto, photoTargets, movePhoto, openMovedDraft, next, preparePrintOptions, reset, resetSeq, detachAndSave,
     recoveries, recover, hasDraft: hasLocalDraft(draft),
     loading, loadError, loadMissing, staleNotice, load, saving,
     saveError, saveMissing, saveTransferred, saveChanges, conflict, storageError };

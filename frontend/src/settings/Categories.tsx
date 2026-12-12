@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
+import { intakeFields, intakeRuleKey } from "../intake/requirements";
 import { FieldRules, SizePresets } from "./CategoryFields";
 import {
   Check, Field, JsonField, Notice, Panel, formData, jsonValue, nullableNumber,
@@ -111,6 +112,31 @@ export function CategoryForm({ category, admin, onSaved }: {
           <summary>Правила заголовка</summary>
           <JsonField name="title_rules_json" label="Правила заголовка (JSON)" value={category.title_rules_json} />
         </details>
+      </Panel>
+      <Panel title="Приёмка с телефона">
+        <div className="settings-grid">
+          {intakeFields(category).map(([field, label]) => {
+            const key = intakeRuleKey(field);
+            return <div key={key}>
+              <strong className="text-sm">{label}</strong>
+              <label className="settings-check">
+                <input type="checkbox" checked={fieldRules[key]?.required_at_intake ?? false}
+                  aria-label={`Обязательно при приёмке — ${label}`}
+                  onChange={(event) => {
+                    const required = event.currentTarget.checked;
+                    setFieldRules((rules) => ({
+                      ...rules,
+                      [key]: {
+                        ...(rules[key] ?? { requirement: "optional", autofill: "auto", hide_constant: false }),
+                        required_at_intake: required,
+                      },
+                    }));
+                  }} />
+                Обязательно при приёмке
+              </label>
+            </div>;
+          })}
+        </div>
       </Panel>
       <Panel title="Схема и правила полей">
         <FieldRules category={category} rules={fieldRules} onChange={setFieldRules} admin={admin} />

@@ -449,6 +449,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/dictionaries/{item_id}/replace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace Dictionary Value
+         * @description Set a card value and its Ozon ID without recording a synonym.
+         */
+        post: operations["replace_dictionary_value_api_dictionaries__item_id__replace_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items": {
         parameters: {
             query?: never;
@@ -497,6 +517,57 @@ export interface paths {
         put?: never;
         /** Transfer Item */
         post: operations["transfer_item_api_items__item_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clone Item */
+        post: operations["clone_item_api_items__item_id__clone_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}/prepare-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Restore */
+        post: operations["prepare_restore_api_items__item_id__prepare_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/items/{item_id}/restore-deleted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Restore From Trash */
+        post: operations["restore_from_trash_api_items__item_id__restore_deleted_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1268,6 +1339,15 @@ export interface components {
              */
             max_photos_bundle: number;
         };
+        /** CloneRequest */
+        CloneRequest: {
+            /** Account Id */
+            account_id: number;
+            /** Copy Fields */
+            copy_fields?: string[];
+            /** Draft Id */
+            draft_id?: string | null;
+        };
         /** Decision */
         Decision: {
             /** Source */
@@ -1281,7 +1361,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "alias" | "cache" | "ozon" | "manual" | "ambiguous" | "missing" | "fallback" | "text" | "constant" | "invalid_constant";
+            reason: "alias" | "cache" | "ozon" | "manual" | "selected" | "ambiguous" | "missing" | "fallback" | "text" | "constant" | "invalid_constant";
             /** Dictionary Value Id */
             dictionary_value_id?: number | null;
             /** Value */
@@ -1403,6 +1483,11 @@ export interface components {
              * @default false
              */
             hide_constant: boolean;
+            /**
+             * Required At Intake
+             * @default false
+             */
+            required_at_intake: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1654,6 +1739,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
             /** Workflow Status */
             workflow_status: string;
             /** Manual Locks Json */
@@ -1764,6 +1851,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
             /** Workflow Status */
             workflow_status: string;
             /** Manual Locks Json */
@@ -1799,6 +1888,11 @@ export interface components {
             offer_id: string | null;
             /** Ozon Product Id */
             ozon_product_id: number | null;
+            /**
+             * Price Quarantine
+             * @default false
+             */
+            price_quarantine: boolean;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1871,6 +1965,18 @@ export interface components {
             count: number;
             /** Start Number */
             start_number?: number | null;
+        };
+        /** PrepareRestoreRequest */
+        PrepareRestoreRequest: {
+            /** Account Id */
+            account_id: number;
+            /**
+             * Target Item Id
+             * Format: uuid
+             */
+            target_item_id: string;
+            /** Base Version */
+            base_version: number;
         };
         /** ReviewResponse */
         ReviewResponse: {
@@ -2907,7 +3013,7 @@ export interface operations {
             query: {
                 account_id: number;
                 attribute_id: number;
-                q: string;
+                q?: string;
             };
             header?: never;
             path: {
@@ -2974,6 +3080,41 @@ export interface operations {
             };
         };
     };
+    replace_dictionary_value_api_dictionaries__item_id__replace_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DictionaryChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_items_api_items_get: {
         parameters: {
             query: {
@@ -2981,6 +3122,8 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 draft_only?: boolean;
+                shift_filter?: ("today" | "attention" | "photos" | "trash") | null;
+                since?: string | null;
             };
             header?: never;
             path?: never;
@@ -3152,6 +3295,109 @@ export interface operations {
                 "application/json": components["schemas"]["TransferRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clone_item_api_items__item_id__clone_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloneRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    prepare_restore_api_items__item_id__prepare_restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareRestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_from_trash_api_items__item_id__restore_deleted_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

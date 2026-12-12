@@ -15,6 +15,12 @@ function compile(name) {
 
 const storageSource = compile("draftStorage");
 const draftSource = compile("draft");
+const printStorage = { exports: {}, crypto: webcrypto };
+runInNewContext(storageSource, printStorage);
+const requirements = { exports: {}, require: () => printStorage.exports };
+runInNewContext(compile("requirements"), requirements);
+const { intakeRuleKey, missingIntakeFields } = requirements.exports;
+const { coverField, paperField } = printStorage.exports;
 const prefix = "bookinistic.intake.1.1";
 const editorKey = "bookinistic.intake.editor";
 const item = { id: "card", version: 2, listings: [{ account_id: 1 }], category_code: "MG", price: 314 };
@@ -168,4 +174,86 @@ test("an edit made during PATCH keeps its original base for conflict detection",
   assert.equal(patches[1].base_version, 2);
   assert.equal(active.render().conflict, true);
   assert.equal(active.render().draft.pending.price, 444);
+});
+
+test("binding and pages stay available in the local snapshot after reloading offline", async () => {
+  const local = { [prefix]: JSON.stringify({ id: item.id, version: 1, pending: {} }) };
+  const session = {};
+  const book = { ...item, book_details: { binding: "Мягкая обложка", pages: 48 } };
+  const active = editor(local, session, "navigate", async () => response(200, book));
+  active.render();
+  await drain();
+
+  const reloaded = editor(local, session, "reload", async () => { throw new TypeError("offline"); });
+  const { snapshot } = reloaded.render().draft;
+  assert.equal(snapshot.binding, "Мягкая обложка");
+  assert.equal(snapshot.pages, 48);
+});
+
+test("mobile requirements use category rules and explicit cabinet flags independently from export", () => {
+  const books = { category_code: "BK", field_rules_json: {
+    length_mm: { requirement: "shop_required" },
+    price: { requirement: "optional", required_at_intake: true },
+    binding: { required_at_intake: true },
+    pages: { required_at_intake: false },
+  } };
+  const account = { profile_overrides_json: { BK: { field_rules_json: {
+    price: { required_at_intake: false },
+    binding: { requirement: "shop_recommended" },
+    pages: { required_at_intake: true },
+  } } } };
+  const missingNames = (category, values) => Array.from(
+    missingIntakeFields(category, account, values, { [coverField]: [cover] }), ([key]) => key,
+  );
+  const cover = { value: "Мягкая обложка", dictionary_value_id: 75705 };
+  assert.deepEqual(missingNames(books, { binding: "   " }), [coverField, "pages"]);
+  assert.deepEqual(missingNames(books, { binding: cover.value, [coverField]: cover, pages: 48 }), []);
+  assert.deepEqual(missingNames({ ...books, category_code: "VN" }, {}), ["price"]);
+  assert.deepEqual(missingNames({ ...books, category_code: "MG" }, { price: 314 }), [coverField]);
+});
+
+test("mobile completion requires positive measurements and selected Ozon print values", () => {
+  const fields = ["length_mm", "width_mm", "height_mm", "weight_g", "price", "pages", coverField, paperField];
+  const books = { category_code: "BK", field_rules_json: Object.fromEntries(
+    fields.map((field) => [intakeRuleKey(field), { required_at_intake: true }]),
+  ) };
+  const values = {
+    length_mm: 100, width_mm: 100, height_mm: 10, weight_g: 200, price: 314, pages: 48,
+    binding: "Твердый переплет",
+    [coverField]: { value: "Твердый переплет", dictionary_value_id: 75706 },
+    [paperField]: { value: "Газетная", dictionary_value_id: 970742421 },
+  };
+  const options = { [coverField]: [values[coverField]], [paperField]: [values[paperField]] };
+  const missing = (current) => Array.from(missingIntakeFields(books, {}, current, options), ([field]) => field);
+  assert.deepEqual(missing(values), []);
+  for (const field of fields) assert.deepEqual(missing({ ...values, [field]: null }), [field]);
+  assert.deepEqual(missing({ ...values, price: 0, pages: 0 }), ["price", "pages"]);
+  assert.deepEqual(missing({ ...values, binding: "Ручной текст", [paperField]: "Газетная" }), [coverField, paperField]);
+});
+
+test("mobile completion checks saved print IDs against the current pair after changing category", () => {
+  const books = { category_code: "BK", field_rules_json: {
+    9356: { required_at_intake: true },
+    10755: { required_at_intake: true, requirement: "shop_required" },
+  } };
+  const magazines = { ...books, category_code: "MG" };
+  const cover = { value: "Твердый переплет", dictionary_value_id: 75706 };
+  const paper = { value: "Газетная", dictionary_value_id: 970742421 };
+  const values = { binding: cover.value, [coverField]: cover, [paperField]: paper };
+  const allChoices = { [coverField]: [cover], [paperField]: [paper] };
+  const magazineChoices = { [coverField]: [{ value: "Мягкая обложка", dictionary_value_id: 75705 }],
+    [paperField]: [{ value: "Офсетная", dictionary_value_id: 970742427 }] };
+  const missing = (category, options, account = {}) => Array.from(
+    missingIntakeFields(category, account, values, options), ([field]) => field,
+  );
+
+  assert.deepEqual(missing(books, allChoices), []);
+  assert.deepEqual(missing(magazines, allChoices), []);
+  assert.deepEqual(missing(magazines, magazineChoices), [coverField, paperField]);
+  assert.deepEqual(missing(magazines, { ...magazineChoices, [coverField]: [cover] }), [paperField]);
+  assert.deepEqual(missing(magazines, { ...magazineChoices, [paperField]: [paper] }), [coverField]);
+  assert.deepEqual(missing(magazines, {}), [coverField, paperField]);
+  assert.deepEqual(missing(magazines, magazineChoices, { profile_overrides_json: { MG: { field_rules_json: {
+    10755: { required_at_intake: false, requirement: "shop_required" },
+  } } } }), [coverField]);
 });

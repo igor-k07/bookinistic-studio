@@ -1,9 +1,21 @@
 import type { Schema } from "../settings/shared";
 
 type Item = Schema["ItemResponse"];
+export const coverField = "extra_attributes_json.9356";
+export const paperField = "extra_attributes_json.10755";
+export type PrintChoice = Pick<Schema["Candidate"], "value" | "dictionary_value_id">;
+
+export function printChoice(raw: unknown): PrintChoice | undefined {
+  if (!raw || typeof raw !== "object" || !("value" in raw) || typeof raw.value !== "string" || !raw.value.trim()
+    || !("dictionary_value_id" in raw) || typeof raw.dictionary_value_id !== "number"
+    || !Number.isSafeInteger(raw.dictionary_value_id) || raw.dictionary_value_id <= 0) return;
+  return { value: raw.value, dictionary_value_id: raw.dictionary_value_id };
+}
+
 export type Fields = Partial<Pick<Schema["ItemPatchFields"],
   "category_code" | "length_mm" | "width_mm" | "height_mm" | "weight_g" | "price" |
-  "defect_chips_json" | "defect_notes" | "is_bundle" | "bundle_count" | "pages_breakdown_json" | "pages">>;
+  "defect_chips_json" | "defect_notes" | "is_bundle" | "bundle_count" | "pages_breakdown_json" | "pages" | "binding">>
+  & Partial<Record<typeof coverField | typeof paperField, PrintChoice | null>>;
 
 export type Draft = {
   id: string | null;
@@ -83,8 +95,11 @@ export function snapshotFields(item: Item): Fields {
     is_bundle: item.is_bundle,
     bundle_count: item.bundle_count,
     ...(item.book_details && {
+      binding: item.book_details.binding,
       pages: item.book_details.pages,
       pages_breakdown_json: item.book_details.pages_breakdown_json,
+      [coverField]: printChoice(item.extra_attributes_json?.["9356"]) ?? null,
+      [paperField]: printChoice(item.extra_attributes_json?.["10755"]) ?? null,
     }),
   };
 }

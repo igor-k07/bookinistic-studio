@@ -13,6 +13,7 @@ from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.config import Config
 from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import event, inspect
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
@@ -169,6 +170,61 @@ def test_alembic_upgrade_downgrade_cycle_and_zero_metadata_drift(
             assert re_up_tables == EXPECTED_TABLES
     finally:
         sync_engine.dispose()
+
+
+@pytest.mark.parametrize("with_object_override", [False, True], ids=["legacy-only", "mixed"])
+def test_intake_migration_preserves_legacy_sku_override(
+    tmp_path: Path, with_object_override: bool,
+) -> None:
+    db_path = tmp_path / "intake.db"
+    cfg = _make_alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(cfg, "0007_modern_book_type")
+
+    overrides: dict[str, Any] = {"BK": "BK"}
+    if with_object_override:
+        overrides["MG"] = {
+            "sku_code": "MG",
+            "field_rules_json": {
+                "pages": {"required_at_intake": False, "requirement": "shop_required"},
+            },
+        }
+
+    accounts = OzonAccount.__table__
+    profiles = CategoryProfile.__table__
+    test_account = (accounts.c.code == "TS") & accounts.c.is_test.is_(True)
+    engine = sa.create_engine(f"sqlite:///{db_path.as_posix()}")
+    try:
+        with engine.begin() as conn:
+            updated = conn.execute(
+                accounts.update().where(test_account).values(profile_overrides_json=overrides)
+            )
+            assert updated.rowcount == 1
+
+        command.upgrade(cfg, "head")
+
+        with engine.connect() as conn:
+            assert MigrationContext.configure(conn).get_current_revision() == (
+                ScriptDirectory.from_config(cfg).get_current_head()
+            )
+            stored = conn.execute(
+                sa.select(accounts.c.profile_overrides_json).where(test_account)
+            ).scalar_one()
+            profile_rows = conn.execute(
+                sa.select(profiles.c.category_code, profiles.c.field_rules_json)
+            ).all()
+    finally:
+        engine.dispose()
+
+    if with_object_override:
+        overrides["MG"]["field_rules_json"]["pages"]["required_at_intake"] = True
+    assert stored == overrides
+
+    physical = {"length_mm", "width_mm", "height_mm", "weight_g", "price"}
+    printed = physical | {"pages", "9356", "10755"}
+    assert {
+        code: {field for field, rule in rules.items() if rule.get("required_at_intake")}
+        for code, rules in profile_rows
+    } == {"BK": printed, "MG": printed, "CD": physical, "CS": physical, "VN": physical}
 
 
 def test_postgresql_ddl_compilation_portability() -> None:

@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Account, Category, Schema } from "../settings/shared";
 import { message, useDraft } from "./draft";
 import { Photos } from "./Photos";
+import { coverField, paperField, printChoice, snapshotFields } from "./draftStorage";
+import type { PrintChoice } from "./draftStorage";
+import { usePrintDictionary } from "./printDictionary";
+import { confirmedPrintChoice, isPrintedEdition, measurements, missingIntakeFields, requiredIntakeFields } from "./requirements";
 
 const input = "mt-1 min-h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-2.5 text-base font-normal text-slate-950 aria-[invalid=true]:border-red-600 aria-[invalid=true]:bg-red-50";
 const panel = "space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-5";
@@ -15,24 +19,23 @@ const angles: Record<string, string> = {
   CS: "Вкладыш, обе стороны кассеты и заметные дефекты.",
   CD: "Обложка, оборот коробки, маркировка диска и заметные дефекты.",
 };
-const measurements = [
-  ["length_mm", "Длина, мм"], ["width_mm", "Ширина, мм"],
-  ["height_mm", "Высота, мм"], ["weight_g", "Вес, г"],
-] as const;
-
-function NumberField({ label, value, minimum = 1, onChange }: {
+function NumberField({ label, value, minimum = 1, required, missing, readOnly, onChange }: {
   label: string;
   value?: number | null;
   minimum?: number;
+  required?: boolean;
+  missing?: boolean;
+  readOnly?: boolean;
   onChange: (value: number | null) => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const number = editing ? Number(editing) : null;
   const invalid = number != null && (number < minimum || number > largestInteger);
   return <label className="block min-w-0 text-sm font-medium text-slate-700">
-    {label}
+    {label}{required && <span aria-hidden="true"> *</span>}
     <input className={input} inputMode="numeric" value={editing ?? value ?? ""} placeholder="—"
-      aria-invalid={invalid} onBlur={() => setEditing(null)} onChange={(event) => {
+      aria-invalid={invalid || missing} aria-required={required} readOnly={readOnly}
+      onBlur={() => setEditing(null)} onChange={(event) => {
         const raw = event.currentTarget.value;
         if (!/^\d{0,10}$/.test(raw)) return;
         setEditing(raw);
@@ -43,6 +46,40 @@ function NumberField({ label, value, minimum = 1, onChange }: {
       {number < minimum ? `Минимум — ${minimum}` : `Максимум — ${largestInteger}`}
     </span>}
   </label>;
+}
+
+function PrintField({ label, choice, previous, required, dictionary, onChange }: {
+  label: string;
+  choice?: PrintChoice;
+  previous?: string | null;
+  required: boolean;
+  dictionary: ReturnType<typeof usePrintDictionary>;
+  onChange: (choice: PrintChoice) => void;
+}) {
+  const { options, loading, error, open } = dictionary;
+  return <div className="min-w-0 text-sm font-medium text-slate-700">
+    {options?.length ? <label className="block">
+      {label}{required && <span aria-hidden="true"> *</span>}
+      <select className={input} value={choice?.dictionary_value_id ?? ""} aria-required={required}
+        aria-invalid={required && !choice} onChange={(event) => {
+          const entry = options.find(({ dictionary_value_id }) => dictionary_value_id === Number(event.currentTarget.value));
+          if (entry) onChange(entry);
+        }}>
+        <option value="" disabled>Выберите значение</option>
+        {options.map((entry) => <option key={entry.dictionary_value_id} value={entry.dictionary_value_id}>{entry.value}</option>)}
+      </select>
+    </label> : <>
+      <p>{label}{required && <span aria-hidden="true"> *</span>}{choice && ` · ${choice.value}`}</p>
+      <button type="button" className={chip} disabled={loading} onClick={open}>
+        {loading ? "Загружаем…" : `Выбрать · ${label}`}
+      </button>
+    </>}
+    {!choice && previous && <p className="mt-1">
+      Ранее указано: {previous}.{required && !!options?.length && " Выберите значение заново для текущей категории."}
+    </p>}
+    {error && <p className="text-red-800" role="alert">{error}</p>}
+    {options?.length === 0 && <p className="text-red-800" role="alert">В справочнике нет значений.</p>}
+  </div>;
 }
 
 export function NewItem({ account, categories, employeeId, visible, onSettings, onBusy }: {
@@ -60,15 +97,19 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
   const [notice, setNotice] = useState("");
   useEffect(() => onBusy(mediaPending || finishing), [onBusy, mediaPending, finishing]);
   useEffect(() => () => onBusy(false), [onBusy]);
-  const values = { ...editor.draft.snapshot, ...editor.item, ...editor.draft.pending };
+  const values = {
+    ...editor.draft.snapshot,
+    ...(editor.item && snapshotFields(editor.item)),
+    ...editor.draft.pending,
+  };
   const category = categories.find(({ category_code }) => category_code === (values.category_code ?? "BK")) ?? categories[0];
-  const hasPages = ["BK", "MG"].includes(category?.category_code ?? "");
+  const hasPages = isPrintedEdition(category?.category_code ?? "");
   const photos = editor.item?.photos ?? [];
   const unavailable = editor.loadMissing || editor.saveMissing || editor.saveTransferred;
   const locked = editor.loading || !!editor.loadError || editor.conflict || unavailable || finishing;
   const isBundle = values.is_bundle ?? false;
   const count = values.bundle_count ?? 1;
-  const pageText = editor.draft.pagesText ?? (editor.item?.book_details?.pages_breakdown_json ?? []).join(" + ");
+  const pageText = editor.draft.pagesText ?? (values.pages_breakdown_json ?? []).join(" + ");
   const pages = pageText.match(/\d+/g)?.map(Number) ?? [];
   const total = pages.reduce((sum, entry) => sum + entry, 0);
   const validPages = /^\s*(?:\d+(?:\s*\+\s*\d+)*\s*\+?\s*)?$/.test(pageText) && total <= largestInteger;
@@ -77,11 +118,34 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
   const prices = category?.price_presets_json ?? [];
   const price = values.price;
   const overrides = account.profile_overrides_json?.[category?.category_code ?? ""];
+  const printFormKey = `${editor.resetSeq}/${category?.category_code}`;
+  const item = editor.item;
+  const dictionaryItemId = visible && hasPages && !editor.loading && !editor.loadError
+    && !editor.draft.pending.category_code && item?.category_code === category?.category_code ? item?.id : undefined;
+  // The server resolves the actual Ozon pair. Discard its previous options if the inputs to that resolution change.
+  const pairInputs = JSON.stringify([
+    category?.ozon_category_id, category?.ozon_type_id, category?.epoch_rules_json, category?.subtype_profiles_json,
+    overrides?.ozon_category_id, overrides?.ozon_type_id, overrides?.epoch_rules_json, overrides?.subtype_profiles_json,
+    item?.book_details?.year, item?.field_meta_json.year !== undefined,
+    item?.extra_attributes_json?.subtype, item?.extra_attributes_json?.edition_epoch,
+  ]);
+  const dictionaryTarget = useMemo(() => dictionaryItemId ? { itemId: dictionaryItemId, accountId: account.id } : null,
+    [dictionaryItemId, account.id, printFormKey, pairInputs]);
+  const prepareDictionaryDraft = item ? undefined : editor.preparePrintOptions;
+  const savedCover = printChoice(values[coverField]);
+  const savedPaper = printChoice(values[paperField]);
+  const coverDictionary = usePrintDictionary(dictionaryTarget, printFormKey, 9356, !!savedCover, prepareDictionaryDraft);
+  const paperDictionary = usePrintDictionary(dictionaryTarget, printFormKey, 10755, !!savedPaper, prepareDictionaryDraft);
+  const printOptions = { [coverField]: coverDictionary.options, [paperField]: paperDictionary.options };
   const priceSetting = <K extends "price_min" | "price_max" | "price_must_end_with">(key: K): Category[K] =>
     overrides && Object.hasOwn(overrides, key) ? overrides[key] as Category[K] : category?.[key];
   const min = priceSetting("price_min");
   const max = priceSetting("price_max");
   const ending = priceSetting("price_must_end_with");
+  const missingFields = category ? missingIntakeFields(category, account, values, printOptions) : [];
+  const requiredFields = category ? requiredIntakeFields(category, account) : [];
+  const required = (key: string) => requiredFields.some(([field]) => field === key);
+  const missing = (key: string) => missingFields.some(([field]) => field === key);
   const priceHints: string[] = [];
   if (price != null) {
     if (min != null && price < min) priceHints.push(`Рекомендуемая цена от ${min} ₽.`);
@@ -100,6 +164,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
   }
 
   async function finish(recognize: boolean) {
+    if (!canFinish || (recognize && !editor.item?.photos_hash)) return;
     setFinishing(true);
     setActionError("");
     setNotice("");
@@ -119,21 +184,9 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
     editor.edit({ length_mm, width_mm, height_mm, ...(weight_g == null ? {} : { weight_g }) });
   }
 
-  const canFinish = !locked && !mediaPending && (!isBundle || !hasPages || validPages)
+  const canFinish = !locked && !mediaPending && !missingFields.length && (!isBundle || !hasPages || validPages)
     && Boolean(editor.draft.id || editor.draft.createId || Object.keys(editor.draft.pending).length);
-  const hasStoredPages = Boolean(
-    editor.draft.pagesText
-    || editor.draft.pending.pages_breakdown_json?.length
-    || editor.item?.book_details?.pages_breakdown_json?.length,
-  );
-
-  function changeCategory(nextCode: string) {
-    const clearPages = !["BK", "MG"].includes(nextCode) && hasStoredPages;
-    editor.edit(
-      { category_code: nextCode, ...(clearPages ? { pages_breakdown_json: null, pages: null } : {}) },
-      clearPages ? "" : editor.draft.pagesText,
-    );
-  }
+  const hasStoredPages = Boolean(pageText || values.pages_breakdown_json?.length);
 
   function toggleBundle(bundled: boolean) {
     if (bundled) {
@@ -144,7 +197,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
       {
         is_bundle: false,
         bundle_count: 1,
-        ...(hasStoredPages ? { pages_breakdown_json: null, pages: null } : {}),
+        ...(hasStoredPages ? { pages_breakdown_json: null, pages: values.pages ?? null } : {}),
       },
       hasStoredPages ? "" : editor.draft.pagesText,
     );
@@ -183,7 +236,7 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
         <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2">
           <label htmlFor="intake-category" className="text-sm font-semibold">Категория</label>
           <select id="intake-category" className="min-h-11 min-w-0 grow rounded-lg border border-slate-300 bg-white px-2 text-base"
-            value={category.category_code} onChange={(event) => changeCategory(event.target.value)}>
+            value={category.category_code} onChange={(event) => editor.edit({ category_code: event.target.value })}>
             {categories.map((row) => <option value={row.category_code} key={row.category_code}>{labels[row.category_code] ?? row.display_name}</option>)}
           </select>
         </div>
@@ -200,28 +253,51 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
           </div>}
           <div className="grid grid-cols-2 gap-x-2 gap-y-3 sm:grid-cols-4">
             {measurements.map(([key, label]) => <NumberField key={key} label={label} value={values[key]}
+              required={required(key)} missing={missing(key)}
               onChange={(value) => editor.edit({ [key]: value })} />)}
           </div>
         </section>
         <section className={panel} aria-labelledby="intake-price">
           <h2 id="intake-price" className="text-lg font-semibold">Цена</h2>
-          <NumberField label="Цена, ₽" value={price} minimum={0} onChange={(value) => editor.edit({ price: value })} />
+          <NumberField label="Цена, ₽" value={price} required={required("price")} missing={missing("price")}
+            onChange={(value) => editor.edit({ price: value })} />
           {prices.length > 0 && <div className="flex flex-wrap gap-2" aria-label="Пресеты цены">
             {prices.map((preset, index) => <button type="button" className={chip} key={index}
               aria-pressed={preset === price} onClick={() => editor.edit({ price: preset })}>{preset} ₽</button>)}
           </div>}
           {priceHints.length > 0 && <p role="status" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{priceHints.join(" ")}</p>}
         </section>
+        {hasPages && <section className={panel} aria-labelledby="intake-print">
+          <h2 id="intake-print" className="text-lg font-semibold">Печатное издание</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <PrintField label="Тип обложки" choice={confirmedPrintChoice(coverField, values, coverDictionary.options)}
+              previous={values.binding} required={required(coverField)}
+              dictionary={coverDictionary}
+              onChange={(choice) => editor.edit({ binding: choice.value, [coverField]: printChoice(choice) })} />
+            <PrintField label="Тип бумаги в книге" choice={confirmedPrintChoice(paperField, values, paperDictionary.options)}
+              previous={savedPaper?.value} required={required(paperField)} dictionary={paperDictionary}
+              onChange={(choice) => editor.edit({ [paperField]: printChoice(choice) })} />
+            <NumberField label="Количество страниц" value={values.pages}
+              required={required("pages")} missing={missing("pages")}
+              readOnly={isBundle && validPages && pages.length > 0}
+              onChange={(value) => editor.edit({ pages: value })} />
+          </div>
+        </section>}
         <section className={panel} aria-labelledby="intake-defects">
-          <h2 id="intake-defects" className="text-lg font-semibold">Дефекты</h2>
-          <div className="flex flex-wrap gap-2">
+          <h2 id="intake-defects" className="text-lg font-semibold">
+            Дефекты{required("defect_chips_json") && <span aria-hidden="true"> *</span>}
+          </h2>
+          <div role="group" aria-labelledby="intake-defects" aria-invalid={missing("defect_chips_json")}
+            className="flex flex-wrap gap-2">
             {[...new Set([...(category.defect_chips_json ?? []), ...chips])].map((defect) => <button type="button" key={defect} className={chip}
               aria-pressed={chips.includes(defect)} onClick={() => editor.edit({
                 defect_chips_json: chips.includes(defect) ? chips.filter((value) => value !== defect) : [...chips, defect],
               })}>{defect}</button>)}
           </div>
-          <label className="block text-sm font-medium text-slate-700">Примечание о дефектах
+          <label className="block text-sm font-medium text-slate-700">
+            Примечание о дефектах{required("defect_notes") && <span aria-hidden="true"> *</span>}
             <textarea className={`${input} py-2`} rows={2} placeholder="Например, надрыв на задней обложке"
+              aria-required={required("defect_notes")} aria-invalid={missing("defect_notes")}
               value={values.defect_notes ?? ""} onChange={(event) => editor.edit({ defect_notes: event.target.value || null })} />
           </label>
         </section>
@@ -258,6 +334,9 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
           </button>}
         </div>}
         {actionError && <p role="alert" className="text-sm text-red-800">{actionError}</p>}
+        {missingFields.length > 0 && <p role="status" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950">
+          Заполните обязательные поля · {missingFields.map(([, label]) => label).join(" · ")}
+        </p>}
         <div className="flex min-h-6 items-center justify-between gap-2 text-xs text-slate-600">
           <span role="status">{editor.saving ? "Сохраняем…" : editor.saveError ? "Правки ожидают отправки"
             : editor.item ? "Черновик сохранён" : "Черновик появится после первых правок"}</span>

@@ -62,7 +62,7 @@ async def resolve_dictionaries(
 @router.get("/search")
 async def search_dictionary(
     request: Request, session: DbSession, item_id: UUID, account_id: AccountId,
-    attribute_id: OzonId, q: Annotated[str, Query(min_length=2, max_length=512)],
+    attribute_id: OzonId, q: Annotated[str, Query(max_length=512)] = "",
 ) -> list[Candidate]:
     """Поиск в Ozon для ручного выбора без изменения карточки."""
     return await _run(
@@ -81,3 +81,14 @@ async def select_dictionary_value(
         **body.model_dump(),
     )
     return ReviewResponse(version=version, dictionaries=review)
+
+
+@router.post("/replace", status_code=204)
+async def replace_dictionary_value(
+    request: Request, session: DbSession, item_id: UUID, account_id: AccountId, body: DictionaryChoice,
+) -> None:
+    """Set a card value and its Ozon ID without recording a synonym."""
+    await _run(
+        session, dictionaries.replace_value, request.app.state.session_factory, str(item_id), account_id,
+        **body.model_dump(),
+    )

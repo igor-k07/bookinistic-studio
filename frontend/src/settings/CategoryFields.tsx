@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from "react";
+import { intakeFields } from "../intake/requirements";
 import { Field, request } from "./shared";
 import type { Category, Schema } from "./shared";
 
@@ -56,7 +57,7 @@ export function FieldRules({ category, rules, onChange, admin }: {
   function addRule() {
     const key = newKey.trim();
     if (key && !Object.hasOwn(rules, key)) {
-      onChange({ ...rules, [key]: { requirement: "optional", autofill: "auto", hide_constant: false } });
+      onChange({ ...rules, [key]: { requirement: "optional", autofill: "auto", hide_constant: false, required_at_intake: false } });
       setNewKey("");
     }
   }
@@ -85,7 +86,9 @@ export function FieldRules({ category, rules, onChange, admin }: {
     </details>
     <div className="rule-list">
       {Object.entries(rules).map(([key, rule]) => {
-        const name = attributes.find((attr) => String(attr.attribute_id) === key)?.name;
+        const name = attributes.find((attr) => String(attr.attribute_id) === key)?.name
+          ?? intakeFields(category).find(([field]) => field === key)?.[1];
+        const hasUploadRule = rule.requirement !== "optional" || rule.autofill !== "auto" || rule.hide_constant;
         return <div key={key} className="rule-row">
           <strong>{name ?? key}{name && <> <code>{key}</code></>}</strong>
           <Field label="Требование магазина">
@@ -102,8 +105,11 @@ export function FieldRules({ category, rules, onChange, admin }: {
           </Field>
           <label className="settings-check"><input type="checkbox" checked={rule.hide_constant}
             onChange={(event) => update(key, { hide_constant: event.target.checked })} />Скрыть константу</label>
-          {admin && <button className="plain-button" type="button" aria-label={`Убрать правило ${key}`}
-            onClick={() => onChange(Object.fromEntries(Object.entries(rules).filter(([existing]) => existing !== key)))}>Убрать</button>}
+          {admin && (hasUploadRule || !rule.required_at_intake) && <button className="plain-button" type="button" aria-label={`Убрать правило выгрузки ${key}`}
+            onClick={() => onChange(rule.required_at_intake
+              ? { ...rules, [key]: { requirement: "optional", autofill: "auto", hide_constant: false, required_at_intake: true } }
+              : Object.fromEntries(Object.entries(rules).filter(([existing]) => existing !== key))
+            )}>Убрать</button>}
         </div>;
       })}
     </div>

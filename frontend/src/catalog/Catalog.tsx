@@ -43,7 +43,7 @@ function jobMessage(job: Job) {
   return "Каталог обновлён";
 }
 
-export function Catalog({ accountId, employeeId }: { accountId: number; employeeId: number }) {
+export function Catalog({ accountId, employeeId, onOpen }: { accountId: number; employeeId: number; onOpen: (id: string) => void }) {
   const storageKey = `bookinistic.catalog.${employeeId}.${accountId}`;
   const [{ query, onlyArchived }, setFilters] = useState(() => savedFilters(storageKey));
   const [rows, setRows] = useState<CatalogItem[] | null>(null);
@@ -170,7 +170,7 @@ export function Catalog({ accountId, employeeId }: { accountId: number; employee
           {row.cover_url && <img className="h-14 w-10 rounded object-contain" src={row.cover_url}
             loading="lazy" referrerPolicy="no-referrer" alt="" />}
           <div className="min-w-0 flex-1 break-words">
-            <h3>{row.title || "Без названия"}</h3>
+            <h3><button type="button" className="text-left hover:underline" onClick={() => onOpen(row.id)}>{row.title || "Без названия"}</button></h3>
             <p className="text-sm text-slate-600">{row.offer_id && `${row.offer_id} · `}
               {statuses[row.ozon_status === "archived" ? "archived" : row.workflow_status] || row.workflow_status}</p>
           </div>

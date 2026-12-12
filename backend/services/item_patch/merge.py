@@ -80,6 +80,9 @@ def _validate_patch_inputs(
             for lst in item.listings
         ):
             raise InvalidPatchFieldError("category_code")
+        for key in ("subtype", "edition_epoch"):
+            if key in (item.extra_attributes_json or {}):
+                expanded_dirty.setdefault(f"extra_attributes_json.{key}", None)
 
     return expanded_dirty, category_changing
 
@@ -416,6 +419,12 @@ async def patch_item(
     )
     if has_new_or_changed_yellow or edited_content_produced_yellow:
         item.review_confirmed = False
+
+    if (
+        (set(expanded_dirty) | set(unlock_fields)) - {"review_confirmed", "stock_status", "storage_location", "hall_external_id"}
+        and any(listing.ozon_product_id is not None for listing in item.listings)
+    ):
+        current_meta["has_unpublished_changes"] = True
 
     item.manual_locks_json = sorted(manual_locks)
     item.field_meta_json = current_meta
