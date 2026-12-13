@@ -30,6 +30,10 @@ class PublicationError(Exception):
         self.rejected = rejected
 
 
+def effective_attribute_mapping(profile: CategoryProfile, overrides: dict) -> dict:
+    return {**profile.attribute_mapping_json, **overrides.get("attribute_mapping_json", {})}
+
+
 def field_name(aid: int, mapping: dict) -> str:
     custom = mapping.get(str(aid))
     if isinstance(custom, str):
@@ -191,7 +195,7 @@ async def build_payload(session: AsyncSession, item: Item, listing: OzonListing,
     ):
         details = {}
     overrides = (account.profile_overrides_json or {}).get(item.category_code) or {}
-    mapping = {**profile.attribute_mapping_json, **overrides.get("attribute_mapping_json", {})}
+    mapping = effective_attribute_mapping(profile, overrides)
     attributes = build_attributes(item, attrs, review, target, details, mapping,
                                   overrides.get("annotation_use_br", profile.annotation_use_br))
     check_rules(item, profile, account, target, attributes, batch)

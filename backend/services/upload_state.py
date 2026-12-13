@@ -19,7 +19,7 @@ from backend.services.item_patch.storage import _load_item_context_for_write
 from backend.services.ozon_sync.batches import apply_photo_state, fresh_observation, sync_remote_photos, update_quarantine
 from backend.services.sku import assign_sku_to_listing, commit_pending_sku_rename, prepare_pending_sku_rename
 from backend.services.templates import refresh_missing
-from backend.services.upload_payload import PublicationError, build_payload, field_name
+from backend.services.upload_payload import PublicationError, build_payload, effective_attribute_mapping, field_name
 from backend.services.worker import JobExecutionContext
 from backend.db.session import lock_for_write
 
@@ -174,6 +174,8 @@ async def reject_values(session: AsyncSession, card: Card, state: dict, error: P
     review = meta.get("dictionaries") or {}
     pair = tuple(state.get("pair") or (review.get("ozon_category_id"), review.get("ozon_type_id")))
     choices = manual_fields(meta, item.id, card.account.id, pair)
+    overrides = (card.account.profile_overrides_json or {}).get(item.category_code) or {}
+    mapping = effective_attribute_mapping(card.profile, overrides)
     rejected = False
     messages = []
     for row in error_rows(error.details):
@@ -184,7 +186,7 @@ async def reject_values(session: AsyncSession, card: Card, state: dict, error: P
         attr = await session.get(OzonCategoryAttribute, (*pair, aid))
         if attr:
             messages.append(f"Проверьте поле «{attr.name}».")
-            error.field = field_name(aid, card.profile.attribute_mapping_json)
+            error.field = field_name(aid, mapping)
         bad = row.get("dictionary_value_id", row.get("value_id"))
         if not error.rejected or not bad:
             continue

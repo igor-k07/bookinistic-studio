@@ -188,6 +188,30 @@ async def test_false_success_never_finalizes_or_changes_prices(cabinet, failure)
         assert "attribute_invalid" in str(listing.last_error_json["details"])
 
 
+@pytest.mark.parametrize(("profile_mapping", "account_mapping", "expected_field"), [
+    pytest.param({}, {"4184": "custom_isbn"}, "custom_isbn", id="account-only"),
+    pytest.param({"4184": "profile_isbn"}, {"4184": "custom_isbn"}, "custom_isbn", id="account-wins"),
+    pytest.param({"4184": "profile_isbn"}, {"4180": "custom_title"}, "profile_isbn", id="profile-retained"),
+])
+async def test_rejected_attribute_uses_account_mapping(cabinet, profile_mapping, account_mapping, expected_field):
+    async with cabinet.factory.begin() as session:
+        profile = await session.get(CategoryProfile, "BK")
+        profile.attribute_mapping_json = profile_mapping
+        account = await session.get(OzonAccount, cabinet.account)
+        account.profile_overrides_json = {"BK": {"attribute_mapping_json": account_mapping}}
+    item_id = await cabinet.card()
+    cabinet.task_status = "failed"
+    cabinet.task_errors = [{"code": "attribute_invalid", "attribute_id": 4184}]
+
+    await cabinet.run(item_id, expect="failed")
+
+    response = await cabinet.client.get(f"/api/items/{item_id}")
+    assert response.status_code == 200
+    listing, = response.json()["listings"]
+    assert "Проверьте поле «ISBN»." in listing["publication_error"]
+    assert listing["error_field"] == expected_field
+
+
 @pytest.mark.parametrize("allowed", [True, False])
 async def test_automatic_barcode_generation_requires_explicit_method_grant(cabinet, allowed):
     async with cabinet.factory.begin() as session:
