@@ -219,7 +219,7 @@ async def fail(ctx: JobExecutionContext, error: PublicationError) -> str:
             state = {k: v for k, v in state.items() if k == "previous_urls"}
             listing.last_task_id = None
         item.workflow_status = "error"
-        if listing.ozon_status == "processing":
+        if listing.ozon_status == "processing" and not state.get("task_id"):
             listing.ozon_status = "error" if listing.ozon_product_id else "draft"
         checkpoint(card, state)
         listing.last_error_json.update(message=message, field=error.field, details=error.details,

@@ -441,3 +441,24 @@ async def test_http_price_rejection_keeps_the_accepted_task_available_for_verifi
     _, listing, logs = await cabinet.state(item_id)
     assert listing.ozon_product_id == PRODUCT and len(logs) == 1
     assert cabinet.paths.count(IMPORT) == cabinet.paths.count(PRICES) == 1
+
+
+async def test_lost_poll_blocks_edits_until_the_accepted_task_is_verified(cabinet):
+    item_id = await cabinet.card()
+
+    async def lost_status(data):
+        raise httpx.ReadTimeout("status reply lost")
+
+    cabinet.replies[POLL] = lost_status
+    await cabinet.run(item_id, expect="failed")
+    item, listing, _ = await cabinet.state(item_id)
+    assert listing.last_task_id == TASK
+    patch = await cabinet.client.patch(f"/api/items/{item_id}", json={
+        "base_version": item.version, "dirty_fields": {"price": 604},
+    })
+    assert patch.status_code == 409 and "ozon_in_flight" in patch.text
+    del cabinet.replies[POLL]
+    await cabinet.run(item_id, action="poll")
+    item, listing, logs = await cabinet.state(item_id)
+    assert listing.ozon_status == "active" and item.price == 504
+    assert len(logs) == 1 and cabinet.paths.count(IMPORT) == 1
