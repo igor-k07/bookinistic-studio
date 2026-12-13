@@ -16,8 +16,7 @@ from backend.services.dictionaries import mark_alias_stale, resolve_item
 from backend.services.dictionary_choices import manual_fields
 from backend.services.dictionary_fields import target_for
 from backend.services.item_patch.storage import _load_item_context_for_write
-from backend.services.ozon_sync.batches import apply_photo_state, sync_remote_photos, update_quarantine
-from backend.services.ozon_sync.photos import read_photo_observation
+from backend.services.ozon_sync.batches import apply_photo_state, fresh_observation, sync_remote_photos, update_quarantine
 from backend.services.sku import assign_sku_to_listing, commit_pending_sku_rename, prepare_pending_sku_rename
 from backend.services.templates import refresh_missing
 from backend.services.upload_payload import PublicationError, build_payload, field_name
@@ -60,7 +59,7 @@ async def transaction(ctx: JobExecutionContext):
 
 
 def checkpoint(card: Card, state: dict) -> None:
-    keep = {k: v for k, v in (card.listing.last_error_json or {}).items() if k in {"price_quarantine", "observed_price"}}
+    keep = {k: v for k, v in (card.listing.last_error_json or {}).items() if k in {"price_quarantine", "observed_price", "reset_old_urls"}}
     card.listing.last_error_json = {**keep, "publication": deepcopy(state)}
 
 
@@ -131,22 +130,22 @@ async def finish(ctx: JobExecutionContext, state: dict, info: dict, warning: str
         listing.ozon_category_id, listing.ozon_type_id = state["pair"]
         listing.ozon_status, listing.restore_stage = "active", "none"
         listing.synced_at = utcnow()
-        listing.last_error_json = {k: v for k, v in listing.last_error_json.items() if k in {"price_quarantine", "observed_price"}}
+        listing.last_error_json = {k: v for k, v in listing.last_error_json.items() if k in {"price_quarantine", "observed_price", "reset_old_urls"}}
         if warning:
             listing.last_error_json["warning"] = warning
         update_quarantine(listing, info)
         if isinstance(info.get("barcodes"), list):
             listing.ozon_barcodes_json = info["barcodes"]
-        observation = read_photo_observation(info)
+        if state.get("template") and state["restore"]:
+            old_urls = [url for url in state.get("previous_urls", []) if url != state["template"]]
+            listing.last_error_json = {**listing.last_error_json, "reset_old_urls": old_urls}
+        observation = fresh_observation(listing, info)
         if state.get("template"):
             listing.last_pushed_template_url = state["template"]
             listing.last_pushed_template_cdn_url = None
             listing.has_live_photos = False
             if observation and state["template"] in observation.cdn_urls:
                 listing.last_pushed_template_cdn_url = state["template"]
-            if state["restore"] and observation and set(observation.cdn_urls) & set(state.get("previous_urls", [])):
-                # Ozon sometimes still shows the previous copy while downloading the reset.
-                observation = None
         apply_photo_state(item, listing, observation, archived=False)
         if observation is not None or state.get("template"):
             await sync_remote_photos(session, item, item.photos, observation.cdn_urls if observation else ())

@@ -343,3 +343,24 @@ async def test_restart_after_confirmed_rename_only_finalizes_once(cabinet, monke
     assert cabinet.paths.count(IMPORT) == cabinet.paths.count(RENAME) == 1
     assert cabinet.paths.count(UNARCHIVE) == 1
     await assert_renamed(cabinet, item_id)
+
+
+async def test_photo_button_ignores_stale_archive_cover_while_waiting_for_template(cabinet):
+    item_id = await cabinet.card(status="archived")
+
+    async def waiting_for_download(data):
+        result = cabinet.response(IMPORT, data)
+        cabinet.product.update(primary_image=[COVER], images=[EXTRA])
+        return httpx.Response(200, json=result)
+
+    cabinet.replies[IMPORT] = waiting_for_download
+    await cabinet.run(item_id, "restore")
+    check = f"/api/catalog/{item_id}/check-photos?account_id={cabinet.account}"
+    assert (await cabinet.client.post(check)).json() == {"outcome": "incomplete"}
+    item, listing, _ = await cabinet.state(item_id)
+    assert item.workflow_status == "ozon_needs_photos" and not listing.has_live_photos
+    assert not listing.last_pushed_template_cdn_url
+    cabinet.product.update(primary_image=[DOWNLOADED], images=[])
+    assert (await cabinet.client.post(check)).json() == {"outcome": "checked"}
+    _, listing, _ = await cabinet.state(item_id)
+    assert listing.last_pushed_template_cdn_url == DOWNLOADED

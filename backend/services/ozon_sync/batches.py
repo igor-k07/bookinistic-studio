@@ -165,7 +165,7 @@ async def _refresh_observation(
     product: CatalogProduct, photos: list[ItemPhoto], *, is_new: bool, initial_template_url: str | None,
 ) -> None:
     raw = snapshot.raw_ozon_payload or {}
-    observation = read_photo_observation(product.info)
+    observation = fresh_observation(listing, product.info)
     apply_photo_state(item, listing, observation, archived=product.archived, initial_template_url=initial_template_url)
 
     update_quarantine(listing, product.info)
@@ -201,6 +201,17 @@ def update_quarantine(listing: OzonListing, info: dict) -> None:
             else:
                 errors.pop("price_quarantine", None)
             listing.last_error_json = errors or None
+
+
+def fresh_observation(listing: OzonListing, info: dict) -> PhotoObservation | None:
+    observation = read_photo_observation(info)
+    previous = (listing.last_error_json or {}).get("reset_old_urls", [])
+    if observation and previous:
+        if set(observation.cdn_urls).intersection(previous):
+            return None
+        if observation.cdn_urls:
+            listing.last_error_json = {k: v for k, v in listing.last_error_json.items() if k != "reset_old_urls"}
+    return observation
 
 
 def apply_photo_state(

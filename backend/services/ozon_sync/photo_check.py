@@ -11,10 +11,9 @@ from backend.db.session import begin_immediate_if_sqlite, lock_for_write
 from backend.services.ozon_client import OzonClient
 
 from .batches import (
-    ListingRevision, active_ozon_items, apply_photo_state, protected_item,
+    ListingRevision, active_ozon_items, apply_photo_state, fresh_observation, protected_item,
     sync_remote_photos, update_quarantine,
 )
-from .photos import read_photo_observation
 
 PhotoCheckOutcome = Literal["checked", "incomplete", "unavailable"]
 
@@ -56,7 +55,7 @@ async def check_photos(
                 or protected_item(item, listings, bool(await active_ozon_items(session, {item_id})))):
             return "unavailable"
 
-        observation = read_photo_observation(info)
+        observation = fresh_observation(listing, info)
         if observation is None:
             return "incomplete"
         archived = info.get("is_archived") is True
