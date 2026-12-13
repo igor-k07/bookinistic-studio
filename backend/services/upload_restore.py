@@ -172,11 +172,15 @@ async def verify(ctx: JobExecutionContext, client: OzonClient, card: Card, pid: 
         state["price_attempted"] = True
         async with transaction(ctx) as (_, current):
             checkpoint(current, state)
-        reply = await client.update_price({
-            "offer_id": info["offer_id"], "product_id": pid, "currency_code": "RUB",
-            "price": state["price"], "old_price": state["old_price"] or "0",
-            "auto_action_enabled": card.account.auto_action_enabled,
-        })
+        try:
+            reply = await client.update_price({
+                "offer_id": info["offer_id"], "product_id": pid, "currency_code": "RUB",
+                "price": state["price"], "old_price": state["old_price"] or "0",
+                "auto_action_enabled": card.account.auto_action_enabled,
+            })
+        except OzonHTTPError as exc:
+            raise PublicationError("Ozon не подтвердил цену. Проверьте её в кабинете.",
+                                   field="price", details=exc.data or {"status": exc.status_code}) from None
         result = reply.get("result")
         if (not isinstance(result, list) or len(result) != 1 or result[0].get("errors") != []
                 or result[0].get("updated") is not True or result[0].get("offer_id") != info["offer_id"]

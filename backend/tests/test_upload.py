@@ -421,3 +421,23 @@ async def test_manual_poll_after_lost_price_reply_only_rechecks_the_price(cabine
     assert cabinet.paths[-2:] == [POLL, INFO]
     assert len(logs) == int(applied)
     assert bool(item.field_meta_json.get("has_unpublished_changes")) is (not applied)
+
+
+async def test_http_price_rejection_keeps_the_accepted_task_available_for_verification(cabinet):
+    item_id = await cabinet.card()
+    cabinet.price_applied = False
+
+    async def invalid_price(data):
+        return httpx.Response(400, json={"code": "discount_for_average_price_is_too_small"})
+
+    cabinet.replies[PRICES] = invalid_price
+    await cabinet.run(item_id, expect="failed")
+    _, listing, logs = await cabinet.state(item_id)
+    assert not logs and listing.last_task_id == TASK
+    assert "discount_for_average_price_is_too_small" in str(listing.last_error_json["details"])
+    # The operator has now corrected the price in Ozon. Confirm the original product.
+    cabinet.product.update(price="504.00", old_price="630.00")
+    await cabinet.run(item_id, action="poll")
+    _, listing, logs = await cabinet.state(item_id)
+    assert listing.ozon_product_id == PRODUCT and len(logs) == 1
+    assert cabinet.paths.count(IMPORT) == cabinet.paths.count(PRICES) == 1
