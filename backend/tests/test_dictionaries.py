@@ -124,6 +124,7 @@ def attributes(session, *ids, category="BK"):
             ozon_category_id=pair[0], ozon_type_id=pair[1], attribute_id=aid, name=a["name"],
             attr_type=a["type"], is_required=a["is_required"], dictionary_id=a["dictionary_id"],
             is_collection=a["is_collection"], category_dependent=a["category_dependent"],
+            attribute_complex_id=a["attribute_complex_id"],
         ))
     return pair
 

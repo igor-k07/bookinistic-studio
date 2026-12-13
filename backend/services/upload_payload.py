@@ -82,8 +82,11 @@ def checked_values(item: Item, attr: OzonCategoryAttribute, review: DictionaryRe
 
 def build_attributes(item: Item, attrs: list[OzonCategoryAttribute], review: DictionaryReview,
                      target: Target, details: dict, mapping: dict, use_br: bool) -> list[dict]:
-    # Only writable attributes survive the overlay, never prices, stock, barcodes or images.
-    result = {row["id"]: row for row in object_rows(details.get("attributes")) if positive_id(row.get("id"))}
+    flat_ids = {attr.attribute_id for attr in attrs if not attr.attribute_complex_id}
+    result = {
+        row["id"]: row for row in object_rows(details.get("attributes"))
+        if positive_id(row.get("id")) in flat_ids and row.get("complex_id", 0) == 0
+    }
     for attr in attrs:
         aid = attr.attribute_id
         if attr.attribute_complex_id:
@@ -105,6 +108,20 @@ def build_attributes(item: Item, attrs: list[OzonCategoryAttribute], review: Dic
         ) or 9236 not in result:
             raise PublicationError("Выберите «Тип книги» из справочника Ozon.", field="extra_attributes_json.9236")
     return list(result.values())
+
+
+def build_complex_attributes(raw_groups, attrs: list[OzonCategoryAttribute]) -> list[dict]:
+    complex_ids = {attr.attribute_id: attr.attribute_complex_id for attr in attrs if attr.attribute_complex_id}
+    groups = []
+    for group in object_rows(raw_groups):
+        rows = []
+        for row in object_rows(group.get("attributes")):
+            complex_id = complex_ids.get(positive_id(row.get("id")))
+            if complex_id and row.get("complex_id", complex_id) == complex_id:
+                rows.append(row)
+        if rows:
+            groups.append({**group, "attributes": rows})
+    return groups
 
 
 def check_rules(item: Item, profile: CategoryProfile, account: OzonAccount, target: Target,
@@ -165,8 +182,13 @@ async def build_payload(session: AsyncSession, item: Item, listing: OzonListing,
         raise PublicationError("Синхронизируйте схему категории Ozon.")
     snapshot = await session.get(ItemRawSnapshot, item.id)
     raw = snapshot.raw_ozon_payload if snapshot else None
-    details = (raw or {}).get("attributes") or {}
-    if not listing.ozon_product_id or details.get("id", listing.ozon_product_id) != listing.ozon_product_id:
+    details = raw.get("attributes") if isinstance(raw, dict) else None
+    if (
+        not listing.ozon_product_id
+        or not isinstance(details, dict)
+        or details.get("id", listing.ozon_product_id) != listing.ozon_product_id
+        or (positive_id(details.get("description_category_id")), positive_id(details.get("type_id"))) != target.pair
+    ):
         details = {}
     overrides = (account.profile_overrides_json or {}).get(item.category_code) or {}
     mapping = {**profile.attribute_mapping_json, **overrides.get("attribute_mapping_json", {})}
@@ -180,7 +202,10 @@ async def build_payload(session: AsyncSession, item: Item, listing: OzonListing,
         "promotions": [{"is_enabled": False, "type": "REVIEWS_PROMO"}],
         "attributes": attributes, "dimension_unit": "mm", "weight_unit": "g",
     }
-    complex_attrs = (item.extra_attributes_json or {}).get("complex_attributes", details.get("complex_attributes"))
+    # Catalog import also copies groups to extra_attributes_json without their source pair.
+    # For an existing product, take the groups only from the verified snapshot.
+    raw_groups = details if listing.ozon_product_id else (item.extra_attributes_json or {})
+    complex_attrs = build_complex_attributes(raw_groups.get("complex_attributes"), attrs)
     if complex_attrs:
         payload["complex_attributes"] = complex_attrs
     for key, source in (("depth", "length_mm"), ("width", "width_mm"), ("height", "height_mm"), ("weight", "weight_g")):
