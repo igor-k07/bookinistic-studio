@@ -81,6 +81,23 @@ uv run uvicorn backend.main:app --host 0.0.0.0 --port 8000
 
 После запуска приложение доступно по адресу `http://localhost:8000` (и по локальному IP компьютера в сети Wi-Fi).
 
+### Запуск в один клик
+
+- **macOS.** Установите `uv`, заполните `.env`, соберите фронтенд и откройте `start.command` двойным кликом в Finder. В Terminal ту же команду можно выполнить как `./start.command`.
+- **Windows x64.** Установите `uv` и [Microsoft Visual C++ Redistributable x64](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/). Распакуйте ZIP, создайте `.env` из `.env.example` и задайте PIN. Для доступа с телефона один раз запустите `setup_windows.bat` от имени администратора в доверенной сети с профилем Private. Затем запустите `start.bat` обычным двойным кликом. Правило рассчитано на порт 8000.
+- **При обновлении.** Остановите Studio, распакуйте релиз в каталог приложения с заменой файлов программы и повторите запуск. Ваша конфигурация `.env` и каталог `data/` относятся к локальной установке.
+- **Подключение телефона.** Подключите телефон к той же локальной сети. Отсканируйте QR в консоли или на экране «Подключить телефон» после входа на ПК. Если есть несколько LAN IP, выберите адрес сети телефона.
+
+Чтобы собрать ZIP для Windows, выполните на Mac из корня проекта:
+
+```bash
+npm --prefix frontend ci
+uv run python scripts/build_release.py
+unzip -l tmp/bookinistic-studio-windows.zip
+```
+
+В архив входят `start.bat`, `setup_windows.bat`, `.env.example` и готовый `frontend/dist`. Node.js нужен на машине сборки. `.env` и `data/` остаются в локальной установке.
+
 ### Режим разработки
 
 Запустите backend с автоперезагрузкой:
@@ -106,8 +123,8 @@ uv run pytest
 # Генерация TypeScript-типов из OpenAPI-схемы FastAPI (без запуска сервера)
 cd frontend && npm run generate:api
 
-# Проверка типов, тесты intake и сборка фронтенда
-cd frontend && npm run typecheck && npm run test:intake && npm run build
+# Проверка типов, тесты и сборка фронтенда
+cd frontend && npm run typecheck && npm test && npm run build
 
 # Изолированный локальный стенд для проверки UI (127.0.0.1:8001, отдельная БД в tmp/ui-verify/)
 uv run python scripts/ui_verify_server.py --reset
@@ -122,13 +139,17 @@ uv run python scripts/ui_verify_server.py --reset
 ```text
 bookinistic-studio/
 ├── backend/                # FastAPI-приложение, модели БД, миграции Alembic, сервисы, тесты
-│   ├── api/                # REST-эндпоинты (auth, settings, items, catalog, jobs, backups)
+│   ├── api/                # REST-эндпоинты (auth, settings, items, catalog, dictionaries, uploads, lan, jobs, backups)
 │   ├── db/                 # ORM-модели, сессии SQLite/PG, FTS5-поиск, миграции
-│   ├── services/           # Бизнес-логика (sku, media, ozon_client, ozon_sync, ai_adapter, worker, backup)
+│   ├── services/           # Бизнес-логика (sku, media, ozon_client, ozon_sync, ai_adapter, recognition, dictionaries, upload_restore, lan, worker, backup)
+│   ├── launch.py           # Точка входа лаунчеров (бэкап, защита сна/QuickEdit, QR-коды LAN)
 │   └── tests/              # Автотесты pytest
 ├── frontend/               # React + TypeScript + Tailwind SPA (собирается в frontend/dist)
-│   └── src/                # Модули интерфейса (settings, intake, catalog, api-типы)
-├── scripts/                # Утилиты: экспорт OpenAPI, разведка Ozon API, стенд UI-проверки
+│   └── src/                # Модули интерфейса (settings, intake, catalog, review, api-типы)
+├── scripts/                # Утилиты: экспорт OpenAPI, сборка релиза (build_release.py), разведка Ozon API, стенд UI-проверки
+├── start.command           # Запуск в 1 клик на macOS (caffeinate, автобэкап, миграции)
+├── start.bat               # Запуск в 1 клик на Windows x64 (UTF-8, VC++ Redist, автобэкап, миграции)
+├── setup_windows.bat       # Разовая настройка правила брандмауэра Windows (TCP 8000, Private LAN)
 ├── docs/                   # Проектная документация и обезличенные JSON-фикстуры Ozon API
 ├── .env.example            # Шаблон переменных окружения
 ├── pyproject.toml          # Зависимости Python и конфигурация pytest

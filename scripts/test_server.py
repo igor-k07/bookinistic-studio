@@ -249,12 +249,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         help="Skip running `alembic upgrade head` before starting uvicorn.",
     )
     parser.add_argument("--publication-fixture", action="store_true", help="Use offline TS products and simulated Ozon replies.")
+    parser.add_argument("--lan-fixture", action="store_true", help="Use two synthetic LAN addresses in the local sandbox.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None, *, output_prefix: str = "TEST_SERVER") -> int:
     """CLI entrypoint."""
     args = parse_args(argv)
+    if args.lan_fixture and (args.use_dev_db or args.manual_lan or args.host not in (None, DEFAULT_HOST)):
+        print("LAN fixtures require an isolated localhost sandbox.", file=sys.stderr)
+        return 2
     if args.publication_fixture and (not args.reset or args.use_dev_db or args.manual_lan or args.sandbox_dir
                                      or args.skip_migrations or args.host not in (None, DEFAULT_HOST)):
         print("Offline publication requires --reset and the default local sandbox.", file=sys.stderr)
@@ -313,7 +317,7 @@ def main(argv: Sequence[str] | None = None, *, output_prefix: str = "TEST_SERVER
         project_root=PROJECT_ROOT,
     )
 
-    if args.publication_fixture:
+    if args.publication_fixture or args.lan_fixture:
         for name in ("OZON_TEST_API_KEY", "OZON_TEST_CLIENT_ID", "AI_API_KEY"):
             config.env[name] = ""
     if not args.skip_migrations:
@@ -348,7 +352,16 @@ def main(argv: Sequence[str] | None = None, *, output_prefix: str = "TEST_SERVER
 
     import uvicorn
 
-    uvicorn.run("backend.main:app", host=config.host, port=config.port)
+    if args.lan_fixture:
+        from backend.api.lan import connection_urls
+        from backend.main import app
+
+        app.dependency_overrides[connection_urls] = lambda: [
+            f"http://10.42.0.10:{config.port}", f"http://192.168.42.10:{config.port}",
+        ]
+        uvicorn.run(app, host=config.host, port=config.port)
+    else:
+        uvicorn.run("backend.main:app", host=config.host, port=config.port)
     return 0
 
 

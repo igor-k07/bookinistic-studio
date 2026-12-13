@@ -20,6 +20,7 @@ from backend.api.auth import require_same_origin, require_user
 from backend.api.catalog import router as catalog_router
 from backend.api.dictionaries import router as dictionaries_router
 from backend.api.items import router as items_router
+from backend.api.lan import router as lan_router
 from backend.api.uploads import router as uploads_router
 from backend.services.worker.publication import PUBLICATION_HANDLERS
 from backend.api.photos import router as photos_router
@@ -198,6 +199,7 @@ def create_app(
         )
 
     application.include_router(auth_router)
+    application.include_router(lan_router)
     application.include_router(users_router)
     application.include_router(settings_router)
     protected = [Depends(require_user), Depends(require_same_origin)]

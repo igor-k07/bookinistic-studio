@@ -7,6 +7,7 @@ Implements ARCHITECTURE.md §7 and AGENTS.md invariants #10, #11:
 - Cleans up unfinished `.tmp` files before creating a new backup.
 - Normalizes paths to POSIX forward slashes (`as_posix()`) for Windows compatibility.
 - Rotates old backups keeping the newest `BACKUP_KEEP_COUNT` files.
+- Keeps pre-migration snapshots in separate files outside daily rotation.
 """
 
 from __future__ import annotations
@@ -199,6 +200,20 @@ def resolve_backup_file(backups_dir: Path, filename: str) -> Path | None:
     return candidate
 
 
+async def _write_sqlite_backup(engine: AsyncEngine, final_path: Path) -> bool:
+    tmp_path = final_path.with_name(f"{final_path.stem}.{uuid4().hex}.db.tmp")
+    try:
+        executed = await sqlite_vacuum_into(engine, tmp_path)
+        if executed:
+            tmp_path.replace(final_path)
+        return executed
+    finally:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("Failed to remove temp backup %s: %s", tmp_path, exc)
+
+
 async def _create_hot_backup_unlocked(
     engine: AsyncEngine,
     backups_dir: Path,
@@ -216,24 +231,12 @@ async def _create_hot_backup_unlocked(
     date_str = now_utc.astimezone(local_tz).strftime("%Y-%m-%d")
 
     final_path = backups_dir / f"app_{date_str}.db"
-    tmp_path = backups_dir / f"app_{date_str}.{uuid4().hex[:8]}.db.tmp"
-
-    try:
-        executed = await sqlite_vacuum_into(engine, tmp_path)
-        if not executed:
-            return BackupResult(
-                created=False,
-                cleaned_temp_files=cleaned_temps,
-                skipped_reason="non_sqlite",
-            )
-        tmp_path.replace(final_path)
-    except Exception:
-        if tmp_path.exists():
-            try:
-                tmp_path.unlink()
-            except OSError:
-                pass
-        raise
+    if not await _write_sqlite_backup(engine, final_path):
+        return BackupResult(
+            created=False,
+            cleaned_temp_files=cleaned_temps,
+            skipped_reason="non_sqlite",
+        )
 
     deleted_files = tuple(rotate_backups(backups_dir, keep_count))
     backup_info = _build_backup_info(final_path, date_str)
@@ -249,6 +252,16 @@ async def _create_hot_backup_unlocked(
         deleted_files=deleted_files,
         cleaned_temp_files=cleaned_temps,
     )
+
+
+async def create_pre_migration_backup(engine: AsyncEngine, backups_dir: Path) -> Path:
+    """Keep a standalone SQLite snapshot for this migration attempt."""
+    backups_dir.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H%M%SZ")
+    path = backups_dir / f"app_{timestamp}_{uuid4().hex}.db"
+    if not await _write_sqlite_backup(engine, path):
+        raise ValueError("Pre-migration backups require a SQLite engine")
+    return path
 
 
 async def create_hot_backup(

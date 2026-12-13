@@ -3,6 +3,7 @@ import type { CSSProperties } from "react";
 import { AccountForm } from "./Accounts";
 import { CategoryForm } from "./Categories";
 import { Pools } from "./Pools";
+import { PhoneConnection } from "./PhoneConnection";
 import { Field, request } from "./shared";
 import type { Account, Category, Schema } from "./shared";
 import { Catalog } from "../catalog/Catalog";
@@ -17,6 +18,7 @@ const sections = [
   ["accounts", "Кабинеты Ozon", "Реквизиты, цвет шапки и параметры выгрузки"],
   ["categories", "Профили категорий", "Поля, шаблоны, цены, размеры и дефекты"],
   ["pools", "Пулы артикулов", "Бронирование номеров и сводка смены для Excel"],
+  ["phone", "Подключить телефон", ""],
 ] as const;
 type SettingsLocation = {
   section: typeof sections[number][0];
@@ -225,7 +227,8 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
           {section === "categories" && category && <CategoryForm key={category.category_code} category={category} admin={admin}
             onSaved={(saved) => setCategories((rows) => rows.map((row) => row.category_code === saved.category_code ? saved : row))} />}
           {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category} />}
-          {section !== "categories" && !active && !adding && <p className="settings-panel">Добавьте кабинет Ozon.</p>}
+          {section === "phone" && <PhoneConnection />}
+          {section !== "categories" && section !== "phone" && !active && !adding && <p className="settings-panel">Добавьте кабинет Ozon.</p>}
           {(section === "categories" || section === "pools") && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}
         </>}
       </main>
