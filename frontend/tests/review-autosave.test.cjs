@@ -14,6 +14,7 @@ function compile(file) {
 }
 
 const reviewSource = compile("workspace/review.ts");
+const publicationSource = compile("workspace/Publication.tsx");
 const settingsSource = compile("settings/Settings.tsx");
 const drain = () => new Promise((resolve) => setImmediate(resolve));
 function gate() {
@@ -256,6 +257,84 @@ test("a reload during a PATCH replays the latest buffered price with the same cl
   await drain();
   assert.deepEqual(sent, [["tab", 444], ["tab", 544]]);
   assert.equal(after.render().value("price"), 544);
+  assert.equal(local[bufferKey("tab")], undefined);
+});
+
+const acceptedPublication = {
+  ...initial, workflow_status: "error", publishing: false,
+  listings: [{ account_id: 1, ozon_status: "processing", can_poll: true }],
+};
+
+for (const [label, listing] of [
+  ["processing listing awaiting a manual poll", acceptedPublication.listings[0]],
+  ["processing listing without the poll flag", { account_id: 1, ozon_status: "processing", can_poll: false }],
+  ["pollable listing without processing status", { account_id: 1, ozon_status: "error", can_poll: true }],
+]) {
+  for (const buffered of [true, false]) {
+    test(`opening a ${label} skips ${buffered ? "buffer replay" : "dictionary resolution"}`, async () => {
+      const buffer = JSON.stringify({ version: initial.version, fields: { price: 444 }, unlock: [] });
+      const local = buffered ? { [bufferKey("tab")]: buffer } : {};
+      const item = { ...acceptedPublication, listings: [listing], field_meta_json: buffered ? initial.field_meta_json : {} };
+      const requests = [];
+      const reviewRef = {};
+      const card = editor(async (method, _, path) => {
+        requests.push(`${method} ${path}`);
+        return method === "GET" ? response(item) : response({ detail: "Дождитесь завершения операции." }, 409);
+      }, local, "tab", reviewRef);
+
+      card.render();
+      await drain();
+      assert.deepEqual(requests, ["GET /api/items/card"]);
+      assert.equal(card.render().value("price"), buffered ? 444 : initial.price);
+      assert.equal(local[bufferKey("tab")], buffered ? buffer : undefined);
+
+      await reviewRef.current.saveBeforeLeave();
+      assert.deepEqual(requests, ["GET /api/items/card"]);
+      assert.equal(local[bufferKey("tab")], buffered ? buffer : undefined);
+    });
+  }
+}
+
+test("manual Ozon status check works with a buffered edit and saves it after confirmation", async () => {
+  const buffer = JSON.stringify({ version: initial.version, fields: { price: 444 }, unlock: [] });
+  const local = { [bufferKey("tab")]: buffer };
+  let item = acceptedPublication;
+  const requests = [];
+  const card = editor(async (method, body, path) => {
+    requests.push(`${method} ${path}`);
+    if (method === "GET") return response(item);
+    if (item.listings[0].can_poll) return response({ detail: "Дождитесь завершения операции." }, 409);
+    item = { ...item, ...body.dirty_fields, version: item.version + 1 };
+    return response(item);
+  }, local);
+  card.render();
+  await drain();
+  const publication = component(publicationSource, {
+    "./eligibility": { canCheckPhotos: () => false, sharpChange: () => false },
+    "./review": {
+      workspaceRequest: async (path, method, body) => {
+        requests.push(`${method} /api${path}`);
+        assert.deepEqual(JSON.parse(JSON.stringify(body)), { account_id: 1, item_ids: ["card"], action: "poll" });
+        assert.equal(local[bufferKey("tab")], buffer);
+        item = {
+          ...item, workflow_status: "ozon_needs_photos",
+          listings: [{ account_id: 1, ozon_status: "active", can_poll: false }],
+        };
+      },
+    },
+  });
+  const tree = publication.render("Publication", {
+    item, editor: card.render(), account, disabled: false, onBusy() {},
+  });
+  const poll = find(tree, (node) => node.type === "button" && node.props.children === "Проверить статус");
+  assert.equal(poll.props.disabled, false);
+  poll.props.onClick();
+  await drain();
+
+  assert.deepEqual(requests, [
+    "GET /api/items/card", "POST /api/uploads", "GET /api/items/card", "PATCH /api/items/card?expected_account_id=1",
+  ]);
+  assert.equal(item.price, 444);
   assert.equal(local[bufferKey("tab")], undefined);
 });
 

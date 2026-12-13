@@ -8,6 +8,11 @@ export type Review = Schema["DictionaryReview"];
 export type Fields = Record<string, unknown>;
 export type ReviewSaveHandle = { saveBeforeLeave: () => Promise<void> | undefined };
 
+export function publicationInFlight(item: Item) {
+  return item.publishing || item.workflow_status === "ozon_processing"
+    || item.listings.some((listing) => listing.ozon_status === "processing" || listing.can_poll);
+}
+
 export class WorkspaceError extends Error {
   constructor(public status: number, public detail: unknown) {
     super(typeof detail === "string" ? detail : `Ошибка сервера (${status})`);
@@ -116,6 +121,7 @@ export function useReview(id: string, accountId: number, employeeId: number, rev
   }
 
   async function check(recheck?: number) {
+    if (current.current && publicationInFlight(current.current)) return;
     needsCheck.current = false;
     if (alive.current) { setChecking(true); setCheckError(""); }
     try {
@@ -165,6 +171,7 @@ export function useReview(id: string, accountId: number, employeeId: number, rev
   }
 
   function flush() {
+    if (current.current && publicationInFlight(current.current)) return Promise.resolve();
     const save = sendPending().finally(() => { activeFlush.current = null; });
     activeFlush.current = save;
     return save;
@@ -203,19 +210,23 @@ export function useReview(id: string, accountId: number, employeeId: number, rev
     timer.current = window.setTimeout(() => { void run(async () => undefined).catch(() => undefined); }, 260);
   }
 
+  async function resumeEdits(next: Item) {
+    if (publicationInFlight(next)) return;
+    try { await flush(); } catch { return; }
+    if (alive.current && (needsCheck.current || !next.field_meta_json.dictionaries)) await check();
+  }
+
   function load() {
     setLoading(true);
     setLoadError("");
     void serialize(async () => {
       try {
         let next = await fetchItem();
-        if (!next.publishing && next.listings.some((l) => l.ozon_status === "archived") && !next.field_meta_json.restoration) {
+        if (!publicationInFlight(next) && next.listings.some((l) => l.ozon_status === "archived") && !next.field_meta_json.restoration) {
           next = accept(await workspaceRequest<Item>(`/uploads/${id}/review?${account}`, "POST"));
         }
         if (alive.current) setLoading(false);
-        if (next.publishing || next.workflow_status === "ozon_processing") return;
-        try { await flush(); } catch { return; }
-        if (alive.current && (needsCheck.current || !next.field_meta_json.dictionaries)) await check();
+        await resumeEdits(next);
       } catch (error) {
         if (alive.current) { setLoading(false); setLoadError(errorText(error)); }
       }
@@ -279,9 +290,18 @@ export function useReview(id: string, accountId: number, employeeId: number, rev
     });
   }
 
+  function reload() {
+    return run(async () => {
+      const wasInFlight = current.current && publicationInFlight(current.current);
+      const next = await fetchItem();
+      if (wasInFlight) await resumeEdits(next);
+      return next;
+    }, false);
+  }
+
   return {
     item, loading, saving, checking, saveError, checkError, storageError, conflict, loadError, pending, load, retry,
-    update, run, verify, select, refreshAfterJob, reload: () => run(fetchItem, false), latest: () => current.current,
+    update, run, verify, select, refreshAfterJob, reload, latest: () => current.current,
     value: (name: string) => pending && Object.hasOwn(pending.fields, name) ? pending.fields[name] : item && fieldValue(item, name),
   };
 }

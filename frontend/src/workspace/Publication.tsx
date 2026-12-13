@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Account, Schema } from "../settings/shared";
 import type { Item, useReview } from "./review";
-import { errorText, workspaceRequest } from "./review";
+import { errorText, publicationInFlight, workspaceRequest } from "./review";
 import { canCheckPhotos, sharpChange } from "./eligibility";
 
 const remoteStatus: Record<string, string> = {
@@ -24,8 +24,9 @@ export function Publication({ item, editor, account, disabled, onOpen, onBusy }:
   const legacy = restoring && Boolean((item.field_meta_json.annotation_plot as { legacy_ozon_annotation?: boolean })?.legacy_ozon_annotation);
   const previous = Number(listing.observed_price);
   const price = Number(editor.value("price"));
-  const busy = item.publishing || disabled || editor.checking || editor.saving || Boolean(editor.pending);
   const action = listing.can_poll ? "poll" : restoring ? "restore" : "upload";
+  const busy = item.publishing || disabled || editor.checking || editor.saving
+    || (action !== "poll" && (publicationInFlight(item) || Boolean(editor.pending)));
   const label = listing.can_poll ? "Проверить статус" : restoring
     ? listing.restore_stage === "none" ? "Восстановить на Ozon" : "Продолжить восстановление"
     : listing.ozon_product_id ? "Обновить на Ozon" : "Выгрузить на Ozon";

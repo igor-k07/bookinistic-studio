@@ -4,7 +4,7 @@ import { Field, request } from "../settings/shared";
 import type { Account, Category, Schema } from "../settings/shared";
 import { Publication } from "./Publication";
 import { DictionaryField } from "./DictionaryField";
-import { asNames, errorText, useReview, WorkspaceError, workspaceRequest } from "./review";
+import { asNames, errorText, publicationInFlight, useReview, WorkspaceError, workspaceRequest } from "./review";
 import type { Item, Review, ReviewSaveHandle } from "./review";
 import { coverPhoto, photoUrl, statuses } from "./presentation";
 
@@ -271,7 +271,7 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
 
   const listing = item.listings.find(({ account_id }) => account_id === account.id);
   const draft = listing?.ozon_status === "draft" && listing.ozon_product_id == null;
-  const flight = item.publishing || item.workflow_status === "ozon_processing" || listing?.ozon_status === "processing";
+  const flight = publicationInFlight(item);
   const disabled = Boolean(action) || flight;
   const checking = editor.checking || editor.saving || Boolean(editor.pending) || disabled;
   const paper = categoryCode === "BK" || categoryCode === "MG";
