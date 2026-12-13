@@ -149,7 +149,8 @@ def verified_prices(info: dict, state: dict) -> bool:
             raise refusal({"statuses": statuses, "errors": info.get("errors")})
         raise PublicationError("Нет подтверждения статуса товара от Ozon.", details=statuses)
     try:
-        prices = [Decimal(str(info[k])) for k in ("price", "old_price")]
+        old_price = info["old_price"]
+        prices = [Decimal(str(info["price"])), Decimal("0" if old_price == "" else str(old_price))]
     except (InvalidOperation, KeyError):
         raise PublicationError("Ozon не вернул полные данные о ценах.") from None
     if not all(p.is_finite() for p in prices):

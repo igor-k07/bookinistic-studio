@@ -35,6 +35,40 @@ async def assert_renamed(cabinet, item_id):
         assert allocation.offer_id == listing.offer_id and allocation.allocation_reason == "restore_rename"
 
 
+@pytest.mark.parametrize("already_active", [False, True])
+async def test_restore_submits_under_old_offer_and_verifies_task_and_price_before_rename(cabinet, already_active):
+    item_id = await cabinet.card(status="archived")
+    cabinet.product["is_archived"] = not already_active
+    cabinet.price_applied = False
+    stages = {}
+
+    def record(path):
+        async def handler(data):
+            _, listing, logs = await cabinet.state(item_id)
+            stages[path] = listing.restore_stage, listing.offer_id, listing.last_task_id, len(logs)
+            return httpx.Response(200, json=cabinet.response(path, data))
+        return handler
+
+    for path in (IMPORT, POLL, RENAME):
+        cabinet.replies[path] = record(path)
+    await cabinet.run(item_id, "restore")
+    assert stages[IMPORT][:2] == ("unarchived", LEGACY)
+    assert stages[POLL] == ("attributes_submitted", LEGACY, TASK, 0)
+    assert stages[RENAME][0:2] == ("attributes_submitted", LEGACY) and stages[RENAME][3] == 0
+    assert cabinet.bodies(INFO)[0] == {"product_id": [PRODUCT]}
+    assert cabinet.paths.count(UNARCHIVE) == int(not already_active)
+    assert [p for p in cabinet.paths if p not in {INFO, UNARCHIVE}] == [IMPORT, POLL, PRICES, RENAME]
+    assert INFO in cabinet.paths[cabinet.paths.index(POLL) + 1:cabinet.paths.index(PRICES)]
+    assert INFO in cabinet.paths[cabinet.paths.index(PRICES) + 1:cabinet.paths.index(RENAME)]
+    assert INFO in cabinet.paths[cabinet.paths.index(RENAME) + 1:]
+    sent, = cabinet.bodies(IMPORT)[0]["items"]
+    assert sent["offer_id"] == LEGACY and sent["images"] == [TEMPLATE] and not sent.get("primary_image")
+    assert (sent["price"], sent["old_price"], sent["weight"]) == ("504", "630", 350)
+    assert not {"stock", "stocks"} & sent.keys()
+    assert cabinet.bodies(PRICES)[0]["prices"][0]["offer_id"] == LEGACY
+    await assert_renamed(cabinet, item_id)
+
+
 async def test_restore_keeps_standard_offer_without_consuming_a_pool_number(cabinet):
     item_id = await cabinet.card(status="archived", offer=OFFER)
     cabinet.task_status = "skipped"
