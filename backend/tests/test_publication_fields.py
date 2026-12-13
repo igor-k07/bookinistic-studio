@@ -164,3 +164,25 @@ async def test_red_gate_even_after_personal_confirmation(cabinet, action, proble
     assert not logs
     message = listing.last_error_json["message"]
     assert {"constant": "настройки профиля", "shop": "pages", "modern": "Тип книги"}[problem] in message
+
+
+async def test_created_product_with_failed_postcheck_retries_as_update_without_template(cabinet):
+    item_id = await cabinet.card()
+
+    async def delayed_failure(data):
+        result = cabinet.response(IMPORT, data)
+        cabinet.product["statuses"]["status_failed"] = "validation"
+        return httpx.Response(200, json=result)
+
+    cabinet.replies[IMPORT] = delayed_failure
+    await cabinet.run(item_id, expect="failed")
+    item, listing, logs = await cabinet.state(item_id)
+    assert listing.ozon_product_id == PRODUCT and not logs
+    assert item.workflow_status == "error"
+    cabinet.product["statuses"]["status_failed"] = ""
+    cabinet.product["images"] = []
+    cover = cabinet.product["primary_image"][0]
+    del cabinet.replies[IMPORT]
+    await cabinet.run(item_id)
+    retry = cabinet.bodies(IMPORT)[1]["items"][0]
+    assert retry["primary_image"] == cover and retry["images"] == []

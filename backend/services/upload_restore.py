@@ -11,6 +11,7 @@ from backend.db.models import CategoryProfile
 from backend.services.dictionaries import ReviewConflict
 from backend.services.media import TemplateUrlPublisher
 from backend.services.ozon_client import OzonClient, OzonError, OzonHTTPError
+from backend.services.ozon_sync.batches import update_quarantine
 from backend.services.ozon_sync.photos import read_photo_observation
 from backend.services.ozon_sync.types import positive_id
 from backend.services.sku import SkuServiceError
@@ -166,6 +167,12 @@ async def verify(ctx: JobExecutionContext, client: OzonClient, card: Card, pid: 
     if state["restore"]:
         offers.add(card.listing.pending_offer_id or card.listing.offer_id)
     info = await observe(client, pid, offers)
+    # A validated task/offer/product tuple establishes identity even on a failed post-check.
+    async with transaction(ctx) as (_, current):
+        if current.state.get("task_id") != state["task_id"] or current.listing.ozon_product_id not in (None, pid):
+            raise PublicationError("Привязка изменилась во время проверки.")
+        current.listing.ozon_product_id = pid
+        update_quarantine(current.listing, info)
     if not verified_prices(info, state):
         if state.get("price_attempted"):
             raise PublicationError("Цена ещё не подтверждена. Проверьте её в кабинете Ozon.", field="price")
