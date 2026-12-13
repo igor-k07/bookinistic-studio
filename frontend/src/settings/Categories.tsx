@@ -20,9 +20,21 @@ export function CategoryForm({ category, admin, onSaved }: {
     () => (category.price_presets_json ?? []).map((price, key) => ({ key, price })),
   );
 
+  const titleRules = (category.title_rules_json ?? {}) as Record<string, unknown>;
+  const defaultDefectLabel = typeof titleRules.defect_suffix === "string" ? titleRules.defect_suffix : "";
+  const defaultDefectPosition = titleRules.defect_position === "prefix" ? "prefix" : "suffix";
+
   function save(event: FormEvent<HTMLFormElement>) {
     const data = formData(event);
     void run(async () => {
+      const nextTitleRules: Record<string, unknown> = { ...titleRules };
+      const defectLabel = textValue(data, "defect_suffix");
+      if (defectLabel) nextTitleRules.defect_suffix = defectLabel;
+      else delete nextTitleRules.defect_suffix;
+      const defectPosition = textValue(data, "defect_position") === "prefix" ? "prefix" : "suffix";
+      if (defectPosition === "prefix") nextTitleRules.defect_position = "prefix";
+      else delete nextTitleRules.defect_position;
+
       const body: Schema["CategoryValues"] = {
         display_name: textValue(data, "display_name"),
         sku_code: textValue(data, "sku_code"),
@@ -46,7 +58,7 @@ export function CategoryForm({ category, admin, onSaved }: {
         field_rules_json: fieldRules,
         epoch_rules_json: jsonValue(data, "epoch_rules_json", "Эпохи издания"),
         subtype_profiles_json: jsonValue(data, "subtype_profiles_json", "Подтипы"),
-        title_rules_json: jsonValue(data, "title_rules_json", "Правила заголовка"),
+        title_rules_json: nextTitleRules,
         constants_json: jsonValue(data, "constants_json", "Константы"),
         fallbacks_json: jsonValue(data, "fallbacks_json", "Заглушки"),
         attribute_mapping_json: jsonValue(data, "attribute_mapping_json", "Связь полей с атрибутами"),
@@ -108,10 +120,17 @@ export function CategoryForm({ category, admin, onSaved }: {
           <Field label="Лимит фото экземпляра"><input name="max_photos_single" type="number" min={1} required defaultValue={category.max_photos_single} /></Field>
           <Field label="Лимит фото комплекта"><input name="max_photos_bundle" type="number" min={1} required defaultValue={category.max_photos_bundle} /></Field>
         </div>
-        <details className="settings-details">
-          <summary>Правила заголовка</summary>
-          <JsonField name="title_rules_json" label="Правила заголовка (JSON)" value={category.title_rules_json} />
-        </details>
+        <div className="settings-grid">
+          <Field label="Метка дефекта в названии">
+            <input name="defect_suffix" defaultValue={defaultDefectLabel} placeholder="(дефект)" maxLength={80} />
+          </Field>
+          <Field label="Позиция метки дефекта">
+            <select name="defect_position" defaultValue={defaultDefectPosition}>
+              <option value="suffix">В конце названия</option>
+              <option value="prefix">В начале названия</option>
+            </select>
+          </Field>
+        </div>
       </Panel>
       <Panel title="Приёмка с телефона">
         <div className="settings-grid">

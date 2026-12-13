@@ -7,6 +7,7 @@ import { DictionaryField } from "./DictionaryField";
 import { asNames, errorText, publicationInFlight, useReview, WorkspaceError, workspaceRequest } from "./review";
 import type { Item, Review, ReviewSaveHandle } from "./review";
 import { coverPhoto, photoUrl, statuses } from "./presentation";
+import { applyDefectMarker, defectMarkerLabel, hasDefectMarker } from "./titleDefect";
 
 type Editor = ReturnType<typeof useReview>;
 type Attribute = Schema["AttributeResponse"];
@@ -286,10 +287,11 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   const activeChips = asNames(editor.value("defect_chips_json"));
   const titleField = item.manual_locks_json.includes("title") ? "title" : "base_title";
   const title = string(editor.value(titleField) ?? (titleField === "base_title" && !Object.hasOwn(editor.pending?.fields ?? {}, "base_title") ? item.title : ""));
-  const suffix = string((overrides.title_rules_json ?? profile?.title_rules_json)?.defect_suffix).trim() || "(дефект)";
+  const titleRules = overrides.title_rules_json ?? profile?.title_rules_json;
+  const defectLabel = defectMarkerLabel(titleRules);
   const defects = Boolean(editor.value("has_defect") || activeChips.length || editor.value("defect_notes"));
-  const titleWithDefect = title.trim() && titleField === "base_title" && defects
-    ? `${title.trim().endsWith(` ${suffix}`) ? title.trim().slice(0, -suffix.length - 1) : title.trim()} ${suffix}` : title.trim();
+  const titleWithDefect = titleField === "base_title"
+    ? applyDefectMarker(title, defects, titleRules) : title.trim();
   const breakdown = editor.value("pages_breakdown_json") as number[] | null;
   const pagesInput = pagesText ?? breakdown?.join(" + ") ?? "";
   const parts = pagesInput.trim() ? pagesInput.trim().split(/\s*[+,;]\s*/) : [];
@@ -460,7 +462,7 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
             </Field>}
           </div>
           {dictionaryInput(4180, titleField, "Название", <div className="space-y-1">
-            <Field label="Название"><input value={title} maxLength={titleField === "base_title" && defects && !title.endsWith(` ${suffix}`) ? Math.max(0, 499 - suffix.length) : 500}
+            <Field label="Название"><input value={title} maxLength={titleField === "base_title" && defects && !hasDefectMarker(title, titleRules) ? Math.max(0, 499 - defectLabel.length) : 500}
               onChange={(event) => editor.update({ [titleField]: event.target.value || null })} /></Field>
             <p className={`text-sm tabular-nums ${[...titleWithDefect].length > 500 ? "text-red-800" : "text-slate-600"}`}>
               {[...titleWithDefect].length} / 500

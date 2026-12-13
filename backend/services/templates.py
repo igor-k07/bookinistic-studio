@@ -17,14 +17,25 @@ _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
 
 def build_title(base_title: str | None, has_defect: bool, profile: CategoryProfile) -> str | None:
     rules = profile.title_rules_json or {}
-    configured_suffix = rules.get("defect_suffix")
-    suffix = configured_suffix.strip() if isinstance(configured_suffix, str) else ""
-    suffix = suffix or _DEFAULT_DEFECT_SUFFIX
+    configured_label = rules.get("defect_suffix")
+    label = configured_label.strip() if isinstance(configured_label, str) else ""
+    label = label or _DEFAULT_DEFECT_SUFFIX
+    is_prefix = rules.get("defect_position") == "prefix"
+
     title = (base_title or "").strip()
-    for previous_suffix in (suffix, _DEFAULT_DEFECT_SUFFIX):
-        title = title.removesuffix(f" {previous_suffix}").rstrip()
+    markers = tuple(dict.fromkeys((label, _DEFAULT_DEFECT_SUFFIX)))
+    changed = True
+    while changed and title:
+        changed = False
+        for marker in markers:
+            if title.endswith(f" {marker}"):
+                title = title.removesuffix(f" {marker}").rstrip()
+                changed = True
+            if title.startswith(f"{marker} "):
+                title = title.removeprefix(f"{marker} ").lstrip()
+                changed = True
     if title and has_defect:
-        return f"{title} {suffix}"
+        return f"{label} {title}" if is_prefix else f"{title} {label}"
     return title or None
 
 

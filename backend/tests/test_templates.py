@@ -30,6 +30,28 @@ def test_template_text_preserves_manual_overrides_and_uses_plain_newlines():
     assert build_annotation(item, profile) == "Описание\nсюжета\n\nОтправляем в защитной упаковке"
 
 
+def test_build_title_supports_defect_prefix_and_switches_without_duplicates():
+    prefix_profile = CategoryProfile(
+        title_rules_json={"defect_suffix": "(Дефект)", "defect_position": "prefix"},
+    )
+    suffix_profile = CategoryProfile(
+        title_rules_json={"defect_suffix": "(Дефект)", "defect_position": "suffix"},
+    )
+    assert build_title("Мастер и Маргарита", True, prefix_profile) == "(Дефект) Мастер и Маргарита"
+    assert build_title("(Дефект) Мастер и Маргарита", True, prefix_profile) == "(Дефект) Мастер и Маргарита"
+    assert build_title("Мастер и Маргарита (дефект)", True, prefix_profile) == "(Дефект) Мастер и Маргарита"
+    assert build_title("Мастер и Маргарита (Дефект)", True, prefix_profile) == "(Дефект) Мастер и Маргарита"
+    assert build_title("(Дефект) Мастер и Маргарита", False, prefix_profile) == "Мастер и Маргарита"
+    assert build_title("(Дефект) Мастер и Маргарита", True, suffix_profile) == "Мастер и Маргарита (Дефект)"
+
+    item = Item(base_title="Война и мир", has_defect=True)
+    assert rebuild_item_texts(item, prefix_profile, {"has_defect"}, set()) == {"title"}
+    assert item.title == "(Дефект) Война и мир"
+    item.has_defect = False
+    assert rebuild_item_texts(item, prefix_profile, {"has_defect"}, set()) == {"title"}
+    assert item.title == "Война и мир"
+
+
 @pytest.mark.parametrize("meta", [
     None,
     {},
