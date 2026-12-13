@@ -13,7 +13,7 @@ from sqlalchemy import select
 from backend.config import PROJECT_ROOT
 from backend.db.models import (
     Alias, BookDetails, CategoryProfile, Item, OzonAccount, OzonCategoryAttribute, OzonDictionaryCache,
-    OzonDictionaryMiss, utcnow,
+    OzonDictionaryMiss, User, utcnow,
 )
 from backend.db.search.text import normalize_search_text
 from backend.services import dictionaries
@@ -1286,6 +1286,50 @@ async def test_book_type_required_only_for_modern_pair(card):
     assert invalid["dictionaries"]["status"] == "red"
     assert values(invalid, 9236)[0]["reason"] == "invalid_constant"
     assert calls and all((c["description_category_id"], c["type_id"]) == modern for c in calls)
+
+
+async def test_account_intake_only_rule_preserves_modern_book_type_requirement(card, studio):
+    client, factory, item, calls, _ = card
+    async with factory.begin() as session:
+        (await session.get(User, studio[2])).role = "admin"
+        modern = attributes(session, 9236, category="BK_modern")
+        profile = await session.get(CategoryProfile, "BK")
+        profile.epoch_rules_json = {
+            "ranges": [{"min_year": 2011, "ozon_category_id": modern[0], "ozon_type_id": modern[1]}],
+            "field_rules_by_pair": {f"{modern[0]}:{modern[1]}": {"9236": {"requirement": "shop_required"}}},
+        }
+        session.add(BookDetails(item_id=item, year=2011))
+
+    account_url = f"/api/settings/accounts/{client.params['account_id']}"
+
+    async def save_rule(rule):
+        saved = await client.put(account_url, json={
+            "name": "Тестовый кабинет",
+            "profile_overrides_json": {"BK": {"field_rules_json": {"9236": rule}}},
+        })
+        assert saved.is_success, saved.text
+        return saved.json()["profile_overrides_json"]["BK"]["field_rules_json"]["9236"]
+
+    for required_at_intake in (True, False):
+        rule = {"required_at_intake": required_at_intake}
+        saved = await save_rule(rule)
+
+        review = (await resolve(client, item))["dictionaries"]
+        field = review["fields"].get("9236")
+        assert field is not None, review
+        assert field["name"] == "Тип книги" and field["required"] is True
+        decision, = field["values"]
+        assert (decision["status"], decision["reason"], decision["skipped"]) == ("red", "missing", False)
+        assert review["status"] == "red"
+        accounts = await client.get("/api/settings/accounts")
+        assert accounts.is_success, accounts.text
+        assert saved == rule
+        assert accounts.json()[0]["profile_overrides_json"]["BK"]["field_rules_json"]["9236"] == rule
+
+    assert await save_rule({"level": "optional"}) == {"requirement": "optional"}
+    optional = (await resolve(client, item))["dictionaries"]
+    assert optional["status"] == "green" and "9236" not in optional["fields"]
+    assert not calls
 
 
 async def test_explicit_edition_epoch_refreshes_book_type_options_without_changing_year_or_autofilling(card):

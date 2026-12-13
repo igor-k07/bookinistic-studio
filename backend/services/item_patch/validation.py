@@ -181,12 +181,12 @@ PRICE_WARNING_CODES = ("price_below_min", "price_above_max", "price_ending_misma
 SHOP_WARNING_CODES = ("shop_required_empty", "shop_recommended_empty")
 
 
-def _normalize_shop_rules(rules: Any) -> dict[str, Mapping[str, Any]]:
+def _normalize_shop_rules(rules: Any) -> dict[str, str]:
     """Use the same field keys as item PATCH, including bare numeric Ozon IDs."""
     if not isinstance(rules, Mapping):
         return {}
 
-    normalized: dict[str, Mapping[str, Any]] = {}
+    normalized: dict[str, str] = {}
     for key, rule in rules.items():
         field = str(key).strip()
         if field.isascii() and field.isdecimal():
@@ -195,7 +195,9 @@ def _normalize_shop_rules(rules: Any) -> dict[str, Mapping[str, Any]]:
         if isinstance(rule, Mapping) and (
             field in ALL_DIRECT_EDITABLE_FIELDS or (base == "extra_attributes_json" and suffix)
         ):
-            normalized[field] = rule
+            requirement = rule.get("requirement", rule.get("level"))
+            if requirement is not None:
+                normalized[field] = requirement
     return normalized
 
 
@@ -298,7 +300,7 @@ def _apply_profile_soft_validations(
             )
         )
     for name in touched:
-        _apply_shop_requirement(item, book_details, field_meta, name, rules.get(name, {}))
+        _apply_shop_requirement(item, book_details, field_meta, name, rules.get(name))
 
 
 def _is_shop_warning(warning: Any) -> bool:
@@ -310,9 +312,8 @@ def _apply_shop_requirement(
     book_details: BookDetails | None,
     field_meta: dict[str, Any],
     name: str,
-    rule: Mapping[str, Any],
+    requirement: str | None,
 ) -> None:
-    requirement = rule.get("requirement", rule.get("level"))
     meta = dict(field_meta.get(name) or {})
     previous = meta.get("soft_warnings") or []
     warnings = [warning for warning in previous if not _is_shop_warning(warning)]

@@ -156,10 +156,10 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
       ozon_type_id: overrides.ozon_type_id ?? profile.ozon_type_id });
   const scope = review ? pair(review) : target && pair(target);
   const attrs = attributes.pair === scope ? attributes.rows : [];
-  const rules = {
-    ...profile?.field_rules_json, ...profile?.epoch_rules_json?.field_rules_by_pair?.[scope ?? ""],
-    ...overrides.field_rules_json, ...overrides.epoch_rules_json?.field_rules_by_pair?.[scope ?? ""],
-  };
+  const ruleLayers = [
+    overrides.epoch_rules_json?.field_rules_by_pair?.[scope ?? ""], overrides.field_rules_json,
+    profile?.epoch_rules_json?.field_rules_by_pair?.[scope ?? ""], profile?.field_rules_json,
+  ];
 
   useEffect(() => {
     if (!scope) return;
@@ -326,7 +326,9 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
     const canAdd = !maxValues || (field?.values.length ?? 0) < maxValues;
     const fixed = field?.values.some(({ reason }) => reason === "constant" || reason === "invalid_constant");
     const invalid = field?.values.some(({ reason }) => reason === "invalid_constant");
-    const hiddenConstant = fixed && !invalid && (rules[String(attributeId)] ?? rules[name])?.hide_constant;
+    const hiddenConstant = fixed && !invalid && ruleLayers
+      .map((rules) => rules?.[String(attributeId)]?.hide_constant ?? rules?.[name]?.hide_constant)
+      .find((hide) => hide !== undefined);
     const compose = <div className="space-y-2" key={attributeId}>
       {fixed || fromDictionary || !control
         ? <p className="text-sm font-semibold">{label}{field?.required && " · обязательно"}</p> : control}

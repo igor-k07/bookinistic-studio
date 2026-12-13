@@ -9,13 +9,16 @@ from pydantic import (
     AfterValidator,
     AnyHttpUrl,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
     StringConstraints,
     TypeAdapter,
     model_validator,
+    with_config,
 )
+from typing_extensions import TypedDict
 
 from backend.services.sku.errors import InvalidSkuPrefixError
 from backend.services.sku.formatting import normalize_sku_code
@@ -95,20 +98,36 @@ class AccountResponse(AccountValues):
     credential_slot: CredentialSlot | None
 
 
+Requirement = Literal["shop_required", "shop_recommended", "optional"]
+Autofill = Literal["auto", "manual"]
+
+
+def normalize_field_rule(value: object) -> object:
+    if isinstance(value, dict) and "level" in value:
+        rule = dict(value)
+        rule.setdefault("requirement", rule.pop("level"))
+        return rule
+    return value
+
+
 class FieldRule(SettingsModel):
-    requirement: Literal["shop_required", "shop_recommended", "optional"] = "optional"
-    autofill: Literal["auto", "manual"] = "auto"
+    requirement: Requirement = "optional"
+    autofill: Autofill = "auto"
     hide_constant: bool = False
     required_at_intake: bool = False
 
     @model_validator(mode="before")
     @classmethod
     def accept_legacy_level(cls, value: object) -> object:
-        if isinstance(value, dict) and "level" in value:
-            rule = dict(value)
-            rule.setdefault("requirement", rule.pop("level"))
-            return rule
-        return value
+        return normalize_field_rule(value)
+
+
+@with_config(ConfigDict(extra="forbid"))
+class FieldRuleOverride(TypedDict, total=False):
+    requirement: Requirement
+    autofill: Autofill
+    hide_constant: bool
+    required_at_intake: bool
 
 
 class OzonTarget(SettingsModel):
@@ -131,7 +150,9 @@ PairKey = Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]*:[1-9][0-9]*$")
 
 
 class EpochRules(SettingsModel):
-    field_rules_by_pair: dict[PairKey, dict[str, FieldRule]] = Field(default_factory=dict)
+    field_rules_by_pair: dict[
+        PairKey, dict[str, Annotated[FieldRuleOverride, BeforeValidator(normalize_field_rule)]]
+    ] = Field(default_factory=dict)
     ranges: list[EpochRange] = Field(default_factory=list)
     default: OzonTarget | None = None
 

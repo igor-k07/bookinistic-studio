@@ -1457,7 +1457,7 @@ export interface components {
             /** Field Rules By Pair */
             field_rules_by_pair?: {
                 [key: string]: {
-                    [key: string]: components["schemas"]["FieldRule"];
+                    [key: string]: components["schemas"]["FieldRuleOverride"];
                 };
             };
             /** Ranges */
@@ -1488,6 +1488,23 @@ export interface components {
              * @default false
              */
             required_at_intake: boolean;
+        };
+        /** FieldRuleOverride */
+        FieldRuleOverride: {
+            /**
+             * Requirement
+             * @enum {string}
+             */
+            requirement?: "shop_required" | "shop_recommended" | "optional";
+            /**
+             * Autofill
+             * @enum {string}
+             */
+            autofill?: "auto" | "manual";
+            /** Hide Constant */
+            hide_constant?: boolean;
+            /** Required At Intake */
+            required_at_intake?: boolean;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

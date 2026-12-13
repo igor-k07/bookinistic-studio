@@ -46,6 +46,7 @@ def test_seeded_settings_and_access(client: TestClient, settings: Settings) -> N
     books = categories["BK"]
     books.pop("category_code")
     rules[pair]["9236"]["autofill"] = "manual"
+    rules[pair]["pages"] = {"required_at_intake": False}
     assert client.put(f"{URL}/categories/BK", json=books).is_success
     books["epoch_rules_json"].pop("field_rules_by_pair")
     assert client.put(f"{URL}/categories/BK", json=books).is_success
@@ -329,3 +330,26 @@ def test_required_at_intake_can_change_independently_of_export_rules(client: Tes
     assert changed["price"]["requirement"] == "optional"
     assert changed["pages"]["required_at_intake"] is True
     assert changed["pages"]["requirement"] == "shop_required"
+
+
+def test_account_export_only_rule_retains_inherited_intake_requirement(client: TestClient, settings: Settings) -> None:
+    assert login(client, settings.app_pin).is_success
+    accounts_url = f"{URL}/accounts"
+    account, = client.get(accounts_url).json()
+    books = next(row for row in client.get(f"{URL}/categories").json() if row["category_code"] == "BK")
+    assert books["field_rules_json"]["pages"]["required_at_intake"] is True
+
+    def save_rule(rule):
+        response = client.put(f"{accounts_url}/{account['id']}", json={
+            "name": account["name"],
+            "profile_overrides_json": {"BK": {"field_rules_json": {"pages": rule}}},
+        })
+        assert response.is_success, response.text
+        saved, = client.get(accounts_url).json()
+        return saved["profile_overrides_json"]["BK"]["field_rules_json"]["pages"]
+
+    override = save_rule({"requirement": "shop_recommended"})
+    assert override == {"requirement": "shop_recommended"}
+    assert save_rule({"level": "optional", "required_at_intake": False}) == {
+        "requirement": "optional", "required_at_intake": False,
+    }

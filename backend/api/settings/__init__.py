@@ -142,6 +142,11 @@ def validate_account_profiles(
             except ValidationError as exc:
                 raise invalid_fields(exc.errors()) from None
             normalized = validated.model_dump()
+            if "field_rules_json" in override:
+                normalized["field_rules_json"] = {
+                    key: rule.model_dump(exclude_unset=True)
+                    for key, rule in validated.field_rules_json.items()
+                }
             normalized_overrides[profile.category_code] = {key: normalized[key] for key in override}
 
     prefixes = list(resolve_prefixes(account, profiles).values())

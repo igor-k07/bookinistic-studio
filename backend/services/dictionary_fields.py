@@ -108,7 +108,9 @@ def target_for(item: Item, listing: OzonListing, profile: CategoryProfile, accou
         overrides.get("epoch_rules_json", {}).get("field_rules_by_pair", {}).get(pair_key),
     ):
         for key, rule in (layer or {}).items():
-            rules[key.removeprefix("extra_attributes_json.")] = rule.get("requirement", rule.get("level"))
+            requirement = rule.get("requirement", rule.get("level"))
+            if requirement is not None:
+                rules[key.removeprefix("extra_attributes_json.")] = requirement
     return Target(
         pair, constants, {**(profile.fallbacks_json or {}), **overrides.get("fallbacks_json", {})},
         frozenset(key for key, requirement in rules.items() if requirement == "shop_required"),
