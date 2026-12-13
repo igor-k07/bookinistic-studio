@@ -6,7 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from backend.db.models import Item, SkuAllocation, SkuHistory
+from backend.db.models import BookDetails, CategoryProfile, Item, OzonListing, SkuAllocation, SkuCounter, SkuHistory
 from backend.services import upload_restore
 from backend.services.worker import recover_interrupted_jobs
 from backend.tests.test_media_api import studio
@@ -176,6 +176,93 @@ async def test_only_explicit_restore_refusal_opens_fallback_with_a_fresh_sku(cab
     assert IMPORT not in cabinet.paths[before:]
     async with cabinet.factory() as session:
         assert await session.scalar(select(SkuHistory)) is None
+
+
+@pytest.fixture
+async def fallback_archive(cabinet):
+    item_id = await cabinet.card(status="archived", title="Сборник", review=False, resolve=False)
+    async with cabinet.factory.begin() as session:
+        (await session.get(Item, item_id)).annotation_final = "Сюжет\n\nСостояние:"
+        listing = await session.scalar(select(OzonListing).where(OzonListing.item_id == item_id))
+        listing.last_task_id = 55555
+        listing.last_error_json = {"fallback": True, "observed_price": "400", "price_quarantine": True}
+    return item_id, f"/api/uploads/{item_id}/fallback?account_id={cabinet.account}"
+
+
+@pytest.mark.parametrize(("locked", "base_title"), [
+    pytest.param([], "Сборник", id="automatic"),
+    pytest.param(["title"], "Сборник", id="manual-title"),
+    pytest.param(["annotation_final"], "Сборник", id="manual-annotation"),
+    pytest.param([], None, id="legacy-title"),
+])
+async def test_fallback_rebuilds_only_unlocked_texts(cabinet, fallback_archive, locked, base_title):
+    item_id, path = fallback_archive
+    async with cabinet.factory.begin() as session:
+        item = await session.get(Item, item_id)
+        item.manual_locks_json = locked
+        item.base_title = base_title
+        if "title" in locked:
+            item.title = "Ручной заголовок"
+        if "annotation_final" in locked:
+            item.annotation_final = "Ручная аннотация"
+
+    response = await cabinet.client.post(path)
+    assert response.status_code == 200, response.text
+    draft = response.json()
+    assert draft["base_title"] == "Сборник" and draft["annotation_plot"] == "Сюжет"
+    response = await cabinet.client.patch(f"/api/items/{draft['id']}", json={
+        "base_version": draft["version"],
+        "dirty_fields": {"defect_chips_json": ["Потёртости"], "annotation_plot": "Новый сюжет"},
+    })
+    assert response.status_code == 200, response.text
+    updated = response.json()
+    assert updated["title"] == ("Ручной заголовок" if "title" in locked else "Сборник (дефект)")
+    assert updated["annotation_final"] == (
+        "Ручная аннотация" if "annotation_final" in locked else "Новый сюжет\nСостояние: Потёртости"
+    )
+    assert set(updated["manual_locks_json"]) & {"title", "annotation_final"} == set(locked)
+
+
+@pytest.mark.parametrize(("field", "expected"), [("observed_price", "400"), ("last_task_id", None)])
+async def test_fallback_clears_source_task_and_keeps_observed_price(cabinet, fallback_archive, field, expected):
+    item_id, path = fallback_archive
+    response = await cabinet.client.post(path)
+    assert response.status_code == 200, response.text
+    source = await cabinet.client.get(f"/api/items/{item_id}")
+    assert source.status_code == 200, source.text
+    listing, = source.json()["listings"]
+    assert listing[field] == expected
+    assert listing["price_quarantine"] is True
+    assert listing["can_fallback"] is False and listing["can_poll"] is False
+
+
+async def test_fallback_does_not_create_book_details_for_vinyl(cabinet):
+    async with cabinet.factory.begin() as session:
+        profile = CategoryProfile(
+            category_code="VN", sku_code="VN", display_name="Винил",
+            ozon_category_id=46590429, ozon_type_id=971888493,
+        )
+        session.add(profile)
+        await session.flush()
+        session.add(SkuCounter(account_id=cabinet.account, category_code="VN", pool_start=99010, pool_end=99015,
+                               last_number=99009))
+        item = Item(
+            category_code="VN", title="Пластинка", base_title="Пластинка", book_details=None,
+            field_meta_json={"restoration": {"from_archive": True}},
+            listings=[OzonListing(
+                account_id=cabinet.account, ozon_status="archived", ozon_product_id=PRODUCT, offer_id="TSVN99003",
+                ozon_category_id=profile.ozon_category_id, ozon_type_id=profile.ozon_type_id,
+                last_error_json={"fallback": True},
+            )],
+        )
+        session.add(item)
+
+    response = await cabinet.client.post(f"/api/uploads/{item.id}/fallback?account_id={cabinet.account}")
+    assert response.status_code == 200, response.text
+    draft = response.json()
+    assert draft["category_code"] == "VN" and draft["book_details"] is None
+    async with cabinet.factory() as session:
+        assert await session.get(BookDetails, draft["id"]) is None
 
 
 @pytest.mark.parametrize("why", ["legacy", "review"])

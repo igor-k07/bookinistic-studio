@@ -12,9 +12,10 @@ from backend.api.jobs import BackgroundJobResponse
 from backend.db.models import Item, OzonListing
 from backend.services.item_patch import patch_item
 from backend.services.item_patch.storage import _read_current_field_value
-from backend.services.item_patch.types import ALL_DIRECT_EDITABLE_FIELDS
+from backend.services.item_patch.types import ALL_DIRECT_EDITABLE_FIELDS, BOOK_DETAILS_EDITABLE_FIELDS
 from backend.services.ozon_sync.batches import active_ozon_items
 from backend.services.sku import SkuServiceError, abort_pending_sku_rename, assign_sku_to_listing
+from backend.services.templates import build_title
 from backend.services.upload_payload import PublicationError
 from backend.services.upload_state import lock_card
 from backend.services.worker import DuplicateActiveJobError
@@ -88,10 +89,16 @@ async def fallback(item_id: UUID, account_id: Annotated[AccountId, Query()],
                  listings=[OzonListing(account_id=account_id)], book_details=None, isbns=[], photos=[])
     session.add(draft)
     await session.flush()
-    copy = ALL_DIRECT_EDITABLE_FIELDS - {
+    copy_fields = ALL_DIRECT_EDITABLE_FIELDS - {
         "category_code", "old_price", "review_confirmed", "stock_status", "storage_location", "hall_external_id",
     }
-    fields = {name: _read_current_field_value(item, item.book_details, name) for name in copy}
+    if item.book_details is None:
+        copy_fields -= BOOK_DETAILS_EDITABLE_FIELDS
+    # PATCH rebuilds generated texts unless they are supplied as manual edits.
+    copy_fields -= {"title", "annotation_final"}.difference(item.manual_locks_json or ())
+    fields = {name: _read_current_field_value(item, item.book_details, name) for name in copy_fields}
+    if "title" not in fields and fields["base_title"] is None:
+        fields["base_title"] = build_title(item.title, False, card.profile)
     await patch_item(session, draft.id, base_version=draft.version, dirty_fields=fields, commit=False)
     try:
         await assign_sku_to_listing(session, item_id=draft.id, account_id=account_id, user_id=user.id, commit=False)
@@ -100,7 +107,10 @@ async def fallback(item_id: UUID, account_id: Annotated[AccountId, Query()],
         raise HTTPException(409, "Проверьте резерв номеров для нового артикула.") from exc
     listing.restore_stage = "none"
     listing.ozon_status = "active"
+    listing.last_task_id = None
     listing.last_error_json = {"fallback_item_id": draft.id, "price_quarantine": bool(error.get("price_quarantine"))}
+    if "observed_price" in error:
+        listing.last_error_json["observed_price"] = error["observed_price"]
     item.field_meta_json = {k: v for k, v in item.field_meta_json.items() if k != "restoration"}
     await session.commit()
     return _item_response(await _get_item(session, draft.id))
