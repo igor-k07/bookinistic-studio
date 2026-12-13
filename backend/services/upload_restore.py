@@ -83,6 +83,9 @@ async def submit(ctx: JobExecutionContext, client: OzonClient, card: Card, paylo
             state["previous_urls"] = list(photos.cdn_urls)
             previous = card.state.get("previous_urls")
             reset = previous is None or previous == state["previous_urls"]
+            if previous is not None:
+                # A lost response must never promote new employee photos to the reset baseline.
+                state["previous_urls"] = previous
             async with transaction(ctx) as (_, current):
                 current.listing.restore_stage = "unarchived"
                 current.listing.ozon_status = "active"

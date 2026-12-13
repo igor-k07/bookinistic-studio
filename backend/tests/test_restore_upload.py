@@ -197,6 +197,35 @@ async def test_restore_requires_review_and_clean_annotation_before_unarchive(cab
     assert not (listing.last_error_json or {}).get("fallback")
 
 
+async def test_restore_when_import_reply_is_lost_preserves_new_live_photo_on_retry(cabinet):
+    item_id = await cabinet.card(status="archived")
+
+    async def lose_task_id(data):
+        cabinet.response(IMPORT, data)
+        raise httpx.RemoteProtocolError("lost task_id")
+
+    cabinet.replies[IMPORT] = lose_task_id
+    await cabinet.run(item_id, "restore", expect="failed")
+    _, listing, logs = await cabinet.state(item_id)
+    assert listing.restore_stage == "unarchived" and not logs
+    assert cabinet.paths.count(IMPORT) == 1 and RENAME not in cabinet.paths
+    assert not (listing.last_error_json or {}).get("fallback")
+
+    # The first request did reach Ozon. The employee has since replaced the image.
+    cabinet.product.update(primary_image=[EXTRA], images=[])
+    await cabinet.run(item_id, "restore", expect="failed")
+    del cabinet.replies[IMPORT]
+    await cabinet.run(item_id, "restore")
+    first, second, retried = cabinet.bodies(IMPORT)
+    assert second == retried
+    assert first["items"][0]["images"] == [TEMPLATE]
+    assert retried["items"][0]["primary_image"] == EXTRA
+    assert retried["items"][0]["images"] == []
+    assert cabinet.paths.count(UNARCHIVE) == 1 and cabinet.paths.count(RENAME) == 1
+    _, listing, logs = await cabinet.state(item_id)
+    assert listing.restore_stage == "none" and len(logs) == 1
+
+
 async def test_worker_serializes_upload_restore_and_poll_in_one_lane(cabinet):
     item_id = await cabinet.card()
     other = await cabinet.card(status="archived")
