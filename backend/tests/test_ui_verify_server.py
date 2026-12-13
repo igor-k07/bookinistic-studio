@@ -1,22 +1,24 @@
-"""Unit tests for scripts/ui_verify_server.py."""
+"""Unit tests for scripts/test_server.py."""
 
 from __future__ import annotations
 
-from pathlib import Path
+import os
 import socket
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 import pytest
 
 from backend.config import Settings
 from backend.main import create_app
-from scripts.ui_verify_server import (
+from scripts.test_server import (
     PROD_OZON_ENV_KEYS,
     build_sqlite_url,
     build_verify_config,
     ensure_frontend_built,
     find_available_port,
     generate_ephemeral_pin,
+    load_manual_pin,
     main,
     reset_sandbox_dir,
     run_alembic_upgrade,
@@ -27,6 +29,59 @@ def test_generate_ephemeral_pin_is_four_digits() -> None:
     pins = {generate_ephemeral_pin() for _ in range(25)}
     assert all(len(pin) == 4 and pin.isdigit() for pin in pins)
     assert len(pins) > 1
+
+
+def test_manual_pin_requires_existing_env(tmp_path: Path) -> None:
+    pin_file = tmp_path / ".env"
+    with pytest.raises(ValueError, match=r"Create \.env"):
+        load_manual_pin(pin_file)
+    assert not pin_file.exists()
+
+    pin_file.write_text("APP_PIN=\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"Set APP_PIN in \.env"):
+        load_manual_pin(pin_file)
+
+
+def test_manual_lan_reuses_pin_and_isolated_path(monkeypatch, tmp_path, capsys) -> None:
+    (tmp_path / "index.html").touch()
+    sandbox = tmp_path / "ui-manual"
+    pin_file = tmp_path / ".env"
+    pin = "0" + generate_ephemeral_pin()
+    pin_file.write_text(f"APP_PIN={pin}\n", encoding="utf-8")
+    monkeypatch.setattr("scripts.test_server.DEFAULT_FRONTEND_DIST_DIR", tmp_path)
+    monkeypatch.setattr("scripts.test_server.MANUAL_SANDBOX_DIR", sandbox)
+    monkeypatch.setattr("scripts.test_server.MANUAL_PIN_FILE", pin_file)
+    monkeypatch.setattr(socket, "gethostname", lambda: "studio.local")
+    for key in (*PROD_OZON_ENV_KEYS, "APP_HOST", "APP_PORT", "APP_SECRET_KEY",
+                "DATA_DIR", "DATABASE_URL", "PYTHONPATH"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("OZON_MAIN_API_KEY", "masked")
+    monkeypatch.setenv("APP_PIN", "ignored")
+
+    def fixed_port(host, port, *, max_attempts):
+        assert (host, port, max_attempts) == ("0.0.0.0", 8002, 1)
+        return port
+
+    calls = []
+
+    def run(app, *, host, port):
+        assert (app, host, port) == ("backend.main:app", "0.0.0.0", 8002)
+        assert os.environ["OZON_MAIN_API_KEY"] == ""
+        assert os.environ["DATABASE_URL"] == build_sqlite_url(sandbox / "app.db")
+        calls.append(os.environ["APP_PIN"])
+
+    monkeypatch.setattr("scripts.test_server.find_available_port", fixed_port)
+    monkeypatch.setattr("uvicorn.run", run)
+    assert main(["--manual-lan", "--skip-migrations"]) == 0
+    (sandbox / "draft-data").touch()
+    assert main(["--manual-lan", "--skip-migrations"]) == 0
+    assert (sandbox / "draft-data").exists()
+    assert calls == [pin] * 2
+    stdout = capsys.readouterr().out
+    assert "TEST_SERVER_LAN_URL=http://studio.local:8002" in stdout
+    assert "TEST_SERVER_PIN_FILE=.env" in stdout
+    assert "TEST_SERVER_PIN=" not in stdout
+    assert pin not in stdout
 
 
 def test_build_verify_config_sandbox_isolates_db_and_strips_prod_ozon_keys(
@@ -125,7 +180,7 @@ def test_main_rejects_reset_with_use_dev_db(
     dist_dir = tmp_path / "dist"
     dist_dir.mkdir()
     (dist_dir / "index.html").write_text("<!doctype html>", encoding="utf-8")
-    monkeypatch.setattr("scripts.ui_verify_server.DEFAULT_FRONTEND_DIST_DIR", dist_dir)
+    monkeypatch.setattr("scripts.test_server.DEFAULT_FRONTEND_DIST_DIR", dist_dir)
 
     exit_code = main(["--reset", "--use-dev-db"])
     assert exit_code == 2
@@ -140,6 +195,8 @@ def test_find_available_port_skips_occupied_port() -> None:
         chosen = find_available_port("127.0.0.1", occupied_port, max_attempts=10)
         assert chosen > occupied_port
         assert chosen < occupied_port + 10
+        with pytest.raises(OSError):
+            find_available_port("127.0.0.1", occupied_port, max_attempts=1)
 
 
 def test_sandbox_migrations_boot_and_ephemeral_pin_login(

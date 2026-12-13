@@ -17,6 +17,7 @@
     - путь к файлу проверяется через `resolved.is_relative_to(dist_dir)` против path traversal.
   - **Доставка на офисный Windows-ПК без Node.js (шаг 8.2):** скрипт `scripts/build_release.py` на Mac собирает релизный бандл (с готовым `frontend/dist`), который разворачивается/обновляется на Windows в 1 клик.
   - Типобезопасность: TypeScript-типы API генерируются из `app.openapi()` FastAPI через `openapi-typescript` (`npm run generate:api`, без необходимости поднимать сервер).
+- **Тестирование приложения:** `scripts/test_server.py` запускает отдельный экземпляр приложения. Режим `--manual-lan` обслуживает фронтенд и API на фиксированном порту `8002`. SQLite, фото и ключ подписи сессий лежат в `tmp/ui-manual/`. PIN берётся из `APP_PIN` в основном `.env`. Команда печатает адреса и путь к тестовым данным с префиксом `TEST_SERVER_`. Порядок запуска описан в [WORKFLOW.md](WORKFLOW.md#ручной-стенд-для-компьютера-и-телефона).
 - **Запуск в один клик и защита от ОС-ловушек (шаг 8.2):**
   - macOS: `start.command` (запускает сервер под `caffeinate -i`, чтобы MacBook не засыпал в ходе смены).
   - Windows: `start.bat` (`chcp 65001` + `PYTHONUTF8=1`, разовая настройка правила брандмауэра для порта `8000` и проверка наличия Microsoft VC++ Redistributable x64 под `zxing-cpp`); при старте процесса Python через `ctypes` запрещает уход ПК в сон (`SetThreadExecutionState`) и отключает `QuickEdit Mode` консоли (чтобы случайный клик мышкой по окну не замораживал Uvicorn).
@@ -61,7 +62,8 @@ bookinistic-studio/
 │   ├── export_openapi.py        # Выгрузка OpenAPI JSON из app.openapi() для генерации TS-типов
 │   ├── probe_ozon/              # Шаг 1: разведка 4-го тестового кабинета Ozon (client, helpers, block_catalog, block_lifecycle, block_media_pricing, cli + фасад __init__.py и __main__.py)
 │   ├── import_ozon_test.py       # Очередь импорта тестового кабинета и проверка права на штрихкоды
-│   ├── ui_verify_server.py     # Изолированный стенд браузерной приёмки
+│   ├── test_server.py          # Изолированный тестовый сервер
+│   ├── ui_verify_server.py     # Совместимость с регламентом браузерной проверки
 │   └── build_release.py         # План 8.2: релизный бандл с готовым frontend/dist
 ├── backend/
 │   ├── main.py                  # Точка входа FastAPI, SPA static, lifespan (ключ сессии, recovery + backup)
