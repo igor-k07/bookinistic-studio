@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import secrets
 from collections.abc import AsyncIterator
@@ -41,7 +42,6 @@ async def catalog_studio(db_env: DbEnv, tmp_path: Path) -> AsyncIterator[tuple[A
         database_url=f"sqlite+aiosqlite:///{db_path.as_posix()}",
         data_dir=tmp_path / "studio",
     )
-    # Use a long poll interval so quick-sync queue tests inspect the queued job deterministically.
     app = create_app(settings=settings, worker_poll_interval_seconds=60.0)
     async with app.router.lifespan_context(app):
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://testserver") as client:
@@ -205,7 +205,7 @@ async def test_catalog_search_filters_and_can_check_photos_visibility(catalog_st
     assert only_arch_excluded.json() == []
 
 
-async def test_catalog_sync_endpoint_idempotency_and_404(catalog_studio):
+async def test_catalog_sync_endpoint_idempotency_and_404(catalog_studio, monkeypatch):
     client, settings, user_id, account_id, db_env = catalog_studio
     _, factory, _ = db_env
     await _login(client, settings, user_id)
@@ -213,6 +213,19 @@ async def test_catalog_sync_endpoint_idempotency_and_404(catalog_studio):
     missing = await client.post("/api/catalog/sync?account_id=999999")
     assert missing.status_code == 404
 
+    started, release = asyncio.Event(), asyncio.Event()
+
+    class EmptyCatalog:
+        async def catalog_pages(self, visibility):
+            started.set()
+            await release.wait()
+            yield []
+
+    @asynccontextmanager
+    async def hold_sync(account, settings):
+        yield EmptyCatalog()
+
+    monkeypatch.setattr(OzonClient, "for_account", hold_sync)
     first = await client.post(f"/api/catalog/sync?account_id={account_id}")
     assert first.status_code == 202
     first_job = first.json()
@@ -221,7 +234,11 @@ async def test_catalog_sync_endpoint_idempotency_and_404(catalog_studio):
     assert first_job["payload_json"] == {"mode": "quick"}
 
     # Second click while job is still active returns the same job without creating a duplicate.
-    second = await client.post(f"/api/catalog/sync?account_id={account_id}")
+    try:
+        await asyncio.wait_for(started.wait(), timeout=5)
+        second = await client.post(f"/api/catalog/sync?account_id={account_id}")
+    finally:
+        release.set()
     assert second.status_code == 202
     assert second.json()["id"] == first_job["id"]
 
