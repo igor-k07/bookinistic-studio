@@ -208,8 +208,12 @@ export function useReview(id: string, accountId: number, employeeId: number, rev
     setLoadError("");
     void serialize(async () => {
       try {
-        const next = await fetchItem();
+        let next = await fetchItem();
+        if (!next.publishing && next.listings.some((l) => l.ozon_status === "archived") && !next.field_meta_json.restoration) {
+          next = accept(await workspaceRequest<Item>(`/uploads/${id}/review?${account}`, "POST"));
+        }
         if (alive.current) setLoading(false);
+        if (next.publishing || next.workflow_status === "ozon_processing") return;
         try { await flush(); } catch { return; }
         if (alive.current && (needsCheck.current || !next.field_meta_json.dictionaries)) await check();
       } catch (error) {
@@ -277,7 +281,7 @@ export function useReview(id: string, accountId: number, employeeId: number, rev
 
   return {
     item, loading, saving, checking, saveError, checkError, storageError, conflict, loadError, pending, load, retry,
-    update, run, verify, select, refreshAfterJob, latest: () => current.current,
+    update, run, verify, select, refreshAfterJob, reload: () => run(fetchItem, false), latest: () => current.current,
     value: (name: string) => pending && Object.hasOwn(pending.fields, name) ? pending.fields[name] : item && fieldValue(item, name),
   };
 }

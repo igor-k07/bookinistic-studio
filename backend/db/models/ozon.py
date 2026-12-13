@@ -122,6 +122,7 @@ class OzonAccount(Base):
         default=True,
         server_default=sa.true(),
     )
+    price_warning_pct: Mapped[int] = mapped_column(Integer, default=50, server_default=sa.text("50"))
     old_price_markup_pct: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

@@ -102,7 +102,7 @@ NULLABLE_STRING_FIELDS: frozenset[str] = frozenset(
     }
 )
 
-OZON_BLOCKING_JOB_TYPES: tuple[str, ...] = ("ozon_upload", "ozon_restore")
+OZON_BLOCKING_JOB_TYPES: tuple[str, ...] = ("ozon_upload", "ozon_restore", "ozon_poll_task")
 ACTIVE_JOB_STATUSES: tuple[str, ...] = ("queued", "running")
 
 

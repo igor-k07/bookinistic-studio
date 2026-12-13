@@ -404,6 +404,7 @@ async def test_worker_preserves_external_cancellation_during_execution(
 
 async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
     db_env: DbEnv,
 ) -> None:
     """FastAPI lifespan creates hot backup, recovers interrupted jobs, and serves /api/jobs + /api/backups."""
@@ -451,6 +452,9 @@ async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
         worker_poll_interval_seconds=0.05,
     )
 
+    # Freeze dispatch at the recovery/claim boundary so the queued cancellation can be tested
+    # deterministically now that ozon_poll_task has a production handler.
+    monkeypatch.setattr(BackgroundWorker, "_eligible_job_types", lambda self: [])
     with TestClient(app) as client:
         employee = client.get("/api/auth/employees").json()[0]
         assert client.post(
@@ -490,6 +494,7 @@ async def test_fastapi_lifespan_startup_backup_recovery_and_api_endpoints(
         assert status_resp.status_code == 200
         status_data = status_resp.json()
         assert status_data["running"] is True
+        assert {"ozon_upload", "ozon_restore", "ozon_poll_task"} <= set(status_data["registered_handlers"])
         assert status_data["queued_count"] == 1
         assert status_data["running_count"] == 0
 

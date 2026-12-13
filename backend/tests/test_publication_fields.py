@@ -1,0 +1,166 @@
+"""Contracts between card review, imported attributes and the TS publication worker."""
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from backend.db.models import Alias, BookDetails, CategoryProfile, Item, ItemRawSnapshot, OzonAccount, OzonListing
+from backend.db.search.text import normalize_search_text
+from backend.services.dictionary_choices import manual_fields, store_selected_value
+from backend.services.ozon_sync.dictionaries import write_dictionary
+from backend.services.ozon_sync.types import DictionaryValue
+from backend.tests.test_dictionaries import BK, DICTIONARY_SIZES, PUSHKIN, attributes
+from backend.tests.test_media_api import studio
+from backend.tests.upload_harness import IMPORT, INFO, POLL, PRODUCT, PROBE, UNARCHIVE, cabinet
+
+SAMPLE = PROBE["step_4_1_create"]["request_payload"]["items"][0]
+ATTRS = {row["id"]: row for row in SAMPLE["attributes"]}
+VALUES = {entry["attribute_id"]: entry["sample_values"] for entry in DICTIONARY_SIZES}
+SEARCH = "/v1/description-category/attribute/values/search"
+
+
+async def empty(data):
+    return httpx.Response(200, json={"result": []})
+
+
+async def cache(session, pairs):
+    await write_dictionary(session, {(*BK, key, row["id"]): DictionaryValue(row["value"], False, True)
+                                     for key, row in pairs})
+
+
+def sent(cabinet):
+    return {entry["id"]: entry["values"] for entry in cabinet.bodies(IMPORT)[-1]["items"][0]["attributes"]}
+
+
+async def test_publication_person_ids_constants_cover_paper_and_raw_overlay(cabinet):
+    item_id = await cabinet.card(status="active", resolve=False)
+    translator, illustrator = VALUES[112][0], VALUES[118][1]
+    cover, paper = VALUES[9356][0], VALUES[10755][0]
+    customs = VALUES[22232][0]
+    other = VALUES[105][0]
+    async with cabinet.factory.begin() as session:
+        attributes(session, 105, 112, 118, 4182, 4191, 9356, 10755, 22232, 4051)
+        await cache(session, [(105, PUSHKIN), (105, other), (112, translator), (118, illustrator),
+                              (9356, cover), (10755, paper), (22232, customs)])
+        book = await session.get(BookDetails, item_id)
+        book.authors_json = [{"value": PUSHKIN["value"], "dictionary_value_id": other["id"]}, other["value"]]
+        book.translators_json, book.illustrators_json = [translator["value"]], [illustrator["value"]]
+        book.binding, book.pages = cover["value"], 456
+        item = await session.get(Item, item_id)
+        item.extra_attributes_json = {"10755": paper["value"], "22232": VALUES[22232][1]["value"]}
+        profile = await session.get(CategoryProfile, "BK")
+        profile.constants_json = {"22232": {"dictionary_value_id": customs["id"]}}
+        profile.annotation_use_br = True
+        session.add(ItemRawSnapshot(item_id=item_id, raw_ozon_payload={"attributes": {
+            "id": PRODUCT, "attributes": [ATTRS[8857], ATTRS[105], ATTRS[4051]],
+            "barcode": "unused", "stock": 10, "complex_attributes": [{"attributes": [ATTRS[7]]}],
+        }}))
+    await cabinet.run(item_id)
+    values = sent(cabinet)
+    assert values[4182] == [{"value": PUSHKIN["value"] + ";" + other["value"]}]
+    assert [row["dictionary_value_id"] for row in values[105]] == [PUSHKIN["id"], other["id"]]
+    for aid, expected in ((112, translator), (118, illustrator), (9356, cover), (10755, paper), (22232, customs)):
+        assert values[aid] == [{"value": expected["value"], "dictionary_value_id": expected["id"]}]
+    assert values[8857] == ATTRS[8857]["values"] and values[4051] == [{"value": "456"}]
+    assert values[4191] == [{"value": "Сюжет<br>Состояние: хорошее"}]
+    payload = cabinet.bodies(IMPORT)[0]["items"][0]
+    assert payload["complex_attributes"] == [{"attributes": [ATTRS[7]]}]
+    assert not payload.get("barcode") and "stock" not in payload
+    item, _, _ = await cabinet.state(item_id)
+    assert item.field_meta_json["dictionaries"]["fields"]["22232"]["values"][0]["reason"] == "constant"
+    assert "\n" in item.annotation_final
+
+
+@pytest.mark.parametrize("source", ["snapshot", "extra", "name_changed", "other_attribute", "other_pair"])
+async def test_only_exact_imported_people_can_reuse_ids(cabinet, source):
+    item_id = await cabinet.card(status="active", resolve=False)
+    original = ATTRS[105]["values"][0]
+    async with cabinet.factory.begin() as session:
+        attributes(session, 105, 4182)
+        book = await session.get(BookDetails, item_id)
+        book.authors_json = [PUSHKIN["value"] if source == "name_changed" else original["value"]]
+        if source == "extra":
+            (await session.get(Item, item_id)).extra_attributes_json = {"105": [original]}
+        else:
+            details = {"id": PRODUCT, "description_category_id": 200001483 if source == "other_pair" else BK[0],
+                       "type_id": BK[1], "attributes": [dict(ATTRS[105], id=112 if source == "other_attribute" else 105)]}
+            session.add(ItemRawSnapshot(item_id=item_id, raw_ozon_payload={"attributes": details}))
+    cabinet.replies[SEARCH] = empty
+    await cabinet.run(item_id)
+    if source in {"snapshot", "extra"}:
+        assert sent(cabinet)[105] == [original] and SEARCH not in cabinet.paths
+    else:
+        assert 105 not in sent(cabinet) and SEARCH in cabinet.paths
+
+
+@pytest.mark.parametrize("failure", ["network", "id", "field_only"])
+async def test_value_rejection_invalidates_only_specific_choice(cabinet, failure):
+    item_id = await cabinet.card(status="active", resolve=False)
+    source, vid = PUSHKIN["value"], PUSHKIN["id"]
+    key = (*BK, 105, normalize_search_text(source))
+    async with cabinet.factory.begin() as session:
+        attributes(session, 105)
+        await cache(session, [(105, PUSHKIN)])
+        (await session.get(BookDetails, item_id)).authors_json = [source]
+        item = await session.get(Item, item_id)
+        meta = dict(item.field_meta_json)
+        store_selected_value(meta, item_id, cabinet.account, BK, 105, 0, source, vid)
+        item.field_meta_json = meta
+        session.add(Alias(ozon_category_id=BK[0], ozon_type_id=BK[1], attribute_id=105,
+                          normalized_source_text=key[-1], resolved_text=source, dictionary_value_id=vid))
+
+    async def offline(data):
+        raise httpx.ConnectError("offline")
+
+    if failure == "network":
+        cabinet.replies[POLL] = offline
+    else:
+        cabinet.task_errors = [{"code": "attribute_invalid", "attribute_id": 105}]
+        if failure == "id":
+            cabinet.task_errors[0]["dictionary_value_id"] = vid
+    await cabinet.run(item_id, expect="failed")
+    assert sent(cabinet)[105][0]["dictionary_value_id"] == vid
+    meta = (await cabinet.state(item_id))[0].field_meta_json
+    async with cabinet.factory() as session:
+        assert (await session.get(Alias, key)).is_stale is (failure == "id")
+    choices = manual_fields(meta, item_id, cabinet.account, BK)
+    if failure == "id":
+        assert "dictionaries" not in meta and "0" not in choices["105"]
+        cabinet.task_errors = []
+        cabinet.replies[SEARCH] = empty
+        await cabinet.run(item_id)
+        assert SEARCH in cabinet.paths and 105 not in sent(cabinet)
+    else:
+        assert choices["105"]["0"]["dictionary_value_id"] == vid
+        assert meta["dictionaries"]["fields"]["105"]["values"][0]["reason"] == "selected"
+
+
+@pytest.mark.parametrize("action", ["restore", "upload"])
+@pytest.mark.parametrize("problem", ["modern", "constant", "shop"])
+async def test_red_gate_even_after_personal_confirmation(cabinet, action, problem):
+    item_id = await cabinet.card(status="archived" if action == "restore" else "draft", resolve=False)
+    async with cabinet.factory.begin() as session:
+        profile = await session.get(CategoryProfile, "BK")
+        account = await session.get(OzonAccount, cabinet.account)
+        if problem == "modern":
+            pair = attributes(session, 4180, 9236, category="BK_modern")
+            listing = await session.scalar(select(OzonListing))
+            listing.ozon_category_id, listing.ozon_type_id = pair
+            profile.field_rules_json = {"9236": {"requirement": "optional"}}
+        elif problem == "constant":
+            attributes(session, 22232)
+            profile.constants_json = {"22232": {"dictionary_value_id": -1}}
+        else:
+            profile.epoch_rules_json = {"field_rules_by_pair": {f"{BK[0]}:{BK[1]}": {
+                "pages": {"requirement": "shop_required"},
+            }}}
+            account.profile_overrides_json = {"BK": {"field_rules_json": {"pages": {"required_at_intake": False}}}}
+    await cabinet.client.post(f"/api/dictionaries/{item_id}/resolve?account_id={cabinet.account}")
+    async with cabinet.factory.begin() as session:
+        (await session.get(Item, item_id)).review_confirmed = True
+    await cabinet.run(item_id, action, expect="failed")
+    assert IMPORT not in cabinet.paths and UNARCHIVE not in cabinet.paths and INFO not in cabinet.paths
+    _, listing, logs = await cabinet.state(item_id)
+    assert not logs
+    message = listing.last_error_json["message"]
+    assert {"constant": "настройки профиля", "shop": "pages", "modern": "Тип книги"}[problem] in message

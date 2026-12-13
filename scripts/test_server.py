@@ -248,12 +248,17 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Skip running `alembic upgrade head` before starting uvicorn.",
     )
+    parser.add_argument("--publication-fixture", action="store_true", help="Use offline TS products and simulated Ozon replies.")
     return parser.parse_args(argv)
 
 
 def main(argv: Sequence[str] | None = None, *, output_prefix: str = "TEST_SERVER") -> int:
     """CLI entrypoint."""
     args = parse_args(argv)
+    if args.publication_fixture and (not args.reset or args.use_dev_db or args.manual_lan or args.sandbox_dir
+                                     or args.skip_migrations or args.host not in (None, DEFAULT_HOST)):
+        print("Offline publication requires --reset and the default local sandbox.", file=sys.stderr)
+        return 2
 
     try:
         ensure_frontend_built(DEFAULT_FRONTEND_DIST_DIR)
@@ -280,6 +285,8 @@ def main(argv: Sequence[str] | None = None, *, output_prefix: str = "TEST_SERVER
         DEFAULT_PORT if args.port is None else args.port
     )
     sandbox_dir = MANUAL_SANDBOX_DIR if args.manual_lan else args.sandbox_dir or DEFAULT_SANDBOX_DIR
+    if args.publication_fixture:
+        sandbox_dir = DEFAULT_SANDBOX_DIR / "publication"
     try:
         resolved_port = find_available_port(host, port, max_attempts=1 if args.manual_lan else 20)
     except OSError as exc:
@@ -306,6 +313,9 @@ def main(argv: Sequence[str] | None = None, *, output_prefix: str = "TEST_SERVER
         project_root=PROJECT_ROOT,
     )
 
+    if args.publication_fixture:
+        for name in ("OZON_TEST_API_KEY", "OZON_TEST_CLIENT_ID", "AI_API_KEY"):
+            config.env[name] = ""
     if not args.skip_migrations:
         run_alembic_upgrade(config.env, project_root=PROJECT_ROOT)
 
@@ -328,6 +338,13 @@ def main(argv: Sequence[str] | None = None, *, output_prefix: str = "TEST_SERVER
     project_root_str = str(PROJECT_ROOT.resolve())
     if project_root_str not in sys.path:
         sys.path.insert(0, project_root_str)
+
+    if args.publication_fixture:
+        import asyncio
+        from scripts.publication_fixture import install
+
+        asyncio.run(install(config.database_url))
+        print("UI_VERIFY_OZON=offline", flush=True)
 
     import uvicorn
 

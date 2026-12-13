@@ -45,7 +45,7 @@ def protected_item(item: Item, listings: list[OzonListing], in_flight: bool) -> 
 async def active_ozon_items(session: AsyncSession, item_ids: set[str]) -> set[str]:
     return set(await session.scalars(select(BackgroundJob.item_id).where(
         BackgroundJob.item_id.in_(item_ids),
-        BackgroundJob.job_type.in_((*OZON_BLOCKING_JOB_TYPES, "ozon_poll_task")),
+        BackgroundJob.job_type.in_(OZON_BLOCKING_JOB_TYPES),
         BackgroundJob.status.in_(ACTIVE_JOB_STATUSES),
     )))
 
@@ -168,19 +168,7 @@ async def _refresh_observation(
     observation = read_photo_observation(product.info)
     apply_photo_state(item, listing, observation, archived=product.archived, initial_template_url=initial_template_url)
 
-    availabilities = (product.info or {}).get("availabilities")
-    if isinstance(availabilities, list):
-        reason_groups = [row.get("reasons") if isinstance(row, dict) else None for row in availabilities]
-        quarantined = any(reason.get("id") == 17 for group in reason_groups for reason in object_rows(group))
-        complete = all(isinstance(group, list) and all(isinstance(reason, dict) for reason in group)
-                       for group in reason_groups)
-        if quarantined or complete:
-            errors = dict(listing.last_error_json or {})
-            if quarantined:
-                errors["price_quarantine"] = True
-            else:
-                errors.pop("price_quarantine", None)
-            listing.last_error_json = errors or None
+    update_quarantine(listing, product.info)
 
     snapshot.raw_ozon_payload = {
         "list": product.listed,
@@ -195,6 +183,24 @@ async def _refresh_observation(
             ) for index, url in enumerate(urls)]
     elif observation is not None:
         await sync_remote_photos(session, item, photos, observation.cdn_urls)
+
+
+def update_quarantine(listing: OzonListing, info: dict) -> None:
+    if info.get("price") and info.get("currency_code", "RUB") == "RUB":
+        listing.last_error_json = {**(listing.last_error_json or {}), "observed_price": str(info["price"])}
+    availabilities = info.get("availabilities")
+    if isinstance(availabilities, list):
+        reason_groups = [row.get("reasons") if isinstance(row, dict) else None for row in availabilities]
+        quarantined = any(reason.get("id") == 17 for group in reason_groups for reason in object_rows(group))
+        complete = all(isinstance(group, list) and all(isinstance(reason, dict) for reason in group)
+                       for group in reason_groups)
+        if quarantined or complete:
+            errors = dict(listing.last_error_json or {})
+            if quarantined:
+                errors["price_quarantine"] = True
+            else:
+                errors.pop("price_quarantine", None)
+            listing.last_error_json = errors or None
 
 
 def apply_photo_state(

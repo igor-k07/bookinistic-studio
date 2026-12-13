@@ -43,6 +43,7 @@ from backend.services.item_patch.storage import (
     require_item_account,
 )
 from backend.services.item_patch.types import ALL_DIRECT_EDITABLE_FIELDS
+from backend.services.ozon_sync.batches import active_ozon_items
 from backend.services.recognition import RecognitionMode, lookup_code
 from backend.services.sku import SkuAccountNotFoundError, SkuInvalidStateError, transfer_draft_to_account
 from backend.services.templates import build_title
@@ -185,6 +186,16 @@ class ListingResponse(BaseModel):
     offer_id: str | None
     ozon_product_id: int | None
     price_quarantine: bool = False
+    restore_stage: str
+    pending_offer_id: str | None
+    last_task_id: int | None
+    can_poll: bool
+    publication_error: str | None
+    error_field: str | None
+    error_details: JsonValue | None
+    publication_warning: str | None
+    can_fallback: bool
+    observed_price: str | None
 
 
 class ItemResponse(ItemFields):
@@ -195,6 +206,7 @@ class ItemResponse(ItemFields):
     updated_at: datetime
     deleted_at: datetime | None
     workflow_status: str
+    publishing: bool = False
     manual_locks_json: list[str]
     field_meta_json: dict[str, Any]
     book_details: BookFields | None
@@ -208,15 +220,21 @@ class ItemPatchResponse(ItemResponse):
     merged_over_newer_version: bool
 
 
-def _item_response(item: Item) -> ItemResponse:
-    values = {name: getattr(item, name) for name in ItemResponse.model_fields if name != "photos_hash"}
+def _item_response(item: Item, *, publishing: bool = False) -> ItemResponse:
+    values = {name: getattr(item, name) for name in ItemResponse.model_fields if name not in {"photos_hash", "publishing"}}
+    values["publishing"] = publishing
     values["listings"] = [
         ListingResponse(
             account_id=listing.account_id, ozon_status=listing.ozon_status,
             offer_id=listing.offer_id, ozon_product_id=listing.ozon_product_id,
-            price_quarantine=(listing.last_error_json or {}).get("price_quarantine") is True,
+            price_quarantine=state.get("price_quarantine") is True,
+            restore_stage=listing.restore_stage, pending_offer_id=listing.pending_offer_id,
+            last_task_id=listing.last_task_id, can_poll=bool((state.get("publication") or {}).get("task_id")),
+            publication_error=state.get("message"), error_field=state.get("field"), error_details=state.get("details"),
+            publication_warning=state.get("warning"), can_fallback=state.get("fallback") is True,
+            observed_price=state.get("observed_price"),
         )
-        for listing in item.listings
+        for listing in item.listings for state in [listing.last_error_json or {}]
     ]
     values["photos"] = sorted(item.photos, key=lambda photo: (photo.sort_order, photo.id))
     book = item.book_details
@@ -330,12 +348,15 @@ async def list_items(
             since = datetime.combine(utcnow().astimezone(timezone).date(), time.min, timezone)
         stmt = stmt.where(Item.updated_at >= since)
     stmt = stmt.order_by(Item.updated_at.desc(), Item.id).limit(limit).offset(offset)
-    return [_item_response(item) for item in await session.scalars(stmt)]
+    items = list(await session.scalars(stmt))
+    active = await active_ozon_items(session, {item.id for item in items})
+    return [_item_response(item, publishing=item.id in active) for item in items]
 
 
 @router.get("/{item_id}", response_model=ItemResponse)
 async def get_item(item_id: UUID, session: DbSession) -> ItemResponse:
-    return _item_response(await _get_item(session, str(item_id)))
+    item = await _get_item(session, str(item_id))
+    return _item_response(item, publishing=bool(await active_ozon_items(session, {item.id})))
 
 
 @router.patch("/{item_id}", response_model=ItemPatchResponse)

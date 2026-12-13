@@ -245,3 +245,9 @@ def test_sandbox_migrations_boot_and_ephemeral_pin_login(
         assert accounts_resp.status_code == 200
         accounts = accounts_resp.json()
         assert any(acc["code"] == "TS" and acc["is_test"] is True for acc in accounts)
+
+
+@pytest.mark.parametrize("args", [[], ["--reset", "--use-dev-db"], ["--reset", "--manual-lan"],
+                                  ["--reset", "--sandbox-dir", "data"], ["--reset", "--host", "0.0.0.0"]])
+def test_publication_fixture_requires_a_fresh_local_sandbox(args):
+    assert main(["--publication-fixture", *args]) == 2

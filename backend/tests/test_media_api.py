@@ -94,7 +94,9 @@ async def test_upload_exif_rotation_jpeg_variants_and_concurrent_dedup(studio, i
     assert draft["created_by"] == user_id
     assert draft["listings"] == [{
         "account_id": account_id, "ozon_status": "draft", "offer_id": None, "ozon_product_id": None,
-        "price_quarantine": False,
+        "price_quarantine": False, "restore_stage": "none", "pending_offer_id": None,
+        "last_task_id": None, "can_poll": False, "publication_error": None, "error_field": None,
+        "error_details": None, "publication_warning": None, "can_fallback": False, "observed_price": None,
     }]
     data = picture(size=(1800, 900), orientation=6, image_format=image_format)
 

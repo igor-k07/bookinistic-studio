@@ -591,6 +591,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload */
+        post: operations["upload_api_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/uploads/{item_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Archive */
+        post: operations["review_archive_api_uploads__item_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/uploads/{item_id}/fallback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Fallback */
+        post: operations["fallback_api_uploads__item_id__fallback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/catalog": {
         parameters: {
             query?: never;
@@ -762,6 +813,11 @@ export interface components {
              */
             old_price_enabled: boolean;
             /**
+             * Price Warning Pct
+             * @default 50
+             */
+            price_warning_pct: number;
+            /**
              * Old Price Markup Pct
              * @default 25
              */
@@ -835,6 +891,11 @@ export interface components {
              * @default true
              */
             old_price_enabled: boolean;
+            /**
+             * Price Warning Pct
+             * @default 50
+             */
+            price_warning_pct: number;
             /**
              * Old Price Markup Pct
              * @default 25
@@ -910,6 +971,11 @@ export interface components {
              * @default true
              */
             old_price_enabled: boolean;
+            /**
+             * Price Warning Pct
+             * @default 50
+             */
+            price_warning_pct: number;
             /**
              * Old Price Markup Pct
              * @default 25
@@ -1361,7 +1427,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "alias" | "cache" | "ozon" | "manual" | "selected" | "ambiguous" | "missing" | "fallback" | "text" | "constant" | "invalid_constant";
+            reason: "alias" | "cache" | "ozon" | "manual" | "selected" | "ambiguous" | "missing" | "fallback" | "text" | "constant" | "invalid_constant" | "imported";
             /** Dictionary Value Id */
             dictionary_value_id?: number | null;
             /** Value */
@@ -1412,6 +1478,8 @@ export interface components {
             fields: {
                 [key: string]: components["schemas"]["DictionaryField"];
             };
+            /** Settings Hash */
+            settings_hash?: string | null;
             /** Append Missing */
             append_missing: boolean;
         };
@@ -1760,6 +1828,11 @@ export interface components {
             deleted_at: string | null;
             /** Workflow Status */
             workflow_status: string;
+            /**
+             * Publishing
+             * @default false
+             */
+            publishing: boolean;
             /** Manual Locks Json */
             manual_locks_json: string[];
             /** Field Meta Json */
@@ -1872,6 +1945,11 @@ export interface components {
             deleted_at: string | null;
             /** Workflow Status */
             workflow_status: string;
+            /**
+             * Publishing
+             * @default false
+             */
+            publishing: boolean;
             /** Manual Locks Json */
             manual_locks_json: string[];
             /** Field Meta Json */
@@ -1910,6 +1988,25 @@ export interface components {
              * @default false
              */
             price_quarantine: boolean;
+            /** Restore Stage */
+            restore_stage: string;
+            /** Pending Offer Id */
+            pending_offer_id: string | null;
+            /** Last Task Id */
+            last_task_id: number | null;
+            /** Can Poll */
+            can_poll: boolean;
+            /** Publication Error */
+            publication_error: string | null;
+            /** Error Field */
+            error_field: string | null;
+            error_details: components["schemas"]["JsonValue"] | null;
+            /** Publication Warning */
+            publication_warning: string | null;
+            /** Can Fallback */
+            can_fallback: boolean;
+            /** Observed Price */
+            observed_price: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -2090,6 +2187,18 @@ export interface components {
         TransferRequest: {
             /** Target Account Id */
             target_account_id: number;
+        };
+        /** UploadRequest */
+        UploadRequest: {
+            /** Account Id */
+            account_id: number;
+            /** Item Ids */
+            item_ids: string[];
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "upload" | "batch" | "restore" | "poll";
         };
         /** ValidationError */
         ValidationError: {
@@ -3458,6 +3567,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BackgroundJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_api_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackgroundJobResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_archive_api_uploads__item_id__review_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fallback_api_uploads__item_id__fallback_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
                 };
             };
             /** @description Validation Error */

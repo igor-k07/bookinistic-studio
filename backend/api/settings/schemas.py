@@ -71,6 +71,7 @@ class AccountValues(SettingsModel):
     auto_action_enabled: Literal["DISABLED", "ENABLED"] = "DISABLED"
     auto_generate_barcode: bool = False
     old_price_enabled: bool = True
+    price_warning_pct: int = Field(default=50, ge=1, le=10000, strict=True)
     old_price_markup_pct: NonNegativeInt = 25
     old_price_low_threshold_rub: NonNegativeInt = 400
     old_price_min_diff_rub: PositiveInt = 21

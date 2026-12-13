@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { Field, request } from "../settings/shared";
 import type { Account, Category, Schema } from "../settings/shared";
+import { Publication } from "./Publication";
 import { DictionaryField } from "./DictionaryField";
 import { asNames, errorText, useReview, WorkspaceError, workspaceRequest } from "./review";
 import type { Item, Review, ReviewSaveHandle } from "./review";
@@ -70,6 +71,8 @@ function meta(item: Item, name: string) {
 
 function FieldFeedback({ item, name, editor }: { item: Item; name: string; editor: Editor }) {
   const details = meta(item, name);
+  const issue = item.listings.find((row) => row.error_field === name)?.publication_error;
+  if (issue) return <p className="text-sm font-semibold text-red-800">{issue}</p>;
   if (!details) return null;
   return <div className="space-y-1 text-sm">
     {details.status && <p className={statusColor[details.status]}>{statusLabel[details.status]}</p>}
@@ -268,7 +271,7 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
 
   const listing = item.listings.find(({ account_id }) => account_id === account.id);
   const draft = listing?.ozon_status === "draft" && listing.ozon_product_id == null;
-  const flight = item.workflow_status === "ozon_processing" || listing?.ozon_status === "processing";
+  const flight = item.publishing || item.workflow_status === "ozon_processing" || listing?.ozon_status === "processing";
   const disabled = Boolean(action) || flight;
   const checking = editor.checking || editor.saving || Boolean(editor.pending) || disabled;
   const paper = categoryCode === "BK" || categoryCode === "MG";
@@ -330,6 +333,7 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
       .map((rules) => rules?.[String(attributeId)]?.hide_constant ?? rules?.[name]?.hide_constant)
       .find((hide) => hide !== undefined);
     const compose = <div className="space-y-2" key={attributeId}>
+      {listing?.error_field === name && <p className="text-sm text-red-800">{listing.publication_error}</p>}
       {fixed || fromDictionary || !control
         ? <p className="text-sm font-semibold">{label}{field?.required && " · обязательно"}</p> : control}
       <DictionaryField field={field} name={label} attributeId={attributeId} dictionaryId={attr?.dictionary_id ?? 0}
@@ -400,7 +404,7 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
       <div className="space-y-2">
         <button className="plain-button" type="button" onClick={onBack}>← К списку смены</button>
         <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
-          <span className="rounded-full bg-slate-200 px-2.5 py-1 font-semibold">{statuses[item.workflow_status] || item.workflow_status}</span>
+          <span className="rounded-full bg-slate-200 px-2.5 py-1 font-semibold">Локально · {statuses[item.workflow_status] || item.workflow_status}</span>
           {listing?.offer_id && <span className="tabular-nums">{listing.offer_id}</span>}
           {!!item.field_meta_json.restoration && <span className="rounded-full bg-amber-100 px-2.5 py-1 font-semibold">Восстановление</span>}
           {listing?.ozon_product_id != null && Boolean(item.field_meta_json.has_unpublished_changes) &&
@@ -409,7 +413,9 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
       </div>
       {!flight && onClone(item, editor)}
     </header>
-    {listing?.price_quarantine && <Warn>Карантин цен</Warn>}
+    {listing && <Publication item={item} editor={editor} account={account} onOpen={onOpen}
+      disabled={Boolean(action) || activeJob(job) || item.workflow_status === "recognizing" || !validPages}
+      onBusy={(busy) => setAction(busy ? "publication" : "")} />}
     {saveError}
     {storageError}
     {actionError && <p className="notice error" role="alert">{actionError}</p>}

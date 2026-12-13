@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 import { newDraftId } from "../intake/draftStorage";
 import type { Account, Category, Schema } from "../settings/shared";
+import { eligible } from "./eligibility";
 import { ReviewCard } from "./ReviewCard";
 import { coverPhoto, photoUrl, statuses } from "./presentation";
 import { asNames, errorText, workspaceRequest } from "./review";
@@ -119,18 +120,25 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
   const [refresh, setRefresh] = useState(0);
   const [category, setCategory] = useState(categories.find(({ category_code }) => category_code === "BK")?.category_code ?? categories[0]?.category_code ?? "");
   const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const ready = [...new Set((rows ?? []).filter(eligible).map((item) => item.id))];
+  const checked = ready.filter((id) => selected.includes(id));
+  const [notice, setNotice] = useState("");
   const createId = useRef<string | null>(null);
 
   useEffect(() => {
     if (itemId) return;
     const controller = new AbortController();
-    const params = new URLSearchParams({
-      account_id: String(account.id), shift_filter: filter, limit: String(pageSize), offset: String(offset),
+    const pages = Array.from({ length: 1 + offset / pageSize }, (_, page) => {
+      const params = new URLSearchParams({
+        account_id: String(account.id), shift_filter: filter, limit: String(pageSize), offset: String(page * pageSize),
+      });
+      return workspaceRequest<Item[]>(`/items?${params}`, "GET", undefined, controller.signal);
     });
-    void workspaceRequest<Item[]>(`/items?${params}`, "GET", undefined, controller.signal).then((next) => {
+    void Promise.all(pages).then((results) => {
       if (!controller.signal.aborted) {
-        setRows((before) => offset ? [...(before ?? []), ...next] : next);
-        setLimitReached(next.length < pageSize);
+        setRows(results.flat());
+        setLimitReached(results.at(-1)!.length < pageSize);
         setError("");
       }
     }).catch((failure) => {
@@ -139,10 +147,31 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
     return () => controller.abort();
   }, [account.id, filter, offset, refresh, itemId]);
 
+  useEffect(() => {
+    if (itemId || !rows?.some((row) => row.publishing)) return;
+    const timer = window.setTimeout(() => setRefresh((value) => value + 1), 1400);
+    return () => window.clearTimeout(timer);
+  }, [rows, itemId]);
+
+  async function sendBatch() {
+    setBusy(true);
+    setError("");
+    try {
+      const body: Schema["UploadRequest"] = { account_id: account.id, item_ids: checked, action: "batch" };
+      await workspaceRequest("/uploads", "POST", body);
+      setNotice(`В очередь добавлено карточек · ${checked.length}. Отправляем по одной.`);
+      setSelected([]);
+      setRefresh((value) => value + 1);
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+
   function pickFilter(value: Filter) {
     if (value !== filter) {
       setRows(null);
       setOffset(0);
+      setSelected([]);
+      setNotice("");
       setFilter(value);
       setError("");
     }
@@ -152,6 +181,8 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
   function open(id: string) {
     setOffset(0);
     setRows(null);
+    setSelected([]);
+    setNotice("");
     onOpen(id);
   }
 
@@ -206,6 +237,16 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
       <button type="button" className="plain-button ml-2" onClick={() => { setRows(null); setOffset(0); setRefresh((value) => value + 1); }}>Обновить список</button>
     </div>}
     <section className="rounded-xl border border-slate-200 bg-white" aria-label="Карточки смены">
+      {filter !== "trash" && !!rows?.length && <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-3 sm:p-4">
+        <button className="secondary" type="button" disabled={busy || !ready.length}
+          onClick={() => setSelected(checked.length === ready.length ? [] : ready)}>
+          {ready.length && checked.length === ready.length ? "Снять выбор" : "Выбрать все готовые"}
+        </button>
+        <span className="text-sm text-slate-600">Готовы среди загруженных · {ready.length}</span>
+        <button type="button" disabled={busy || !checked.length} className="primary sm:ml-auto"
+          onClick={() => void sendBatch()}>Выгрузить выбранные · {checked.length}</button>
+      </div>}
+      {notice && <p className="bg-slate-50 px-4 py-2 text-sm" role="status">{notice}</p>}
       {!rows ? <p className="p-5 text-sm text-slate-600" role="status">Загружаем карточки…</p> :
         rows.length === 0 ? <p className="p-5 text-sm text-slate-600">В этом списке пока нет карточек</p> :
           <ul className="divide-y divide-slate-200">
@@ -216,6 +257,9 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
               const title = item.title || item.base_title || "Без названия";
               const name = categories.find(({ category_code }) => category_code === item.category_code)?.display_name;
               return <li className="flex flex-wrap items-center gap-3 p-3 sm:p-4" key={item.id}>
+                {!item.deleted_at && <input type="checkbox" className="h-4 w-4" aria-label={`Выбрать · ${title}`}
+                  disabled={busy || !ready.includes(item.id)} checked={checked.includes(item.id)}
+                  onChange={(event) => setSelected(event.target.checked ? [...checked, item.id] : checked.filter((id) => id !== item.id))} />}
                 {thumbnail && !item.deleted_at ?
                   <img className="h-16 w-12 rounded-md border border-slate-200 bg-slate-50 object-contain" src={thumbnail}
                     alt="" loading="lazy" referrerPolicy="no-referrer" /> :
@@ -226,12 +270,14 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
                   <p className="break-words text-sm text-slate-600">
                     {[name, ...asNames(item.book_details?.authors_json), listing?.offer_id].filter(Boolean).join(" · ")}
                   </p>
+                  {listing?.publication_error && <p className="text-sm text-red-800">{listing.publication_error}</p>}
+                  {listing?.price_quarantine && <p className="text-sm text-amber-900">Карантин цен</p>}
                 </div>
                 {item.price != null && <span className="text-sm font-semibold tabular-nums">{item.price.toLocaleString("ru-RU")} ₽</span>}
                 <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${item.workflow_status === "error" ? "bg-red-100 text-red-900"
                   : item.workflow_status === "review" || item.workflow_status === "ozon_needs_photos" ? "bg-amber-100 text-amber-950"
                     : item.workflow_status === "ready" ? "bg-emerald-100 text-emerald-900" : "bg-slate-100 text-slate-700"}`}>
-                  {statuses[item.workflow_status] || item.workflow_status}
+                  {item.publishing ? "В очереди Ozon" : statuses[item.workflow_status] || item.workflow_status}
                 </span>
                 {item.deleted_at ? !item.field_meta_json.restore_target_id &&
                   <button type="button" className="secondary" disabled={busy} onClick={() => void recover(item.id)}>Вернуть из корзины</button> :

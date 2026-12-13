@@ -20,6 +20,8 @@ from backend.api.auth import require_same_origin, require_user
 from backend.api.catalog import router as catalog_router
 from backend.api.dictionaries import router as dictionaries_router
 from backend.api.items import router as items_router
+from backend.api.uploads import router as uploads_router
+from backend.services.worker.publication import PUBLICATION_HANDLERS
 from backend.api.photos import router as photos_router
 from backend.api.settings import router as settings_router
 from backend.config import DEFAULT_FRONTEND_DIST_DIR, Settings, get_settings
@@ -160,7 +162,8 @@ def create_app(
         worker = BackgroundWorker(
             session_factory,
             settings=app_settings,
-            handlers={"recognize_item": recognize_item, "ozon_catalog_sync": sync_catalog, **(job_handlers or {})},
+            handlers={"recognize_item": recognize_item, "ozon_catalog_sync": sync_catalog,
+                      **PUBLICATION_HANDLERS, **(job_handlers or {})},
             reconciler=job_reconciler,
             poll_interval_seconds=worker_poll_interval_seconds,
         )
@@ -202,6 +205,7 @@ def create_app(
     application.include_router(backups_router, dependencies=protected)
     application.include_router(dictionaries_router, dependencies=protected)
     application.include_router(items_router, dependencies=protected)
+    application.include_router(uploads_router, dependencies=protected)
     application.include_router(catalog_router, dependencies=protected)
     application.include_router(photos_router, dependencies=protected)
 

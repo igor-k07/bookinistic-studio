@@ -153,6 +153,8 @@ def _apply_human_dirty_fields(
                 manual_locks.add(fname)
 
         fmeta = dict(current_meta.get(fname) or {})
+        if fname == "annotation_plot":
+            fmeta.pop("legacy_ozon_annotation", None)
         fmeta["human_version"] = next_version
         fmeta["source"] = "human"
         if client_id is not None:

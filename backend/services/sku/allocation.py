@@ -102,11 +102,12 @@ async def _load_item_for_sku_write(
     return item
 
 
-async def _has_active_ozon_job(session: AsyncSession, item_id: str) -> bool:
+async def _has_active_ozon_job(session: AsyncSession, item_id: str, *, except_job_id: int | None = None) -> bool:
     stmt = select(
         exists(
             select(1).where(
                 BackgroundJob.item_id == item_id,
+                BackgroundJob.id != except_job_id,
                 BackgroundJob.job_type.in_(OZON_BLOCKING_JOB_TYPES),
                 BackgroundJob.status.in_(ACTIVE_JOB_STATUSES),
             )
@@ -268,6 +269,7 @@ async def assign_sku_to_listing(
     account_id: int | None = None,
     user_id: int | None = None,
     commit: bool = True,
+    publishing_job_id: int | None = None,
 ) -> AllocatedSkuResult:
     """Assign a new SKU to an item's `OzonListing` (idempotent if `offer_id` is already set).
 
@@ -382,7 +384,7 @@ async def assign_sku_to_listing(
         if (
             item.workflow_status == "ozon_processing"
             or (target_listing is not None and target_listing.ozon_status == "processing")
-            or await _has_active_ozon_job(session, item.id)
+            or await _has_active_ozon_job(session, item.id, except_job_id=publishing_job_id)
         ):
             raise SkuInvalidStateError(
                 f"Cannot allocate a new SKU for item '{item.id}' while Ozon upload/restore is in flight"

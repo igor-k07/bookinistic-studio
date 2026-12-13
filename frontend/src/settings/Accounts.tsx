@@ -52,6 +52,7 @@ export function AccountForm({ account, accounts, admin, onSaved, onCancel }: {
         auto_action_enabled: textValue(data, "auto_action_enabled") as Values["auto_action_enabled"],
         auto_generate_barcode: data.has("auto_generate_barcode"),
         old_price_enabled: data.has("old_price_enabled"),
+        price_warning_pct: numberValue(data, "price_warning_pct"),
         old_price_markup_pct: numberValue(data, "old_price_markup_pct"),
         old_price_low_threshold_rub: numberValue(data, "old_price_low_threshold_rub"),
         old_price_min_diff_rub: numberValue(data, "old_price_min_diff_rub"),
@@ -83,6 +84,9 @@ export function AccountForm({ account, accounts, admin, onSaved, onCancel }: {
       {account && <>
         <Panel title="Цены и выгрузка">
           <div className="settings-grid">
+            <Field label="Предупреждать об изменении цены от, %">
+              <input name="price_warning_pct" type="number" step={1} min={1} max={10000} required defaultValue={account.price_warning_pct} />
+            </Field>
             <Field label="НДС · 0 = не облагается"><input name="vat_rate" defaultValue={account.vat_rate} inputMode="decimal" required /></Field>
             <Field label="Автоакции"><select name="auto_action_enabled" defaultValue={account.auto_action_enabled}>
               <option value="DISABLED">Отключены</option><option value="ENABLED">Включены</option>

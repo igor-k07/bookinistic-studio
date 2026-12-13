@@ -1,0 +1,282 @@
+"""Restoration must survive uncertain Ozon responses without repeating destructive steps."""
+
+import asyncio
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from backend.db.models import Item, SkuAllocation, SkuHistory
+from backend.services import upload_restore
+from backend.services.worker import recover_interrupted_jobs
+from backend.tests.test_media_api import studio
+from backend.tests.upload_harness import (
+    COVER, DOWNLOADED, EXTRA, IMPORT, INFO, LEGACY, OFFER, POLL, PRICES, PROBE, PRODUCT,
+    RENAME, TASK, TEMPLATE, UNARCHIVE, cabinet,
+)
+
+
+async def assert_renamed(cabinet, item_id):
+    item, listing, logs = await cabinet.state(item_id)
+    assert item.workflow_status == "ozon_needs_photos"
+    assert not item.field_meta_json.get("restoration")
+    assert not item.field_meta_json.get("has_unpublished_changes")
+    assert listing.ozon_status == "active" and listing.ozon_product_id == PRODUCT
+    assert listing.restore_stage == "none" and listing.pending_offer_id is None
+    assert cabinet.product["offer_id"] == listing.offer_id == "TSBK99010"
+    assert listing.last_pushed_template_url == TEMPLATE
+    assert listing.last_pushed_template_cdn_url == DOWNLOADED
+    log, = logs
+    assert (log.operation_type, log.offer_id, log.user_id) == ("restore_renamed", listing.offer_id, cabinet.user)
+    async with cabinet.factory() as session:
+        hist, = (await session.scalars(select(SkuHistory))).all()
+        allocation, = (await session.scalars(select(SkuAllocation))).all()
+        assert (hist.old_offer_id, hist.new_offer_id, hist.item_id) == (LEGACY, listing.offer_id, item_id)
+        assert allocation.offer_id == listing.offer_id and allocation.allocation_reason == "restore_rename"
+
+
+async def test_restore_keeps_standard_offer_without_consuming_a_pool_number(cabinet):
+    item_id = await cabinet.card(status="archived", offer=OFFER)
+    cabinet.task_status = "skipped"
+    await cabinet.run(item_id, "restore")
+    assert RENAME not in cabinet.paths and POLL in cabinet.paths
+    item, listing, logs = await cabinet.state(item_id)
+    assert item.workflow_status == "ozon_needs_photos"
+    assert listing.restore_stage == "none" and listing.offer_id == OFFER
+    assert [(row.operation_type, row.offer_id) for row in logs] == [("restore_kept_sku", OFFER)]
+    async with cabinet.factory() as session:
+        assert await session.scalar(select(SkuAllocation)) is None
+        assert await session.scalar(select(SkuHistory)) is None
+
+
+@pytest.mark.parametrize("lost", [UNARCHIVE, POLL, RENAME])
+async def test_restore_reconciles_product_on_retry_without_replaying_completed_writes(cabinet, lost):
+    item_id = await cabinet.card(status="archived")
+
+    async def lose_reply(data):
+        cabinet.response(lost, data)
+        if lost == POLL:
+            raise httpx.ConnectError("offline")
+        raise httpx.ReadTimeout("response lost")
+
+    cabinet.replies[lost] = lose_reply
+    await cabinet.run(item_id, "restore", expect="failed")
+    _, listing, logs = await cabinet.state(item_id)
+    assert cabinet.paths.count(lost) == 1
+    assert not logs and not (listing.last_error_json or {}).get("fallback")
+    assert listing.offer_id == LEGACY
+    if lost != UNARCHIVE:
+        assert listing.restore_stage == "attributes_submitted"
+    if lost == POLL:
+        assert listing.last_task_id == TASK and RENAME not in cabinet.paths
+    async with cabinet.factory() as session:
+        assert await session.scalar(select(SkuHistory)) is None
+    before = len(cabinet.calls)
+    del cabinet.replies[lost]
+    await cabinet.run(item_id, "restore")
+    assert cabinet.calls[before] == (INFO, {"product_id": [PRODUCT]})
+    for path in (UNARCHIVE, IMPORT, RENAME):
+        assert cabinet.paths.count(path) == 1
+    await assert_renamed(cabinet, item_id)
+
+
+@pytest.mark.parametrize("failure", ["task", "postcheck", "rename_reply", "unconfirmed_rename"])
+async def test_restore_never_finalizes_from_a_false_success(cabinet, failure):
+    item_id = await cabinet.card(status="archived")
+    if failure == "task":
+        cabinet.task_status = "failed"
+        cabinet.task_errors = [{"code": "attribute_invalid", "attribute_id": 4184}]
+    elif failure == "postcheck":
+        cabinet.product["statuses"]["status_failed"] = "validation"
+    else:
+        async def fail_rename(data):
+            return httpx.Response(200, json={} if failure == "rename_reply" else {"errors": []})
+
+        cabinet.replies[RENAME] = fail_rename
+
+    await cabinet.run(item_id, "restore", expect="failed")
+    item, listing, logs = await cabinet.state(item_id)
+    assert POLL in cabinet.paths
+    assert (RENAME in cabinet.paths) is (failure in {"rename_reply", "unconfirmed_rename"})
+    assert not logs and not (listing.last_error_json or {}).get("fallback")
+    assert listing.offer_id == LEGACY
+    assert item.field_meta_json["has_unpublished_changes"]
+    async with cabinet.factory() as session:
+        assert await session.scalar(select(SkuHistory)) is None
+    denied = await cabinet.client.post(f"/api/uploads/{item_id}/fallback?account_id={cabinet.account}")
+    assert denied.status_code == 409, denied.text
+
+
+@pytest.mark.parametrize("refusal", ["rename", "category"])
+async def test_only_explicit_restore_refusal_opens_fallback_with_a_fresh_sku(cabinet, refusal):
+    item_id = await cabinet.card(status="archived")
+    if refusal == "rename":
+        async def reject(data):
+            collision = PROBE["step_4_6_rename_error_codes"]["collision_with_existing"]["response"]
+            return httpx.Response(200, json=collision)
+
+        cabinet.replies[RENAME] = reject
+    else:
+        cabinet.task_status = "failed"
+        cabinet.task_errors = [{"code": "category_obsolete", "message": "Устаревшая категория"}]
+    await cabinet.run(item_id, "restore", expect="failed")
+    _, listing, logs = await cabinet.state(item_id)
+    assert (RENAME in cabinet.paths) is (refusal == "rename")
+    assert listing.last_error_json["fallback"] and not logs
+    card = (await cabinet.client.get(f"/api/items/{item_id}")).json()
+    assert card["listings"][0]["can_fallback"] is True
+    assert listing.offer_id == LEGACY
+    before = len(cabinet.calls)
+    path = f"/api/uploads/{item_id}/fallback?account_id={cabinet.account}"
+    response = await cabinet.client.post(path)
+    assert response.status_code in {200, 201}, response.text
+    result = response.json()
+    assert result["id"] != item_id and result["workflow_status"] == "draft"
+    assert (await cabinet.client.post(path)).json()["id"] == result["id"]
+    assert result["price"] == 504 and result["book_details"]["isbn_clean"] == "9780306406157"
+    new, = result["listings"]
+    assert new["ozon_product_id"] is None and new["ozon_status"] == "draft"
+    assert new["offer_id"].startswith("TSBK") and new["offer_id"] != listing.pending_offer_id
+    _, source, _ = await cabinet.state(item_id)
+    assert source.ozon_product_id == PRODUCT and source.offer_id == LEGACY
+    assert IMPORT not in cabinet.paths[before:]
+    async with cabinet.factory() as session:
+        assert await session.scalar(select(SkuHistory)) is None
+
+
+@pytest.mark.parametrize("why", ["legacy", "review"])
+async def test_restore_requires_review_and_clean_annotation_before_unarchive(cabinet, why):
+    meta = {"annotation_plot": {"legacy_ozon_annotation": True}} if why == "legacy" else {}
+    item_id = await cabinet.card(status="archived", review=why == "legacy", field_meta_json=meta)
+    if why == "legacy":
+        async with cabinet.factory.begin() as session:
+            (await session.get(Item, item_id)).annotation_plot = None
+    response = await cabinet.queue(item_id, action="restore")
+    if response.status_code == 202:
+        await cabinet.execute(response.json()[0]["id"], expect="failed")
+    else:
+        assert response.status_code in {409, 422}, response.text
+    assert UNARCHIVE not in cabinet.paths and IMPORT not in cabinet.paths
+    item, listing, logs = await cabinet.state(item_id)
+    assert item.annotation_final == "Сюжет\nСостояние: хорошее"
+    assert listing.restore_stage == "none" and not logs
+    assert not (listing.last_error_json or {}).get("fallback")
+
+
+async def test_worker_serializes_upload_restore_and_poll_in_one_lane(cabinet):
+    item_id = await cabinet.card()
+    other = await cabinet.card(status="archived")
+    result = await cabinet.queue(item_id)
+    assert result.status_code == 202
+    assert (await cabinet.queue(other, action="restore")).status_code == 202
+    # Hold the first handler open. The runner must not dispatch another publication type.
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def wait_for_release(ctx):
+        started.set()
+        await release.wait()
+
+    cabinet.worker.register_handler("ozon_upload", wait_for_release)
+    first = await cabinet.worker.claim_next_job()
+    task = cabinet.worker._spawn_job_task(first)
+    try:
+        await asyncio.wait_for(started.wait(), timeout=2)
+        response = await cabinet.client.post(f"/api/jobs/{first.id}/cancel")
+        assert response.status_code == 409, response.text
+        assert await cabinet.worker.claim_next_job() is None
+        assert "ozon_poll_task" not in cabinet.worker._eligible_job_types()
+    finally:
+        release.set()
+        await task
+    assert (await cabinet.worker.claim_next_job()).job_type == "ozon_restore"
+
+
+@pytest.mark.parametrize("old_images", [[], [EXTRA]])
+async def test_restore_does_not_confirm_previous_copies_images_as_the_reset(cabinet, old_images):
+    item_id = await cabinet.card(status="archived")
+    cabinet.product["images"] = old_images
+
+    async def delayed_reset(data):
+        result = cabinet.response(IMPORT, data)
+        cabinet.product.update(primary_image=[COVER], images=old_images)
+        return httpx.Response(200, json=result)
+
+    cabinet.replies[IMPORT] = delayed_reset
+    await cabinet.run(item_id, "restore")
+    item, listing, _ = await cabinet.state(item_id)
+    assert item.workflow_status == "ozon_needs_photos" and not listing.has_live_photos
+    assert listing.last_pushed_template_cdn_url is None
+
+
+async def test_open_archive_for_review_preserves_original_until_operator_extracts_plot(cabinet):
+    item_id = await cabinet.card(status="archived")
+    original = "Описание из старой карточки\nСтарый подвал"
+    async with cabinet.factory.begin() as session:
+        item = await session.get(Item, item_id)
+        item.workflow_status = "archived"
+        item.dimensions_include_packaging = False
+        item.annotation_plot, item.annotation_final = None, original
+        item.field_meta_json = {"annotation_plot": {"legacy_ozon_annotation": True}}
+    path = f"/api/uploads/{item_id}/review?account_id={cabinet.account}"
+    opened = await cabinet.client.post(path)
+    assert opened.status_code == 200, opened.text
+    card = opened.json()
+    assert card["workflow_status"] == "review" and card["dimensions_include_packaging"] is True
+    assert card["review_confirmed"] is False
+    listing, = card["listings"]
+    assert listing["ozon_status"] == "archived" and listing["restore_stage"] == "none"
+    assert listing["offer_id"] == LEGACY and listing["ozon_product_id"] == PRODUCT
+    for name in ("price", "title", "annotation_final", "defect_chips_json", "defect_notes"):
+        entry = card["field_meta_json"][name]
+        assert entry["status"] == "yellow" and entry["restore_review"] is True
+    assert card["annotation_final"] == original
+    assert (await cabinet.client.post(path)).json() == card
+    assert (await cabinet.queue(item_id, action="upload")).status_code == 409
+    updated = await cabinet.client.patch(f"/api/items/{item_id}", json={
+        "base_version": card["version"], "dirty_fields": {"annotation_plot": "Чистый сюжет"},
+    })
+    assert updated.status_code == 200, updated.text
+    clean = updated.json()
+    assert not clean["field_meta_json"]["annotation_plot"].get("legacy_ozon_annotation")
+    assert clean["annotation_final"] == "Чистый сюжет\nСостояние:"
+    assert not cabinet.calls
+
+
+@pytest.mark.parametrize("body", [{"result": False}, {"errors": [{"message": "Отказ"}]}, {}])
+async def test_unarchive_requires_explicit_success_before_reset_or_rename(cabinet, body):
+    item_id = await cabinet.card(status="archived")
+
+    async def deny(data):
+        return httpx.Response(200, json=body)
+
+    cabinet.replies[UNARCHIVE] = deny
+    await cabinet.run(item_id, "restore", expect="failed")
+    item, listing, logs = await cabinet.state(item_id)
+    assert cabinet.paths == [INFO, UNARCHIVE]
+    assert listing.restore_stage == "none" and listing.offer_id == LEGACY
+    assert not logs and not listing.last_error_json.get("fallback")
+    assert item.field_meta_json["restoration"] and item.field_meta_json["has_unpublished_changes"]
+
+
+async def test_restart_after_confirmed_rename_only_finalizes_once(cabinet, monkeypatch):
+    item_id = await cabinet.card(status="archived")
+
+    async def interruption(*args):
+        raise asyncio.CancelledError
+
+    with monkeypatch.context() as patch:
+        patch.setattr(upload_restore, "finish", interruption)
+        with pytest.raises(asyncio.CancelledError):
+            await cabinet.run(item_id, "restore")
+    _, listing, logs = await cabinet.state(item_id)
+    assert listing.restore_stage == "offer_id_updated" and not logs
+    assert listing.offer_id == cabinet.product["offer_id"] == "TSBK99010"
+    assert listing.pending_offer_id is None and listing.last_task_id == TASK
+    report = await recover_interrupted_jobs(cabinet.factory)
+    assert len(report.failed_ids) == 1
+    before = len(cabinet.calls)
+    await cabinet.run(item_id, "restore")
+    assert cabinet.calls[before] == (INFO, {"product_id": [PRODUCT]})
+    assert cabinet.paths.count(IMPORT) == cabinet.paths.count(RENAME) == 1
+    assert cabinet.paths.count(UNARCHIVE) == 1
+    await assert_renamed(cabinet, item_id)

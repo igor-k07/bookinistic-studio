@@ -1,4 +1,4 @@
-"""Read-only Ozon Seller API operations shared by catalog import and SKU lookup."""
+"""Ozon Seller API transport for catalog, publication and SKU checks."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ class OzonResponseError(OzonError):
 
 class OzonHTTPError(OzonError):
     def __init__(self, path: str, status_code: int, *, detail: str = "") -> None:
+        self.data: dict = {}
         self.status_code = status_code
         super().__init__(f"Ozon {path}: HTTP {status_code}" + (f". {detail}" if detail else ""))
 
@@ -125,6 +126,10 @@ class OzonClient:
             yield cls(http, rate_limit=rate_limit)
 
     async def _post(self, path: str, payload: OzonRow) -> OzonRow:
+        mutation = path in {
+            "/v3/product/import", "/v1/product/unarchive", "/v1/product/import/prices",
+            "/v1/product/update/offer-id", BARCODE_GENERATE_PATH,
+        }
         wait_budget = MAX_RETRY_WAIT_SECONDS
         backoff_until = 0.0
         for attempt in range(3):
@@ -137,7 +142,7 @@ class OzonClient:
             try:
                 response = await self._http.post(path, json=payload)
             except (httpx.RemoteProtocolError, httpx.ReadTimeout) as exc:
-                if attempt == 2:
+                if mutation or attempt == 2:
                     raise OzonError(f"Ozon {path}: {type(exc).__name__}") from None
             except httpx.RequestError as exc:
                 raise OzonError(f"Ozon {path}: {type(exc).__name__}") from None
@@ -151,7 +156,15 @@ class OzonClient:
                         raise OzonResponseError(f"Ozon {path}: ожидается объект JSON")
                     return data
                 if response.status_code != 429:
-                    raise OzonHTTPError(path, response.status_code)
+                    error = OzonHTTPError(path, response.status_code)
+                    if mutation and response.status_code in {400, 409, 422}:
+                        try:
+                            data = response.json()
+                        except ValueError:
+                            data = None
+                        if isinstance(data, dict):
+                            error.data = {k: data[k] for k in ("code", "message", "details", "errors") if k in data}
+                    raise error
                 retry_after = _retry_after_seconds(response.headers.get("Retry-After"))
                 if retry_after is not None:
                     now = monotonic()
@@ -272,3 +285,23 @@ class OzonClient:
                 raise OzonResponseError(f"Ozon {path}: отсутствует список методов")
             allowed |= BARCODE_GENERATE_PATH in methods
         return allowed
+
+    async def submit_product(self, product: OzonRow) -> OzonRow:
+        return await self._post("/v3/product/import", {"items": [product]})
+
+    async def import_status(self, task_id: int) -> OzonRow:
+        return await self._post("/v1/product/import/info", {"task_id": task_id})
+
+    async def unarchive_product(self, product_id: int) -> OzonRow:
+        return await self._post("/v1/product/unarchive", {"product_id": [product_id]})
+
+    async def rename_product(self, old: str, new: str) -> OzonRow:
+        return await self._post("/v1/product/update/offer-id", {
+            "update_offer_id": [{"offer_id": old, "new_offer_id": new}],
+        })
+
+    async def update_price(self, price: OzonRow) -> OzonRow:
+        return await self._post("/v1/product/import/prices", {"prices": [price]})
+
+    async def generate_barcode(self, product_id: int) -> OzonRow:
+        return await self._post(BARCODE_GENERATE_PATH, {"product_ids": [product_id]})

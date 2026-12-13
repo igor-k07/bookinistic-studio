@@ -11,7 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from backend.config import Settings
 from backend.db.models import (
-    Alias, CategoryProfile, Item, OzonAccount, OzonCategoryAttribute as Attribute,
+    Alias, CategoryProfile, Item, ItemRawSnapshot, OzonAccount, OzonCategoryAttribute as Attribute,
     OzonDictionaryCache as Cache, OzonDictionaryMiss as Miss, utcnow,
 )
 from backend.db.search.text import normalize_search_text
@@ -28,6 +28,7 @@ from backend.services.isbn_lookup import PERSON_FIELDS, names
 from backend.services.item_patch.merge import patch_item
 from backend.services.item_patch.storage import _has_active_ozon_flight
 from backend.services.ozon_client import OzonClient, OzonError, OzonResponseError
+from backend.services.ozon_sync.cards import product_attributes
 from backend.services.ozon_sync.dictionaries import write_dictionary
 from backend.services.ozon_sync.types import DictionaryValue, positive_id, trimmed_text
 from backend.services.templates import refresh_missing
@@ -110,6 +111,7 @@ class Lookup:
 
     async def resolve(
         self, scope: Scope, source: str, *, force: bool = False, manual_id: int | None = None,
+        excluded: int | None = None,
     ) -> Decision | None:
         aid = scope[2]
         normalized = normalize_search_text(source)
@@ -136,8 +138,8 @@ class Lookup:
             if candidate.initials_conflict:
                 return Decision(source=source, status="yellow", reason="ambiguous", candidates=[candidate])
             return _matched(source, "alias", candidate)
-        rejected = alias.dictionary_value_id if alias else None
-        pool = {entry.dictionary_value_id: entry for entry in entries if entry.dictionary_value_id != rejected}
+        rejected = {excluded, alias.dictionary_value_id if alias else None}
+        pool = {entry.dictionary_value_id: entry for entry in entries if entry.dictionary_value_id not in rejected}
         ranked = await run_heavy_cpu(rank_candidates, aid, source, list(pool.values()))
         best = automatic(ranked)
         fresh = miss and miss.checked_at > utcnow() - timedelta(days=self.settings.ozon_negative_cache_ttl_days)
@@ -149,7 +151,7 @@ class Lookup:
                 async with self.factory.begin() as session:
                     await _clear_miss(session, scope, normalized)
             remote = await self.remote(scope, queries)
-            pool.update((e.dictionary_value_id, e) for e in remote if e.dictionary_value_id != rejected)
+            pool.update((e.dictionary_value_id, e) for e in remote if e.dictionary_value_id not in rejected)
             ranked = await run_heavy_cpu(rank_candidates, aid, source, list(pool.values()))
             best = automatic(ranked)
             if not ranked:
@@ -176,6 +178,7 @@ class Lookup:
 
     async def check_field(
         self, target: Target, attr: Attribute, item: Item, choices: dict, force: bool,
+        imported: list[dict] | None = None,
     ) -> DictionaryField | None:
         aid = attr.attribute_id
         scope = (*target.pair, aid)
@@ -204,16 +207,26 @@ class Lookup:
                         decision = _matched(source, "selected", entry)
                 elif choice:
                     manual_id = choice["dictionary_value_id"]
+                exclusions = (item.field_meta_json or {}).get("rejected_dictionary_ids", {})
+                excluded = exclusions.get(":".join(map(str, (*scope, source))))
+                if not choice and not force and imported and index < len(imported):
+                    original = imported[index]
+                    original_id = positive_id(original.get("dictionary_value_id"))
+                    if original_id and original_id != excluded and trimmed_text(original.get("value")) == source:
+                        async with self.factory() as session:
+                            alias = await session.get(Alias, (*scope, normalize_search_text(source)))
+                        if not alias or (alias.is_stale and alias.dictionary_value_id != original_id):
+                            decision = _matched(source, "imported", Entry(original_id, source))
                 if decision is None and manual_id is None and not force and aid in {9356, 10755}:
                     selected = (item.extra_attributes_json or {}).get(str(aid))
                     if isinstance(selected, dict) and selected.get("value") == source:
                         selected_id = positive_id(selected.get("dictionary_value_id"))
-                        if selected_id:
+                        if selected_id and selected_id != excluded:
                             entry = await self.cached_selection(scope, source, selected_id)
                             if entry:
                                 decision = _matched(source, "cache", entry)
                 if decision is None:
-                    decision = await self.resolve(scope, source, force=force, manual_id=manual_id)
+                    decision = await self.resolve(scope, source, force=force, manual_id=manual_id, excluded=excluded)
             elif source:
                 decision = Decision(source=source, status="green", reason="text", value=source)
             elif aid == 8229:
@@ -284,7 +297,7 @@ async def _clear_miss(session: AsyncSession, scope: Scope, query: str) -> None:
 
 
 async def _context(
-    session: AsyncSession, item_id: str, account_id: int, *, write: bool = False,
+    session: AsyncSession, item_id: str, account_id: int, *, write: bool = False, publishing: bool = False,
 ) -> tuple[Item, OzonAccount, Target]:
     stmt = select(Item).where(Item.id == item_id, Item.deleted_at.is_(None)).options(
         selectinload(Item.book_details), selectinload(Item.listings),
@@ -295,7 +308,7 @@ async def _context(
     listing = next((row for row in item.listings if row.account_id == account_id), None)
     if not listing:
         raise ReviewConflict("Изменилась привязка к кабинету")
-    if write and await _has_active_ozon_flight(session, item):
+    if write and not publishing and await _has_active_ozon_flight(session, item):
         raise ReviewConflict("Уже идёт выгрузка или восстановление")
     profile = await session.get(CategoryProfile, item.category_code)
     account = await session.get(OzonAccount, account_id)
@@ -391,11 +404,36 @@ async def _check_applied_aliases(session: AsyncSession, review: DictionaryReview
         raise ReviewConflict("Синоним справочника изменился. Повторите проверку")
 
 
+def imported_people(item: Item, account_id: int, target: Target, raw: dict) -> dict[int, list[dict]]:
+    listing = next(row for row in item.listings if row.account_id == account_id)
+    if not listing.ozon_product_id or (listing.ozon_category_id, listing.ozon_type_id) != target.pair:
+        return {}
+    details = raw.get("attributes") or {}
+    if not isinstance(details, dict) or details.get("id", listing.ozon_product_id) != listing.ozon_product_id:
+        return {}
+    if (details.get("description_category_id", target.pair[0]), details.get("type_id", target.pair[1])) != target.pair:
+        return {}
+    attrs = product_attributes(details)
+    result = {}
+    for aid in (105, 112, 118):
+        values = attrs.get(aid)
+        if not values and f"extra_attributes_json.{aid}" not in (item.field_meta_json or {}):
+            values = (item.extra_attributes_json or {}).get(str(aid))
+        if isinstance(values, list):
+            result[aid] = [v for v in values if isinstance(v, dict) and trimmed_text(v.get("value"))]
+    return result
+
+
 async def resolve_item(
     factory: Factory, settings: Settings, item_id: str, account_id: int, *, recheck: int | None = None,
+    publishing: bool = False,
 ) -> tuple[int, DictionaryReview]:
     async with factory() as session:
         item, account, target = await _context(session, item_id, account_id)
+        raw = await session.scalar(select(ItemRawSnapshot.raw_ozon_payload).where(
+            ItemRawSnapshot.item_id == item_id,
+        )) if any(row.ozon_product_id for row in item.listings) else None
+        imported = imported_people(item, account_id, target, raw or {})
         attrs = (await session.scalars(select(Attribute).where(
             Attribute.ozon_category_id == target.pair[0], Attribute.ozon_type_id == target.pair[1],
         ).order_by(Attribute.attribute_id))).all()
@@ -404,7 +442,8 @@ async def resolve_item(
     if recheck is not None and not any(a.attribute_id == recheck and a.dictionary_id for a in attrs):
         raise ValueError("Нет такого справочника для этой категории и типа")
     review = DictionaryReview(account_id=account_id, ozon_category_id=target.pair[0],
-                              ozon_type_id=target.pair[1], fields={}, append_missing=target.append_missing)
+                              ozon_type_id=target.pair[1], fields={}, append_missing=target.append_missing,
+                              settings_hash=target.settings_hash())
     meta = dict(item.field_meta_json or {})
     remember_manual_choices(meta, item.id, meta.get("dictionaries"))
     choices = manual_fields(meta, item.id, account_id, target.pair)
@@ -415,12 +454,12 @@ async def resolve_item(
             if not (attr.dictionary_id or attr.is_required or key in target.shop_required or key in target.constants):
                 continue
             field = await lookup.check_field(
-                target, attr, item, choices.get(key, {}), attr.attribute_id == recheck,
+                target, attr, item, choices.get(key, {}), attr.attribute_id == recheck, imported.get(attr.attribute_id),
             )
             if field:
                 review.fields[key] = field
     async with factory.begin() as session:
-        current, _, actual = await _context(session, item_id, account_id, write=True)
+        current, _, actual = await _context(session, item_id, account_id, write=True, publishing=publishing)
         if current.version != item.version or actual != target:
             raise ReviewConflict("Карточка или настройки изменились. Повторите проверку")
         await _check_applied_aliases(session, review)

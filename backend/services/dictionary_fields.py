@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from typing import Literal
 
@@ -26,7 +28,7 @@ class Decision(BaseModel):
     status: Status
     reason: Literal[
         "alias", "cache", "ozon", "manual", "selected", "ambiguous", "missing", "fallback",
-        "text", "constant", "invalid_constant",
+        "text", "constant", "invalid_constant", "imported",
     ]
     dictionary_value_id: int | None = None
     value: str | None = None
@@ -46,6 +48,7 @@ class DictionaryReview(BaseModel):
     ozon_type_id: int
     status: Status = "green"
     fields: dict[str, DictionaryField]
+    settings_hash: str | None = None
     append_missing: bool
 
     def summarize(self) -> None:
@@ -59,7 +62,12 @@ class Target:
     constants: dict
     fallbacks: dict
     shop_required: frozenset[str]
+    requirements: dict[str, str]
     append_missing: bool
+
+    def settings_hash(self) -> str:
+        data = [self.pair, self.constants, self.fallbacks, self.requirements, self.append_missing]
+        return hashlib.sha256(json.dumps(data, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 def target_for(item: Item, listing: OzonListing, profile: CategoryProfile, account: OzonAccount) -> Target:
@@ -113,7 +121,7 @@ def target_for(item: Item, listing: OzonListing, profile: CategoryProfile, accou
                 rules[key.removeprefix("extra_attributes_json.")] = requirement
     return Target(
         pair, constants, {**(profile.fallbacks_json or {}), **overrides.get("fallbacks_json", {})},
-        frozenset(key for key, requirement in rules.items() if requirement == "shop_required"),
+        frozenset(key for key, requirement in rules.items() if requirement == "shop_required"), rules,
         overrides.get("append_missing_attrs_to_annotation", profile.append_missing_attrs_to_annotation),
     )
 
@@ -121,13 +129,17 @@ def target_for(item: Item, listing: OzonListing, profile: CategoryProfile, accou
 def sources(item: Item, attr: OzonCategoryAttribute) -> list[str]:
     """Never use historical value IDs from BookDetails or raw imported attributes."""
     aid, book = attr.attribute_id, item.book_details
+    if aid == 4191:
+        return [item.annotation_final] if item.annotation_final else []
     if aid == 4180:
         title = ozon_title(item)
         return [title] if title else []
 
     raw = (item.extra_attributes_json or {}).get(str(aid))
     if item.category_code in {"BK", "MG"}:
-        if aid == 4182:
+        if aid in (4081, 4051):
+            raw = getattr(book, "year" if aid == 4081 else "pages") if book else None
+        elif aid == 4182:
             raw = ";".join(names(book.authors_json)) if book else None
         elif aid == 4184:
             raw = (book.isbn_formatted or book.isbn_clean) if book else None

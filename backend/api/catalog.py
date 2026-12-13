@@ -61,7 +61,7 @@ async def search_catalog(
     has_active_ozon_job = exists(
         select(1).where(
             BackgroundJob.item_id == Item.id,
-            BackgroundJob.job_type.in_((*OZON_BLOCKING_JOB_TYPES, "ozon_poll_task")),
+            BackgroundJob.job_type.in_(OZON_BLOCKING_JOB_TYPES),
             BackgroundJob.status.in_(ACTIVE_JOB_STATUSES),
         )
     )

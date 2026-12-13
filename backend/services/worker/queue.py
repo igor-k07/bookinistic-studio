@@ -92,6 +92,8 @@ async def cancel_job(
             f"Job {job_id} is already in terminal status '{job.status}'",
         )
 
+    if job.status == "running" and job.job_type in {"ozon_upload", "ozon_restore", "ozon_poll_task"}:
+        raise JobNotCancellableError("Дождитесь ответа Ozon. Отменить отправленный запрос нельзя.")
     if item is not None and item.workflow_status == "recognizing":
         previous = job.payload_json.get("previous_workflow_status")
         item.workflow_status = previous if previous in {"review", "error"} else "draft"

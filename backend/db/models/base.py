@@ -58,6 +58,7 @@ JOB_TYPES: tuple[str, ...] = (
 JOB_STATUSES: tuple[str, ...] = ("queued", "running", "done", "failed", "cancelled")
 WORK_LOG_OPERATIONS: tuple[str, ...] = (
     "create",
+    "update",
     "restore_renamed",
     "restore_kept_sku",
 )

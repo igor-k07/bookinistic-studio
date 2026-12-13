@@ -139,7 +139,11 @@ class BackgroundWorker:
 
     def _eligible_job_types(self) -> list[str]:
         eligible: list[str] = []
+        serial = {"ozon_upload", "ozon_restore", "ozon_poll_task"}
+        publishing = any(self._in_flight_by_type[key] for key in serial)
         for job_type in self._handlers:
+            if publishing and job_type in serial:
+                continue
             limit = self._concurrency_limits.get(job_type, 1)
             if self._in_flight_by_type.get(job_type, 0) < limit:
                 eligible.append(job_type)

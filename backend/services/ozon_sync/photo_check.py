@@ -10,7 +10,10 @@ from backend.db.models import Item, ItemPhoto, OzonAccount, OzonListing, utcnow
 from backend.db.session import begin_immediate_if_sqlite, lock_for_write
 from backend.services.ozon_client import OzonClient
 
-from .batches import ListingRevision, active_ozon_items, apply_photo_state, protected_item, sync_remote_photos
+from .batches import (
+    ListingRevision, active_ozon_items, apply_photo_state, protected_item,
+    sync_remote_photos, update_quarantine,
+)
 from .photos import read_photo_observation
 
 PhotoCheckOutcome = Literal["checked", "incomplete", "unavailable"]
@@ -39,9 +42,6 @@ async def check_photos(
     async with OzonClient.for_account(account, settings) as client:
         rows = await client.product_info(product_ids=[product_id])
     info = next((row for row in rows if row.get("id") == product_id), {})
-    observation = read_photo_observation(info)
-    if observation is None:
-        return "incomplete"
 
     async with factory() as session:
         await begin_immediate_if_sqlite(session)
@@ -56,9 +56,13 @@ async def check_photos(
                 or protected_item(item, listings, bool(await active_ozon_items(session, {item_id})))):
             return "unavailable"
 
+        observation = read_photo_observation(info)
+        if observation is None:
+            return "incomplete"
         archived = info.get("is_archived") is True
         listing.ozon_status = "archived" if archived else "active"
         listing.synced_at = utcnow()
+        update_quarantine(listing, info)
         apply_photo_state(item, listing, observation, archived=archived)
         photos = list(await session.scalars(select(ItemPhoto).where(ItemPhoto.item_id == item_id)
                                           .order_by(ItemPhoto.sort_order, ItemPhoto.id)))
