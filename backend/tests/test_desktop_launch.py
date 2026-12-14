@@ -141,7 +141,8 @@ def test_release_contains_runtime_and_assets_without_private_files(tmp_path):
     with ZipFile(output) as archive:
         names = set(archive.namelist())
         assert {"uv.lock", "start.bat", "start.command", "setup_windows.bat", ".env.example",
-                "backend/launch.py", "frontend/dist/index.html", "frontend/dist/assets/app.js"} <= names
+                "backend/launch.py", "rotate_ozon_key.bat", "rotate_ozon_key.command",
+                "backend/rotate_ozon_key.py", "frontend/dist/index.html", "frontend/dist/assets/app.js"} <= names
         assert all(not {"data", ".env", ".env.local", "tests", "node_modules"}.intersection(Path(name).parts)
                    for name in names)
         assert archive.testzip() is None
@@ -164,13 +165,15 @@ def test_release_contains_runtime_and_assets_without_private_files(tmp_path):
     ("start.bat", b"\r\n"),
     ("setup_windows.bat", b"\r\n"),
     ("start.command", b"\n"),
+    ("rotate_ozon_key.bat", b"\r\n"),
+    ("rotate_ozon_key.command", b"\n"),
 ])
 @pytest.mark.parametrize("location", ["checkout", "archive", "archive-from-mixed-eol"])
 def test_desktop_launcher_line_endings(tmp_path, filename, eol, location):
     source = ROOT / filename
     if location == "checkout":
         data = source.read_bytes()
-        if filename == "start.command" and os.name != "nt":
+        if filename.endswith(".command") and os.name != "nt":
             assert source.stat().st_mode & stat.S_IXUSR
     else:
         root = ROOT
@@ -186,7 +189,7 @@ def test_desktop_launcher_line_endings(tmp_path, filename, eol, location):
         package_release(root, dist, output)
         with ZipFile(output) as archive:
             data = archive.read(filename)
-            if filename == "start.command" and location == "archive":
+            if filename.endswith(".command") and location == "archive":
                 entry = archive.getinfo(filename)
                 assert entry.create_system == 3
                 assert (entry.external_attr >> 16) & stat.S_IXUSR

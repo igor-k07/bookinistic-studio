@@ -4,6 +4,8 @@ import { AccountForm } from "./Accounts";
 import { CategoryForm } from "./Categories";
 import { Pools } from "./Pools";
 import { PhoneConnection } from "./PhoneConnection";
+import { OzonConnection, keyNeedsAttention } from "./OzonConnection";
+import type { KeyStatus } from "./OzonConnection";
 import { Field, request } from "./shared";
 import type { Account, Category, Schema } from "./shared";
 import { Catalog } from "../catalog/Catalog";
@@ -73,12 +75,28 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
   const [adding, setAdding] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [keyStatuses, setKeyStatuses] = useState<Record<number, KeyStatus>>({});
+  const [keyLoadError, setKeyLoadError] = useState(false);
   const reviewRef = useRef<ReviewSaveHandle>(null);
   const leavingReview = useRef(false);
   const admin = employee.role === "admin";
   const active = accounts?.find(({ id }) => id === accountId) ?? accounts?.[0];
   const category = categories.find(({ category_code }) => category_code === categoryCode) ?? categories[0];
   const [, title, description] = sections.find(([key]) => key === section) ?? sections[0];
+  const attention = admin ? accounts?.filter(({ id }) => keyNeedsAttention(keyStatuses[id])) ?? [] : [];
+
+  function updateKeyStatuses(results: Record<number, KeyStatus>) {
+    setKeyStatuses((previous) => {
+      const next = { ...previous };
+      for (const [account, result] of Object.entries(results)) {
+        const id = Number(account);
+        const checkedAt = Date.parse(result.checked_at ?? "") || 0;
+        const previousCheck = Date.parse(previous[id]?.checked_at ?? "") || 0;
+        if (checkedAt >= previousCheck) next[id] = result;
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     try {
@@ -106,6 +124,24 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
       });
     return () => controller.abort();
   }, [attempt]);
+
+  useEffect(() => {
+    if (!admin) return;
+    const controller = new AbortController();
+    async function refreshStatuses() {
+      try {
+        const results = await request<Record<number, KeyStatus>>("/ozon-key-status", { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        updateKeyStatuses(results);
+        setKeyLoadError(false);
+      } catch {
+        if (!controller.signal.aborted) setKeyLoadError(true);
+      }
+    }
+    void refreshStatuses();
+    const interval = window.setInterval(() => void refreshStatuses(), 30_000);
+    return () => { controller.abort(); window.clearInterval(interval); };
+  }, [admin, accounts?.length]);
 
   async function navigate(change: () => void) {
     if (leavingReview.current) return;
@@ -178,6 +214,14 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
         </div>
       </div>
       </>}
+      {attention.length > 0 && <div className="studio-key-alert">
+        <button type="button" onClick={() => { void navigate(() => {
+          activate(attention[0].id);
+          setLocation({ ...location, section: "accounts", itemId: undefined, intake: false });
+        }); }}>
+          Ключи Ozon · требуют внимания: {attention.length}
+        </button>
+      </div>}
     </header>
     {active && <div hidden={!intake}>
       <NewItem key={active.id} account={active} categories={categories} employeeId={employee.id} visible={Boolean(intake)}
@@ -221,9 +265,13 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
             onMoved={(id, itemId) => { activate(id); setLocation({ ...location, itemId }); }} />}
           {section === "catalog" && active && <Catalog key={active.id} accountId={active.id} employeeId={employee.id}
             onOpen={(id) => setLocation({ ...location, section: "workspace", itemId: id })} />}
-          {section === "accounts" && (adding || active) && <AccountForm
-            key={adding ? "new" : active?.id} account={adding ? null : active ?? null}
-            accounts={accounts} categories={categories} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />}
+          {section === "accounts" && (adding || active) && <div className="settings-form">
+            {admin && !adding && active && <OzonConnection key={`connection-${active.id}`}
+              accountId={active.id} status={keyStatuses[active.id]} loadError={keyLoadError}
+              onChecked={(id, status) => updateKeyStatuses({ [id]: status })} />}
+            <AccountForm key={adding ? "new" : active?.id} account={adding ? null : active ?? null}
+              accounts={accounts} categories={categories} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />
+          </div>}
           {section === "categories" && category && <CategoryForm key={category.category_code} category={category} admin={admin}
             onSaved={(saved) => setCategories((rows) => rows.map((row) => row.category_code === saved.category_code ? saved : row))} />}
           {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category} />}

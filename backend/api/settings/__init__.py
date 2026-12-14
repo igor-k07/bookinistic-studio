@@ -27,6 +27,7 @@ from backend.api.settings.schemas import (
 )
 from backend.db.models import CategoryProfile, OzonAccount, OzonCategoryAttribute, SkuCounter
 from backend.db.session import lock_for_write
+from backend.services.ozon_key_status import KeyStatus
 from backend.services.ozon_sku_check import OzonSkuChecker, credential_slot, env_names
 from backend.services.sku.errors import (
     InvalidSkuPrefixError,
@@ -228,6 +229,26 @@ async def locked_profiles(session: DbSession) -> list[CategoryProfile]:
 async def list_accounts(session: DbSession) -> list[AccountResponse]:
     accounts = await session.scalars(select(OzonAccount).order_by(OzonAccount.id))
     return [account_response(account) for account in accounts]
+
+
+@router.get("/ozon-key-status", response_model=dict[int, KeyStatus])
+async def list_ozon_key_statuses(request: Request, session: DbSession, admin: AdminUser) -> dict[int, KeyStatus]:
+    account_ids = await session.scalars(select(OzonAccount.id))
+    monitor = request.app.state.ozon_key_monitor
+    return {account_id: monitor.status(account_id) for account_id in account_ids}
+
+
+@router.post("/accounts/{account_id}/check-connection", response_model=KeyStatus)
+async def check_ozon_connection(
+    account_id: AccountId, request: Request, session: DbSession, admin: AdminUser,
+) -> KeyStatus:
+    account = await session.get(OzonAccount, account_id)
+    if account is None:
+        raise HTTPException(404, "Кабинет не найден")
+    # Release the transaction used to load the admin and account before calling Ozon.
+    session.expunge(account)
+    await session.rollback()
+    return await request.app.state.ozon_key_monitor.check(account)
 
 
 @router.post("/accounts", response_model=AccountResponse, status_code=201)

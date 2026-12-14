@@ -20,8 +20,39 @@ CREDENTIAL_SLOTS = ("test", "main", "owner1", "owner2")
 PRODUCT_BATCH_LIMIT = 1000
 MAX_RETRY_WAIT_SECONDS = 10.0
 BARCODE_GENERATE_PATH = "/v1/barcode/generate"
+ROLES_PATH = "/v1/roles"
+CATALOG_LIST_PATH = "/v3/product/list"
+PRODUCT_INFO_PATH = "/v3/product/info/list"
+PRODUCT_ATTRIBUTES_PATH = "/v4/product/info/attributes"
+IMPORT_PATH = "/v3/product/import"
+IMPORT_STATUS_PATH = "/v1/product/import/info"
+UPDATE_PRICE_PATH = "/v1/product/import/prices"
+STUDIO_METHODS = frozenset({
+    CATALOG_LIST_PATH, PRODUCT_INFO_PATH, PRODUCT_ATTRIBUTES_PATH,
+    IMPORT_PATH, IMPORT_STATUS_PATH, UPDATE_PRICE_PATH,
+})
 Visibility = Literal["ALL", "ARCHIVED"]
 OzonRow = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class OzonKeyAccess:
+    expires_at: datetime | None
+    methods: frozenset[str]
+    role_names: frozenset[str]
+
+    @property
+    def supports_studio(self) -> bool:
+        return STUDIO_METHODS <= self.methods
+
+    @property
+    def supports_barcode(self) -> bool:
+        return BARCODE_GENERATE_PATH in self.methods
+
+    @property
+    def has_studio_roles(self) -> bool:
+        required = {"product", "description category"}
+        return required <= self.role_names <= required | {"barcode"}
 
 
 class OzonError(RuntimeError):
@@ -127,7 +158,7 @@ class OzonClient:
 
     async def _post(self, path: str, payload: OzonRow) -> OzonRow:
         mutation = path in {
-            "/v3/product/import", "/v1/product/unarchive", "/v1/product/import/prices",
+            IMPORT_PATH, "/v1/product/unarchive", UPDATE_PRICE_PATH,
             "/v1/product/update/offer-id", BARCODE_GENERATE_PATH,
         }
         wait_budget = MAX_RETRY_WAIT_SECONDS
@@ -177,7 +208,7 @@ class OzonClient:
         raise AssertionError("unreachable")
 
     async def catalog_pages(self, visibility: Visibility) -> AsyncIterator[list[OzonRow]]:
-        path = "/v3/product/list"
+        path = CATALOG_LIST_PATH
         cursor = ""
         seen_cursors: set[str] = set()
         while True:
@@ -201,7 +232,7 @@ class OzonClient:
     async def product_info(
         self, *, product_ids: Sequence[int] = (), offer_ids: Sequence[str] = (),
     ) -> list[OzonRow]:
-        path = "/v3/product/info/list"
+        path = PRODUCT_INFO_PATH
         if bool(product_ids) == bool(offer_ids) or max(len(product_ids), len(offer_ids)) > PRODUCT_BATCH_LIMIT:
             raise ValueError("Укажите один список из 1–1000 product_id или offer_id")
         payload = {"product_id": list(product_ids)} if product_ids else {"offer_id": list(offer_ids)}
@@ -210,7 +241,7 @@ class OzonClient:
     async def product_attributes(
         self, product_ids: Sequence[int], visibility: Visibility,
     ) -> list[OzonRow]:
-        path = "/v4/product/info/attributes"
+        path = PRODUCT_ATTRIBUTES_PATH
         if len(product_ids) > PRODUCT_BATCH_LIMIT:
             raise ValueError(f"Укажите не более {PRODUCT_BATCH_LIMIT} product_id")
         if not product_ids:
@@ -274,23 +305,38 @@ class OzonClient:
         })
         return _rows(data.get("result"), path)
 
-    async def can_generate_barcode(self) -> bool:
-        """Check the method grant without asking Ozon to create a barcode."""
-        path = "/v1/roles"
-        roles = _rows((await self._post(path, {})).get("roles"), path)
-        allowed = False
+    async def key_access(self) -> OzonKeyAccess:
+        data = await self._post(ROLES_PATH, {})
+        roles = _rows(data.get("roles"), ROLES_PATH)
+        granted: set[str] = set()
+        role_names: set[str] = set()
         for role in roles:
             methods = role.get("methods")
             if not isinstance(methods, list) or any(not isinstance(method, str) for method in methods):
-                raise OzonResponseError(f"Ozon {path}: отсутствует список методов")
-            allowed |= BARCODE_GENERATE_PATH in methods
-        return allowed
+                raise OzonResponseError(f"Ozon {ROLES_PATH}: отсутствует список методов")
+            granted.update(methods)
+            name = role.get("name")
+            role_names.add(name.strip().casefold().replace("_", " ") if isinstance(name, str) else "")
+        raw_expiry = data.get("expires_at")
+        expires_at = None
+        if isinstance(raw_expiry, str):
+            try:
+                parsed = datetime.fromisoformat(raw_expiry)
+                if parsed.utcoffset() is not None:
+                    expires_at = parsed.astimezone(timezone.utc)
+            except (ValueError, OverflowError):
+                pass
+        return OzonKeyAccess(expires_at, frozenset(granted), frozenset(role_names))
+
+    async def can_generate_barcode(self) -> bool:
+        """Check the method grant without asking Ozon to create a barcode."""
+        return (await self.key_access()).supports_barcode
 
     async def submit_product(self, product: OzonRow) -> OzonRow:
-        return await self._post("/v3/product/import", {"items": [product]})
+        return await self._post(IMPORT_PATH, {"items": [product]})
 
     async def import_status(self, task_id: int) -> OzonRow:
-        return await self._post("/v1/product/import/info", {"task_id": task_id})
+        return await self._post(IMPORT_STATUS_PATH, {"task_id": task_id})
 
     async def unarchive_product(self, product_id: int) -> OzonRow:
         return await self._post("/v1/product/unarchive", {"product_id": [product_id]})
@@ -301,7 +347,7 @@ class OzonClient:
         })
 
     async def update_price(self, price: OzonRow) -> OzonRow:
-        return await self._post("/v1/product/import/prices", {"prices": [price]})
+        return await self._post(UPDATE_PRICE_PATH, {"prices": [price]})
 
     async def generate_barcode(self, product_id: int) -> OzonRow:
         return await self._post(BARCODE_GENERATE_PATH, {"product_ids": [product_id]})

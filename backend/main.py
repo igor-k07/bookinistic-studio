@@ -37,6 +37,7 @@ from backend.services.backup import (
 )
 from backend.services.media import recover_staged_uploads
 from backend.services.ozon_sync import sync_catalog
+from backend.services.ozon_key_status import OzonKeyMonitor
 from backend.services.recognition import recognize_item
 from backend.services.worker import (
     BackgroundWorker,
@@ -171,9 +172,13 @@ def create_app(
         application.state.worker = worker
         application.state.last_recovery_report = await worker.start()
 
+        key_monitor = OzonKeyMonitor(session_factory, app_settings)
+        application.state.ozon_key_monitor = key_monitor
+        key_monitor.start()
         try:
             yield
         finally:
+            await key_monitor.stop()
             await backup_scheduler.stop()
             await worker.stop()
             await dispose_app_db(application)

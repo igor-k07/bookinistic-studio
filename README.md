@@ -86,7 +86,13 @@ uv run python scripts/build_release.py
 unzip -l tmp/bookinistic-studio-windows.zip
 ```
 
-В архив входят `start.bat`, `setup_windows.bat`, `.env.example` и готовый `frontend/dist`. Node.js нужен на машине сборки. `.env` и `data/` остаются в локальной установке.
+В архив входят лаунчеры Студии и утилиты замены ключей, `setup_windows.bat`, `.env.example` и готовый `frontend/dist`. Node.js нужен на машине сборки. `.env` и `data/` остаются в локальной установке.
+
+### Замена ключа Ozon
+
+Администратор Студии может проверить подключение и срок ключа на вкладке «Кабинеты Ozon». Выпустите в Ozon Seller ограниченный ключ с ролями `Product` и `Description Category`. Для генерации штрихкодов может потребоваться роль `Barcode`.
+
+На машине со Студией откройте `rotate_ozon_key.bat` на Windows или `rotate_ozon_key.command` на macOS. На сервере из каталога Студии запустите `uv run --locked --no-dev python -m backend.rotate_ozon_key`. Выберите кабинет, введите ключ в скрытом приглашении и подтвердите запись. Для проверки только тестового кабинета можно передать `--test-only`. Перезапустите Студию и нажмите «Проверить подключение» в настройках кабинета.
 
 ### Режим разработки
 

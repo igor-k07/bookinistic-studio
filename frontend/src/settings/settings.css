@@ -52,6 +52,16 @@
 }
 .studio-user button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
 .studio-header :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.studio-key-alert { display: flex; justify-content: center; padding: 0 14px 8px; }
+.studio-key-alert button {
+  padding: 5px 12px;
+  border-radius: 7px;
+  background: #ffe4a3;
+  color: #4c3200;
+  font-size: 13px;
+  font-weight: 650;
+}
+.ozon-key-warning { color: #785000; font-weight: 650; }
 
 .settings-layout {
   display: grid;

@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOP_LEVEL = (
     ".env.example", ".python-version", "README.md", "alembic.ini",
     "pyproject.toml", "uv.lock", "start.command", "start.bat", "setup_windows.bat",
+    "rotate_ozon_key.command", "rotate_ozon_key.bat",
 )
 FORBIDDEN = {"data", ".git", ".secret_key", "node_modules", "__pycache__", "tests"}
 PRIVATE_SUFFIXES = {".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".db-journal"}
@@ -58,7 +59,7 @@ def package_release(root: Path, dist: Path, output: Path) -> None:
                 local = source.relative_to(allowed_root)
                 if allowed_root.is_symlink() or source.resolve() != allowed_root / local:
                     raise ValueError(f"Release cannot include a linked file: {name}")
-                if name.suffix.casefold() == ".bat" or name == Path("start.command"):
+                if name.suffix.casefold() in {".bat", ".command"}:
                     data = source.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
                     entry = ZipInfo.from_file(source, name.as_posix())
                     if name.suffix.casefold() == ".bat":

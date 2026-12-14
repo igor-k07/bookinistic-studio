@@ -16,6 +16,7 @@ function compile(file) {
 const reviewSource = compile("workspace/review.ts");
 const publicationSource = compile("workspace/Publication.tsx");
 const settingsSource = compile("settings/Settings.tsx");
+const ozonConnectionSource = compile("settings/OzonConnection.tsx");
 const drain = () => new Promise((resolve) => setImmediate(resolve));
 function gate() {
   let release;
@@ -78,6 +79,7 @@ function component(source, dependencies, environment = {}) {
   };
   runInNewContext(source, context);
   return {
+    exports: context.exports,
     render(name, ...args) {
       cursor = 0;
       const result = context.exports[name](...args);
@@ -123,10 +125,12 @@ async function studio(fetch, local = {}, clientId = "tab") {
   const Workspace = () => undefined;
   const settings = component(settingsSource, {
     "../workspace/Workspace": { Workspace },
+    "./OzonConnection": component(ozonConnectionSource, {}).exports,
     "./shared": { request: async (path) => path === "/accounts" ? accounts : [] },
   }, {
     localStorage: storage(local),
     sessionStorage: storage({ "bookinistic.settings-location.1": JSON.stringify(storedLocation) }),
+    window: { setInterval() {}, clearInterval() {} },
   });
   const render = () => settings.render("Settings", { employee: { id: 1, role: "admin" } });
   render();
@@ -150,6 +154,38 @@ async function studio(fetch, local = {}, clientId = "tab") {
     },
   };
 }
+
+test("admin sees an Ozon key warning for a different account and can open it", async () => {
+  const calls = [];
+  const staff = component(settingsSource, {
+    "./OzonConnection": component(ozonConnectionSource, {}).exports,
+    "./shared": { request: async (path) => {
+      calls.push(path);
+      if (path === "/accounts") return accounts;
+      if (path === "/ozon-key-status") {
+        return { 1: { connection: "connected", expiry: "valid" }, 2: { connection: "connected", expiry: "urgent" } };
+      }
+      return [];
+    } },
+  }, {
+    localStorage: storage({}), sessionStorage: storage({}),
+    window: { setInterval() {}, clearInterval() {} },
+  });
+  const warning = (tree) => find(tree, (node) => node.type === "button" && node.props.children?.[0]?.includes("требуют внимания"));
+  const render = (role) => staff.render("Settings", { employee: { id: 1, role } });
+  render("manager");
+  await drain();
+  assert.equal(warning(render("manager")), undefined);
+  assert.ok(!calls.includes("/ozon-key-status"));
+  render("admin");
+  await drain();
+  const alert = warning(render("admin"));
+  assert.equal(alert.props.children[1], 1);
+  alert.props.onClick();
+  const active = find(render("admin"), (node) => node.type === "select" && node.props.value === 2);
+  assert.ok(active);
+  staff.unmount();
+});
 
 for (const destination of ["Список смены", "Каталог", "account", "back"]) {
   test(`quick exit to ${destination} saves price before the first GET without reopening the editor`, async () => {

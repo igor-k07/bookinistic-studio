@@ -159,6 +159,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/ozon-key-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Ozon Key Statuses */
+        get: operations["list_ozon_key_statuses_api_settings_ozon_key_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/accounts/{account_id}/check-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Ozon Connection */
+        post: operations["check_ozon_connection_api_settings_accounts__account_id__check_connection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/accounts/{account_id}": {
         parameters: {
             query?: never;
@@ -1990,6 +2024,25 @@ export interface components {
             reason?: string | null;
         };
         JsonValue: unknown;
+        /** KeyStatus */
+        KeyStatus: {
+            /**
+             * Connection
+             * @default pending
+             * @enum {string}
+             */
+            connection: "pending" | "not_configured" | "connected" | "insufficient_permissions" | "rejected" | "unavailable";
+            /**
+             * Expiry
+             * @default unknown
+             * @enum {string}
+             */
+            expiry: "unknown" | "valid" | "expiring" | "urgent" | "expired";
+            /** Expires At */
+            expires_at?: string | null;
+            /** Checked At */
+            checked_at?: string | null;
+        };
         /** LanConnection */
         LanConnection: {
             /** Url */
@@ -2542,6 +2595,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    list_ozon_key_statuses_api_settings_ozon_key_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["KeyStatus"];
+                    };
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    check_ozon_connection_api_settings_accounts__account_id__check_connection_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyStatus"];
                 };
             };
             /** @description Требуется сессия */
