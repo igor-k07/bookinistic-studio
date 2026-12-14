@@ -6,8 +6,8 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from backend.db.models import BookDetails, CategoryProfile, Item, OzonListing, SkuAllocation, SkuCounter, SkuHistory
-from backend.services import upload_restore
+from backend.db.models import BookDetails, CategoryProfile, Item, OzonListing, SkuAllocation, SkuCounter, SkuHistory, User
+from backend.services import assign_sku_to_listing, upload_restore
 from backend.services.worker import recover_interrupted_jobs
 from backend.tests.test_media_api import studio
 from backend.tests.upload_harness import (
@@ -451,3 +451,54 @@ async def test_photo_button_ignores_stale_archive_cover_while_waiting_for_templa
     assert (await cabinet.client.post(check)).json() == {"outcome": "checked"}
     _, listing, _ = await cabinet.state(item_id)
     assert listing.last_pushed_template_cdn_url == DOWNLOADED
+
+
+@pytest.mark.parametrize("old_offer", [OFFER, LEGACY])
+async def test_restore_after_switching_sku_format_keeps_old_standard_or_assigns_next_number(cabinet, old_offer):
+    async with cabinet.factory.begin() as session:
+        (await session.get(User, cabinet.user)).role = "admin"
+        counter = await session.get(SkuCounter, (cabinet.account, "BK"))
+        counter.last_number = counter.pool_end = 99_999
+    item_id = await cabinet.card(status="archived", offer=old_offer)
+    path = f"/api/settings/accounts/{cabinet.account}"
+    changed = await cabinet.client.put(path, json={
+        "name": "Тестовый кабинет",
+        "profile_overrides_json": {"BK": {
+            "sku_code": "BOOK", "sku_shop_separator": "-", "sku_number_separator": "_",
+        }},
+    })
+    assert changed.is_success, changed.text
+    # Repeat a settings save before restore to verify that public round trips retain history.
+    unchanged = await cabinet.client.put(path, json={
+        "name": "Тестовый кабинет", "profile_overrides_json": changed.json()["profile_overrides_json"],
+    })
+    assert unchanged.is_success
+
+    pool = await cabinet.client.post(f"{path}/pools/BK", json={"count": 2})
+    assert pool.is_success, pool.text
+    assert pool.json()["remainder_start_offer_id"] == "TS-BOOK_100000"
+    await cabinet.run(item_id, "restore")
+
+    _, listing, logs = await cabinet.state(item_id)
+    if old_offer == OFFER:
+        assert RENAME not in cabinet.paths
+        assert listing.offer_id == old_offer
+        assert logs[0].operation_type == "restore_kept_sku"
+    else:
+        assert cabinet.bodies(RENAME)[0]["update_offer_id"] == [
+            {"offer_id": old_offer, "new_offer_id": "TS-BOOK_100000"},
+        ]
+        assert listing.offer_id == "TS-BOOK_100000"
+        assert logs[0].operation_type == "restore_renamed"
+
+    # The fixture keeps one remote product at a time. Start the new-card scenario with an empty cabinet.
+    cabinet.product = None
+    draft_id = await cabinet.card()
+    expected_number = 100_000 if old_offer == OFFER else 100_001
+    expected_offer = f"TS-BOOK_{expected_number}"
+    if old_offer == OFFER:
+        async with cabinet.factory() as session:
+            assigned = await assign_sku_to_listing(session, item_id=draft_id, account_id=cabinet.account)
+            assert (assigned.number, assigned.offer_id) == (expected_number, expected_offer)
+    await cabinet.run(draft_id, "upload")
+    assert cabinet.bodies(IMPORT)[-1]["items"][0]["offer_id"] == expected_offer

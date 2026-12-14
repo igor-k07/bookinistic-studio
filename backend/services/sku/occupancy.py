@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -210,9 +211,10 @@ async def _find_local_conflicts(
     # Also guard `(account_id, category_code, number)` in `sku_allocations` in case `sku_code`
     # was edited in settings (e.g. `CS -> MC`) after prior numbers were already allocated.
     if category_code and number_by_upper_offer:
-        offer_by_num = {num: up_off for up_off, num in number_by_upper_offer.items()}
-        all_nums = list(offer_by_num.keys())
-        for num_chunk in _chunked_ints(all_nums, LOCAL_OCCUPANCY_QUERY_CHUNK_SIZE):
+        offers_by_number: dict[int, list[str]] = defaultdict(list)
+        for offer, number in number_by_upper_offer.items():
+            offers_by_number[number].append(offer)
+        for num_chunk in _chunked_ints(list(offers_by_number), LOCAL_OCCUPANCY_QUERY_CHUNK_SIZE):
             num_rows = (
                 await session.execute(
                     select(SkuAllocation.number, SkuAllocation.offer_id).where(
@@ -223,8 +225,7 @@ async def _find_local_conflicts(
                 )
             ).all()
             for num, existing_off in num_rows:
-                target_upper = offer_by_num.get(num)
-                if target_upper is not None:
+                for target_upper in offers_by_number[num]:
                     _record(
                         target_upper,
                         "sku_allocations",

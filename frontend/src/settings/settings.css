@@ -192,3 +192,10 @@
 }
 
 .settings-sidebar .intake-entry:hover { background: #1d3273; }
+
+.settings-sku-row { display: grid; gap: 10px; min-width: 0; }
+.settings-sku-row + .settings-sku-row { border-top: 1px solid var(--line); padding-top: 14px; }
+.settings-sku-row h4 { margin: 0; font-size: 15px; }
+.settings-sku-source { display: grid; justify-items: start; align-content: end; gap: 4px; }
+.settings-sku-source span { font-size: 13px; }
+.settings-sku-row output { font-family: monospace; overflow-wrap: anywhere; }

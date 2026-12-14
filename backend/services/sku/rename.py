@@ -98,8 +98,18 @@ async def prepare_pending_sku_rename(
                 allocated_number=staged_num,
             )
 
-        # Standard SKU check: keep valid standard SKUs without consuming pool numbers
-        if not force and is_standard_offer_id(listing.offer_id, account, profile):
+        # The allocation ledger also covers prefixes changed before format history was recorded.
+        keep_offer = not force and is_standard_offer_id(listing.offer_id, account, profile)
+        if not force and not keep_offer:
+            keep_offer = (await session.scalar(
+                select(SkuAllocation.id).where(
+                    SkuAllocation.account_id == account_id,
+                    SkuAllocation.category_code == item.category_code,
+                    SkuAllocation.item_id == item.id,
+                    func.upper(SkuAllocation.offer_id) == _norm_offer_upper(listing.offer_id),
+                )
+            )) is not None
+        if keep_offer:
             if commit:
                 await session.commit()
             return PendingRenamePreparation(

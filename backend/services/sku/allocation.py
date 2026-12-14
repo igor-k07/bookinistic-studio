@@ -39,7 +39,7 @@ from backend.services.sku.errors import (
 )
 from backend.services.sku.formatting import (
     _norm_offer_upper,
-    format_offer_id,
+    format_sku_number,
     is_standard_offer_id,
     parse_standard_offer_id,
     resolve_sku_prefix,
@@ -140,7 +140,7 @@ async def _allocate_sku_under_lock(
         category_code=category_code,
         populate_existing=True,
     )
-    shop_code, cat_sku_code, _ = resolve_sku_prefix(account, profile)
+    _, cat_sku_code, prefix = resolve_sku_prefix(account, profile)
     await _ensure_no_category_prefix_collision(
         session,
         account,
@@ -176,7 +176,7 @@ async def _allocate_sku_under_lock(
     if next_number > MAX_SKU_NUMBER:
         raise SkuNumberOutOfBoundsError(next_number)
 
-    offer_id = format_offer_id(shop_code, cat_sku_code, next_number)
+    offer_id = format_sku_number(prefix, next_number)
 
     local_conflicts = await _find_local_conflicts(
         session,

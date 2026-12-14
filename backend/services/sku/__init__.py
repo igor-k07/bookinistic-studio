@@ -2,8 +2,8 @@
 
 Implements ARCHITECTURE.md §3.1, §3.2 #6–#9 & #12, §6.3, §6.5, ADR-012/013/015/017/018,
 SPEC.md §4.1 & §6, and AGENTS.md invariants #1, #3, #7, #8, #10, #11, #12, #13:
-- Format: `[shop_code: 2 letters][category_sku_code: 1–2 letters][counter: 5 digits]`
-  (e.g. `TSBK00001`, `MNMC00125`), supporting Latin and Cyrillic letters.
+- Format: shop code, optional separator, category prefix, optional separator and a
+  number padded to at least five digits (e.g. `TSBK00001` or `TS-MC_00125`).
 - Category prefix resolution: `ozon_accounts.profile_overrides_json[category_code]["sku_code"]`
   with fallback to `category_profiles.sku_code` (zero hardcoded business constants).
 - Independent monotonic counter per `(account_id, category_code)` serialized via

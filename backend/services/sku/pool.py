@@ -17,7 +17,7 @@ from backend.services.sku.errors import (
     SkuPoolRemainderExistsError,
 )
 from backend.services.sku.formatting import (
-    format_offer_id,
+    format_sku_number,
     resolve_category_sku_code,
     resolve_sku_prefix,
 )
@@ -138,12 +138,8 @@ def _compute_pool_state(
                 remaining_count=rem_count,
                 remainder_start=rem_start,
                 remainder_end=rem_end,
-                remainder_start_offer_id=format_offer_id(
-                    shop_code, cat_sku_code, rem_start
-                ),
-                remainder_end_offer_id=format_offer_id(
-                    shop_code, cat_sku_code, rem_end
-                ),
+                remainder_start_offer_id=format_sku_number(prefix, rem_start),
+                remainder_end_offer_id=format_sku_number(prefix, rem_end),
                 carried_over_count=carried_over_count,
                 newly_added_count=newly_added_count,
             )
@@ -254,7 +250,7 @@ def _plan_pool_bounds(
             f"Pool start_number must be an integer or None, got {start_number!r}"
         )
 
-    shop_code, cat_sku_code, _ = resolve_sku_prefix(account, profile)
+    _, _, prefix = resolve_sku_prefix(account, profile)
 
     # Compute current unspent remainder `[rem_start..rem_end]`, if any
     rem_start: int | None = None
@@ -311,16 +307,8 @@ def _plan_pool_bounds(
                         category_code=profile.category_code,
                         remainder_start=rem_start,
                         remainder_end=rem_end,
-                        remainder_start_offer_id=format_offer_id(
-                            shop_code,
-                            cat_sku_code,
-                            rem_start,
-                        ),
-                        remainder_end_offer_id=format_offer_id(
-                            shop_code,
-                            cat_sku_code,
-                            rem_end,
-                        ),
+                        remainder_start_offer_id=format_sku_number(prefix, rem_start),
+                        remainder_end_offer_id=format_sku_number(prefix, rem_end),
                         requested_start=start_number,
                     )
                 new_pool_start = start_number
@@ -405,7 +393,7 @@ async def reserve_sku_pool(
             category_code=category_code,
             populate_existing=True,
         )
-        shop_code, cat_sku_code, _ = resolve_sku_prefix(account, profile)
+        _, cat_sku_code, prefix = resolve_sku_prefix(account, profile)
         await _ensure_no_category_prefix_collision(
             session,
             account,
@@ -437,7 +425,7 @@ async def reserve_sku_pool(
         candidate_offers: list[str] = []
         num_by_upper: dict[str, int] = {}
         for num in range(planned_start, planned_end + 1):
-            off = format_offer_id(shop_code, cat_sku_code, num)
+            off = format_sku_number(prefix, num)
             candidate_offers.append(off)
             num_by_upper[off.upper()] = num
 
@@ -486,7 +474,7 @@ async def reserve_sku_pool(
             account_id=account_id,
             category_code=category_code,
         )
-        locked_shop, locked_cat, _ = resolve_sku_prefix(locked_acc, locked_prof)
+        _, locked_cat, locked_prefix = resolve_sku_prefix(locked_acc, locked_prof)
         await _ensure_no_category_prefix_collision(
             session,
             locked_acc,
@@ -513,7 +501,7 @@ async def reserve_sku_pool(
         final_offers: list[str] = []
         final_num_by_upper: dict[str, int] = {}
         for num in range(final_start, final_end + 1):
-            off = format_offer_id(locked_shop, locked_cat, num)
+            off = format_sku_number(locked_prefix, num)
             final_offers.append(off)
             final_num_by_upper[off.upper()] = num
 
@@ -521,8 +509,7 @@ async def reserve_sku_pool(
         # require a clean retry rather than accepting unverified remote SKUs.
         if remote_checker is not None:
             verified_set = {o.upper() for o in candidate_offers}
-            unverified = [o for o in final_offers if o.upper() not in verified_set]
-            if unverified:
+            if prefix != locked_prefix or any(o.upper() not in verified_set for o in final_offers):
                 raise SkuPoolInvalidBoundsError(
                     "Concurrent pool mutation occurred during remote Ozon verification; please retry"
                 )

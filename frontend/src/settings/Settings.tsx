@@ -223,7 +223,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
             onOpen={(id) => setLocation({ ...location, section: "workspace", itemId: id })} />}
           {section === "accounts" && (adding || active) && <AccountForm
             key={adding ? "new" : active?.id} account={adding ? null : active ?? null}
-            accounts={accounts} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />}
+            accounts={accounts} categories={categories} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />}
           {section === "categories" && category && <CategoryForm key={category.category_code} category={category} admin={admin}
             onSaved={(saved) => setCategories((rows) => rows.map((row) => row.category_code === saved.category_code ? saved : row))} />}
           {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category} />}

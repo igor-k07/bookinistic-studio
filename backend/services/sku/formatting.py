@@ -18,6 +18,10 @@ from backend.services.sku.types import (
     RemoteSkuMatch,
 )
 
+SKU_SEPARATOR_FIELDS = ("sku_shop_separator", "sku_number_separator")
+SKU_SEPARATORS = ("", "-", "_")
+SKU_PREVIOUS_PREFIXES = "sku_previous_prefixes"
+
 if TYPE_CHECKING:
     from backend.db.models import CategoryProfile, OzonAccount
 
@@ -50,20 +54,29 @@ def normalize_sku_code(raw_code: Any, *, label: str) -> str:
     raise InvalidSkuPrefixError(f"{label} must contain 1 to {MAX_SKU_CODE_LENGTH} letters")
 
 
-def _combine_prefix(shop_code: str, category_code: str) -> str:
-    prefix = shop_code + category_code
+def _combine_prefix(
+    shop_code: str, category_code: str, shop_separator: str, number_separator: str,
+) -> str:
+    if shop_separator not in SKU_SEPARATORS or number_separator not in SKU_SEPARATORS:
+        raise InvalidSkuPrefixError("SKU separators must be empty, '-' or '_'")
+    prefix = f"{shop_code}{shop_separator}{category_code}{number_separator}"
     if len(prefix) > MAX_SKU_PREFIX_LENGTH:
         raise InvalidSkuPrefixError(
-            f"Shop and category codes combined must not exceed {MAX_SKU_PREFIX_LENGTH} letters"
+            f"Shop and category codes with separators must fit in {MAX_SKU_PREFIX_LENGTH} characters"
         )
     return prefix
+
+
+def _category_block(account: OzonAccount, category_code: str) -> Mapping[str, Any]:
+    block = (account.profile_overrides_json or {}).get(category_code)
+    return block if isinstance(block, Mapping) else {}
 
 
 def resolve_category_sku_code(
     account: OzonAccount,
     profile: CategoryProfile,
 ) -> str:
-    """Resolve 1–2 letter category SKU prefix from `ozon_accounts.profile_overrides_json` -> `category_profiles.sku_code`."""
+    """Resolve the category SKU prefix from `ozon_accounts.profile_overrides_json` -> `category_profiles.sku_code`."""
     override_code: Any = None
     has_explicit_override = False
     overrides = account.profile_overrides_json
@@ -99,18 +112,30 @@ def resolve_sku_prefix(
     """Return `(shop_code, category_sku_code, full_prefix)` validated against SKU format rules."""
     shop_code = normalize_sku_code(account.code, label="Shop code")
     cat_sku_code = resolve_category_sku_code(account, profile)
-    return shop_code, cat_sku_code, _combine_prefix(shop_code, cat_sku_code)
+    block = _category_block(account, profile.category_code)
+    shop_separator, number_separator = (block.get(field, "") for field in SKU_SEPARATOR_FIELDS)
+    return shop_code, cat_sku_code, _combine_prefix(
+        shop_code, cat_sku_code, shop_separator, number_separator,
+    )
 
 
 def format_offer_id(
     shop_code: str,
     category_sku_code: str,
     number: int,
+    *,
+    shop_separator: str = "",
+    number_separator: str = "",
 ) -> str:
     """Format the two letter codes and a counter padded to at least five digits."""
     clean_shop = normalize_sku_code(shop_code, label="Shop code")
     clean_cat = normalize_sku_code(category_sku_code, label="Category SKU code")
-    prefix = _combine_prefix(clean_shop, clean_cat)
+    prefix = _combine_prefix(clean_shop, clean_cat, shop_separator, number_separator)
+    return format_sku_number(prefix, number)
+
+
+def format_sku_number(prefix: str, number: int) -> str:
+    """Append the canonical number to a validated effective prefix."""
     if isinstance(number, bool) or not isinstance(number, int):
         raise SkuNumberOutOfBoundsError(-1)
     if number < MIN_SKU_NUMBER or number > MAX_SKU_NUMBER:
@@ -123,16 +148,17 @@ def parse_standard_offer_id(
     account: OzonAccount,
     profile: CategoryProfile,
 ) -> int | None:
-    """Return the number of a canonical SKU for the specified account and category."""
+    """Return the number of a current or previously configured SKU for the specified account and category."""
     if not offer_id:
         return None
     candidate = _norm_nfc_strip(offer_id)
     _, _, prefix = resolve_sku_prefix(account, profile)
-    if not candidate.startswith(prefix):
+    block = _category_block(account, profile.category_code)
+    candidate_prefix = candidate.rstrip("0123456789")
+    digits = candidate[len(candidate_prefix) :]
+    if not SKU_COUNTER_DIGITS <= len(digits) <= len(str(MAX_SKU_NUMBER)):
         return None
-    digits = candidate[len(prefix) :]
-    if not (SKU_COUNTER_DIGITS <= len(digits) <= len(str(MAX_SKU_NUMBER))
-            and digits.isascii() and digits.isdigit()):
+    if candidate_prefix not in (prefix, *block.get(SKU_PREVIOUS_PREFIXES, [])):
         return None
     number = int(digits)
     if not MIN_SKU_NUMBER <= number <= MAX_SKU_NUMBER or digits != f"{number:0{SKU_COUNTER_DIGITS}d}":
@@ -145,7 +171,7 @@ def is_standard_offer_id(
     account: OzonAccount,
     profile: CategoryProfile,
 ) -> bool:
-    """Return True if `offer_id` already conforms to the current shop+category SKU format."""
+    """Return True if `offer_id` already conforms to a current or previously configured shop+category SKU format."""
     return parse_standard_offer_id(offer_id, account, profile) is not None
 
 

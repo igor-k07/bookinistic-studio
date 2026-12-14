@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -353,3 +354,60 @@ def test_account_export_only_rule_retains_inherited_intake_requirement(client: T
     assert save_rule({"level": "optional", "required_at_intake": False}) == {
         "requirement": "optional", "required_at_intake": False,
     }
+
+
+
+def test_format_change_during_remote_pool_verification_requires_new_check(client, settings):
+    assert login(client, settings.app_pin).is_success
+    account, = client.get(f"{URL}/accounts").json()
+    path = f"{URL}/accounts/{account['id']}"
+    pool = f"{path}/pools/CS"
+    old_options = {"sku_codes": {"CS": "MC"}, "CS": {"annotation_use_br": True}}
+    assert client.put(path, json={"name": account["name"], "profile_overrides_json": old_options}).is_success
+    saved, = client.get(f"{URL}/accounts").json()
+    assert saved["profile_overrides_json"] == {"CS": {"sku_code": "MC", "annotation_use_br": True}}
+    mixed = {"sku_code": "MC", "annotation_use_br": True, "sku_shop_separator": "-", "sku_number_separator": "_"}
+    body = {"name": account["name"], "profile_overrides_json": {"CS": mixed}}
+
+    class Checker:
+        async def find_existing_offer_ids(self, *, account, offer_ids):
+            assert offer_ids == ["TSMC00042", "TSMC00043"]
+            response = await asyncio.to_thread(client.put, path, json=body)
+            assert response.is_success
+            return []
+
+    client.app.dependency_overrides[sku_checker] = Checker
+    assert client.post(pool, json={"start_number": 42, "count": 2}).status_code == 422
+    assert client.get(pool).json()["remaining_count"] == 0
+
+    class RetryChecker:
+        async def find_existing_offer_ids(self, *, account, offer_ids):
+            assert offer_ids == ["TS-MC_00042", "TS-MC_00043"]
+            return []
+
+    client.app.dependency_overrides[sku_checker] = RetryChecker
+    assert client.post(pool, json={"start_number": 42, "count": 2}).is_success
+    for field, value in [("sku_shop_separator", ""), ("sku_number_separator", "-"), ("sku_code", "CC")]:
+        changed = {**body, "profile_overrides_json": {"CS": {**mixed, field: value}}}
+        rejected = client.put(path, json=changed)
+        assert rejected.status_code == 409
+        assert "действующий пул Excel" in rejected.json()["detail"]
+    assert client.put(path, json=body).is_success
+    assert client.get(pool).json()["remainder_end_offer_id"] == "TS-MC_00043"
+    saved, = client.get(f"{URL}/accounts").json()
+    assert saved["profile_overrides_json"] == {"CS": mixed}
+
+
+def test_format_validation_checks_duplicate_codes_and_separator_length(client, settings):
+    assert login(client, settings.app_pin).is_success
+    account, = client.get(f"{URL}/accounts").json()
+    path = f"{URL}/accounts/{account['id']}"
+
+    def save(**override):
+        return client.put(path, json={"name": account["name"], "profile_overrides_json": {"CS": override}})
+
+    assert save(sku_shop_separator="/").status_code == 422
+    assert save(sku_number_separator=None).status_code == 422
+    assert save(sku_shop_separator="-", sku_code="BK").status_code == 409
+    assert save(sku_shop_separator="-", sku_number_separator="_", sku_code="C" * 37).status_code == 422
+    assert save(sku_shop_separator="-", sku_number_separator="_", sku_code="C" * 36).is_success

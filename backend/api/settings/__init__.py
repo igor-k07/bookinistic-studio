@@ -36,7 +36,12 @@ from backend.services.sku.errors import (
     SkuPoolRemainderExistsError,
     SkuServiceError,
 )
-from backend.services.sku.formatting import resolve_sku_prefix
+from backend.services.sku.formatting import (
+    SKU_PREVIOUS_PREFIXES,
+    SKU_SEPARATOR_FIELDS,
+    SKU_SEPARATORS,
+    resolve_sku_prefix,
+)
 from backend.services.sku.pool import get_sku_pool_state, reserve_sku_pool
 from backend.services.sku.summary import build_shift_sku_summary
 from backend.services.sku.types import RemoteSkuChecker, SkuPoolState
@@ -98,10 +103,14 @@ def category_overrides(account: OzonAccount) -> dict[str, dict] | None:
         if category != "sku_codes" and value is not None:
             current = overrides.setdefault(category, {})
             if isinstance(value, dict):
-                current.update(value)
+                current.update({
+                    key: entry for key, entry in value.items() if key != SKU_PREVIOUS_PREFIXES
+                })
+                if current.get("sku_code") is None and isinstance(legacy, dict):
+                    current["sku_code"] = legacy.get(category)
             else:
                 current["sku_code"] = value
-    return overrides
+    return {category: fields for category, fields in overrides.items() if fields}
 
 
 def account_response(account: OzonAccount) -> AccountResponse:
@@ -118,27 +127,40 @@ def apply_values(target: object, values: dict) -> None:
         setattr(target, field, value)
 
 
-def resolve_prefixes(account: OzonAccount, profiles: list[CategoryProfile]) -> dict[str, str]:
-    try:
-        return {profile.category_code: resolve_sku_prefix(account, profile)[1] for profile in profiles}
-    except InvalidSkuPrefixError:
-        raise HTTPException(422, "Проверьте префиксы категорий") from None
+def resolve_prefixes(
+    account: OzonAccount, profiles: list[CategoryProfile],
+) -> dict[str, tuple[str, str, str]]:
+    prefixes = {}
+    for profile in profiles:
+        try:
+            prefixes[profile.category_code] = resolve_sku_prefix(account, profile)
+        except InvalidSkuPrefixError:
+            raise HTTPException(
+                422, f"Проверьте префикс и разделители категории «{profile.display_name}» "
+                     f"в кабинете {account.code}. Коды и разделители должны занимать до 40 символов",
+            ) from None
+    return prefixes
 
 
 def validate_account_profiles(
     account: OzonAccount, profiles: list[CategoryProfile]
 ) -> dict[str, dict] | None:
     overrides = category_overrides(account) or {}
-    profiles_by_code = {profile.category_code: profile for profile in profiles}
-    if overrides.keys() - profiles_by_code.keys():
+    if overrides.keys() - {profile.category_code for profile in profiles}:
         raise HTTPException(422, "Переопределения должны использовать внутренние коды категорий")
     normalized_overrides = {}
     for profile in profiles:
         override = overrides.get(profile.category_code)
         if override is not None:
+            category_fields = {key: value for key, value in override.items() if key not in SKU_SEPARATOR_FIELDS}
+            separators = {key: override[key] for key in SKU_SEPARATOR_FIELDS if key in override}
+            if any(value not in SKU_SEPARATORS for value in separators.values()):
+                raise HTTPException(422, f"Недопустимый разделитель артикула категории «{profile.display_name}»")
+            if category_fields.get("sku_code") is None:
+                category_fields.pop("sku_code", None)
             data = CategoryValues.model_validate(profile).model_dump()
             try:
-                validated = CategoryValues.model_validate(data | override)
+                validated = CategoryValues.model_validate(data | category_fields)
             except ValidationError as exc:
                 raise invalid_fields(exc.errors()) from None
             normalized = validated.model_dump()
@@ -147,20 +169,46 @@ def validate_account_profiles(
                     key: rule.model_dump(exclude_unset=True)
                     for key, rule in validated.field_rules_json.items()
                 }
-            normalized_overrides[profile.category_code] = {key: normalized[key] for key in override}
+            normalized_overrides[profile.category_code] = {
+                **{key: normalized[key] for key in category_fields}, **separators,
+            }
 
-    prefixes = list(resolve_prefixes(account, profiles).values())
+    prefixes = [category_prefix for _, category_prefix, _ in resolve_prefixes(account, profiles).values()]
     if len(set(prefixes)) != len(prefixes):
         raise HTTPException(409, f"Префиксы категорий повторяются в кабинете {account.code}")
     return normalized_overrides if account.profile_overrides_json is not None else None
 
 
-async def check_reserved_prefixes(
-    session: DbSession, account_id: int, before: dict[str, str], after: dict[str, str]
+def previous_prefixes(account: OzonAccount) -> dict[str, list[str]]:
+    return {
+        category: fields[SKU_PREVIOUS_PREFIXES]
+        for category, fields in (account.profile_overrides_json or {}).items()
+        if isinstance(fields, dict) and SKU_PREVIOUS_PREFIXES in fields
+    }
+
+
+async def remember_sku_formats(
+    session: DbSession,
+    account: OzonAccount,
+    profiles: list[CategoryProfile],
+    before: dict[str, tuple[str, str, str]],
+    history: dict[str, list[str]],
 ) -> None:
-    changed = [key for key, prefix in after.items() if prefix != before[key]]
-    if not changed:
-        return
+    after = resolve_prefixes(account, profiles)
+    changed = [key for key, (_, _, prefix) in after.items() if prefix != before[key][2]]
+    if changed:
+        await check_reserved_prefixes(session, account.id, changed)
+        for category in changed:
+            history[category] = list(dict.fromkeys([*history.get(category, []), before[category][2]]))
+
+    if history:
+        overrides = category_overrides(account) or {}
+        for category, prefixes in history.items():
+            overrides.setdefault(category, {})[SKU_PREVIOUS_PREFIXES] = prefixes
+        account.profile_overrides_json = overrides
+
+
+async def check_reserved_prefixes(session: DbSession, account_id: int, changed: list[str]) -> None:
     stmt = select(SkuCounter.category_code).where(
         SkuCounter.account_id == account_id,
         SkuCounter.category_code.in_(changed),
@@ -168,7 +216,7 @@ async def check_reserved_prefixes(
         SkuCounter.pool_end > SkuCounter.last_number,
     ).limit(1)
     if await session.scalar(stmt) is not None:
-        raise HTTPException(409, "В категории есть действующий пул Excel. Используйте остаток перед сменой префикса")
+        raise HTTPException(409, "В категории есть действующий пул Excel. Используйте остаток перед сменой префикса или разделителей")
 
 
 async def locked_profiles(session: DbSession) -> list[CategoryProfile]:
@@ -216,9 +264,10 @@ async def update_account(
     if account is None:
         raise HTTPException(404, "Кабинет не найден")
     before = resolve_prefixes(account, profiles)
+    history = previous_prefixes(account)
     apply_values(account, body.model_dump())
     account.profile_overrides_json = validate_account_profiles(account, profiles)
-    await check_reserved_prefixes(session, account.id, before, resolve_prefixes(account, profiles))
+    await remember_sku_formats(session, account, profiles, before, history)
     await session.commit()
     return account_response(account)
 
@@ -248,7 +297,7 @@ async def update_category(
     apply_values(profile, values)
     for account in accounts:
         validate_account_profiles(account, profiles)
-        await check_reserved_prefixes(session, account.id, before[account.id], resolve_prefixes(account, profiles))
+        await remember_sku_formats(session, account, profiles, before[account.id], previous_prefixes(account))
     await session.commit()
     return profile
 
