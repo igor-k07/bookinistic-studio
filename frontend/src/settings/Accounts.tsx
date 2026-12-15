@@ -15,6 +15,14 @@ const slots: Record<Slot, string> = {
   owner2: "Личный 2 · OZON_OWNER2",
 };
 
+const vatRates = [
+  ["0", "Не облагается"],
+  ["0.05", "5%"],
+  ["0.07", "7%"],
+  ["0.1", "10%"],
+  ["0.22", "22%"],
+] as const;
+
 const ozonPriceThresholds = [
   ["old_price_low_threshold_rub", "Верхняя граница низкой цены, ₽"],
   ["old_price_min_diff_rub", "Мин. разница для низкой цены, ₽"],
@@ -35,6 +43,7 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
   const freeSlots = (Object.keys(slots) as Slot[]).filter(
     (slot) => !accounts.some((entry) => entry.credential_slot === slot),
   );
+  const hasCustomVatRate = !vatRates.some(([value]) => value === account?.vat_rate);
 
   function save(event: FormEvent<HTMLFormElement>) {
     const data = formData(event);
@@ -94,7 +103,14 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
             <Field label="Предупреждать об изменении цены от, %">
               <input name="price_warning_pct" type="number" step={1} min={1} max={10000} required defaultValue={account.price_warning_pct} />
             </Field>
-            <Field label="НДС · 0 = не облагается"><input name="vat_rate" defaultValue={account.vat_rate} inputMode="decimal" required /></Field>
+            <Field label="Ставка НДС для выгрузки">
+              <select key={account.vat_rate} name="vat_rate" defaultValue={account.vat_rate} required>
+                {hasCustomVatRate && <option value={account.vat_rate}>
+                  {`Текущая ставка (${Math.round(Number(account.vat_rate) * 100)}%)`}
+                </option>}
+                {vatRates.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </Field>
             <Field label="Автоакции"><select name="auto_action_enabled" defaultValue={account.auto_action_enabled}>
               <option value="DISABLED">Отключены</option><option value="ENABLED">Включены</option>
             </select></Field>
