@@ -11,7 +11,9 @@ from ctypes import wintypes as w
 from ipaddress import IPv4Address, IPv4Network
 
 logger = logging.getLogger(__name__)
-_LAN_NETWORKS = tuple(IPv4Network(prefix) for prefix in ("10.0.0.0/8", "192.168.0.0/16"))
+_LAN_NETWORKS = tuple(
+    IPv4Network(prefix) for prefix in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
 
 
 class _IfAddrs(c.Structure):

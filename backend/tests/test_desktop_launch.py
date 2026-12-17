@@ -34,13 +34,36 @@ def test_lan_urls_filter_sort_and_deduplicate_addresses(monkeypatch):
     monkeypatch.setattr(lan, "_mac_addresses", lambda: [
         IPv4Address(address) for address in
         ("192.168.10.2", "10.0.0.10", "10.0.0.2", "10.0.0.2", "127.0.0.1",
-         "172.20.0.1", "169.254.1.1", "8.8.8.8")
+         "172.20.0.1", "172.32.0.1", "169.254.1.1", "8.8.8.8")
     ])
     assert lan.lan_urls("0.0.0.0", 8002) == [
-        "http://10.0.0.2:8002", "http://10.0.0.10:8002", "http://192.168.10.2:8002",
+        "http://10.0.0.2:8002",
+        "http://10.0.0.10:8002",
+        "http://172.20.0.1:8002",
+        "http://192.168.10.2:8002",
     ]
     assert lan.lan_urls("10.0.0.10", 8000) == ["http://10.0.0.10:8000"]
     assert lan.lan_urls("127.0.0.1", 8000) == []
+
+
+def test_lan_urls_include_rfc1918_172_16_network(monkeypatch):
+    monkeypatch.setattr(lan.sys, "platform", "darwin")
+    monkeypatch.setattr(lan, "_mac_addresses", lambda: [
+        IPv4Address(address) for address in (
+            "172.15.255.254",
+            "172.16.0.1",
+            "172.28.103.115",
+            "172.31.255.254",
+            "172.32.0.1",
+            "100.64.0.1",
+        )
+    ])
+    assert lan.lan_urls("0.0.0.0", 8000) == [
+        "http://172.16.0.1:8000",
+        "http://172.28.103.115:8000",
+        "http://172.31.255.254:8000",
+    ]
+    assert lan.lan_urls("172.28.103.115", 8000) == ["http://172.28.103.115:8000"]
 
 
 def test_lan_api_requires_session_and_qr_encodes_each_url(tmp_path):
