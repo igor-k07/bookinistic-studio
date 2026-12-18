@@ -113,6 +113,12 @@ class CategoryProfile(Base):
         default="",
         server_default=sa.text("''"),
     )
+    annotation_defect_warning: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        server_default=sa.text("''"),
+    )
     annotation_use_br: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

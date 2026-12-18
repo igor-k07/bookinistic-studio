@@ -1317,6 +1317,11 @@ export interface components {
              */
             annotation_template: string;
             /**
+             * Annotation Defect Warning
+             * @default
+             */
+            annotation_defect_warning: string;
+            /**
              * Annotation Use Br
              * @default false
              */
@@ -1414,6 +1419,11 @@ export interface components {
              * @default
              */
             annotation_template: string;
+            /**
+             * Annotation Defect Warning
+             * @default
+             */
+            annotation_defect_warning: string;
             /**
              * Annotation Use Br
              * @default false

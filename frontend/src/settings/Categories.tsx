@@ -50,6 +50,7 @@ export function CategoryForm({ category, admin, onSaved }: {
         size_presets_json: sizes.map(({ preset }) => preset),
         template_image_url: textValue(data, "template_image_url"),
         annotation_template: textValue(data, "annotation_template"),
+        annotation_defect_warning: textValue(data, "annotation_defect_warning"),
         bundle_prompt_template: textValue(data, "bundle_prompt_template"),
         annotation_use_br: data.has("annotation_use_br"),
         append_missing_attrs_to_annotation: data.has("append_missing_attrs_to_annotation"),
@@ -111,6 +112,17 @@ export function CategoryForm({ category, admin, onSaved }: {
       <Panel title="Шаблоны и фотографии">
         <Field label="Ссылка на шаблонное изображение"><input name="template_image_url" type="url" defaultValue={category.template_image_url} placeholder="https://" /></Field>
         <Field label="Шаблон аннотации"><textarea name="annotation_template" defaultValue={category.annotation_template} rows={4} /></Field>
+        <p className="settings-help">
+          Доступные плейсхолдеры: <code>{"{annotation_plot}"}</code> (сюжет), <code>{"{defect_warning}"}</code> (предупреждение о дефекте — подставляется только при наличии дефекта), <code>{"{title}"}</code>, <code>{"{base_title}"}</code>, <code>{"{defect_chips}"}</code>, <code>{"{defect_notes}"}</code>, <code>{"{defects}"}</code>.
+        </p>
+        <Field label="Предупреждение о дефекте для аннотации ({defect_warning})">
+          <textarea
+            name="annotation_defect_warning"
+            defaultValue={category.annotation_defect_warning ?? ""}
+            placeholder="Например: ВНИМАНИЕ! КНИГА НЕ НОВАЯ. Имеются определённые нюансы (повреждения), см. дополнительные фото."
+            rows={3}
+          />
+        </Field>
         <Field label="Промпт аннотации комплекта"><textarea name="bundle_prompt_template" defaultValue={category.bundle_prompt_template} rows={3} /></Field>
         <div className="settings-checks">
           <Check label="Передавать переносы строк в Ozon как <br>" name="annotation_use_br" checked={category.annotation_use_br} />

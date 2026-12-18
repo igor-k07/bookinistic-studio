@@ -46,7 +46,12 @@ from backend.services.item_patch.validation import (
 from backend.services.isbn import book_code, checksum_warning, isbn_forms, isbn_identity
 from backend.services.isbn_lookup import PERSON_FIELDS, names
 from backend.services.worker.queue import invalidate_recognition
-from backend.services.templates import invalidate_dictionaries, ozon_title, rebuild_item_texts
+from backend.services.templates import (
+    effective_text_profile,
+    invalidate_dictionaries,
+    ozon_title,
+    rebuild_item_texts,
+)
 
 
 def _validate_patch_inputs(
@@ -391,8 +396,9 @@ async def patch_item(
             current_meta[m_field] = fmeta
 
     item.field_meta_json = current_meta
+    text_profile = effective_text_profile(profile, account)
     generated_fields = rebuild_item_texts(
-        item, profile, expanded_dirty.keys() | set(unlock_fields), manual_locks,
+        item, text_profile, expanded_dirty.keys() | set(unlock_fields), manual_locks,
     )
     invalidate_dictionaries(item, current_meta, expanded_dirty, manual_locks, previous_title=previous_title)
 
@@ -723,8 +729,9 @@ async def apply_worker_fields(
         item.manual_locks_json = sorted(fresh_locks)
 
     item.field_meta_json = current_meta
+    text_profile = effective_text_profile(profile, account)
     generated_fields = rebuild_item_texts(
-        item, profile, [*written_fields, "annotation_plot"] if rebuild_annotation else written_fields,
+        item, text_profile, [*written_fields, "annotation_plot"] if rebuild_annotation else written_fields,
         fresh_locks | ({"annotation_final"} & set(written_fields)),
     )
     invalidate_dictionaries(item, current_meta, written_fields, fresh_locks, previous_title=previous_title)

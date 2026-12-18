@@ -554,6 +554,52 @@ def test_shift_activity_migration_preserves_fresh_unpublished_edits_without_sync
         engine.dispose()
 
 
+def test_annotation_defect_warning_migration_preserves_profiles_and_defaults_empty(
+    tmp_path: Path,
+) -> None:
+    """0011_annotation_defect_warning upgrades existing profiles cleanly and supports downgrade."""
+    db_path = tmp_path / "defect_warning_copy.db"
+    cfg = _make_alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(cfg, "0010_shift_activity_at")
+
+    engine = sa.create_engine(f"sqlite:///{db_path.as_posix()}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "UPDATE category_profiles SET annotation_template = :tpl WHERE category_code = 'BK'"
+                ),
+                {"tpl": "{annotation_plot}\n\nПодвал"},
+            )
+
+        command.upgrade(cfg, "head")
+
+        with engine.connect() as conn:
+            cols = {col["name"] for col in inspect(conn).get_columns("category_profiles")}
+            assert "annotation_defect_warning" in cols
+            rows = dict(
+                conn.execute(
+                    sa.text(
+                        "SELECT category_code, annotation_defect_warning FROM category_profiles"
+                    )
+                ).all()
+            )
+            bk_template = conn.execute(
+                sa.text("SELECT annotation_template FROM category_profiles WHERE category_code = 'BK'")
+            ).scalar_one()
+
+        assert rows == {"BK": "", "MG": "", "VN": "", "CS": "", "CD": ""}
+        assert bk_template == "{annotation_plot}\n\nПодвал"
+
+        command.downgrade(cfg, "0010_shift_activity_at")
+        with engine.connect() as conn:
+            cols = {col["name"] for col in inspect(conn).get_columns("category_profiles")}
+            assert "annotation_defect_warning" not in cols
+        command.upgrade(cfg, "head")
+    finally:
+        engine.dispose()
+
+
 def test_postgresql_ddl_compilation_portability() -> None:
     """All 19 tables and indexes compile cleanly for PostgreSQL (BIGINT, TIMESTAMPTZ, partial WHERE)."""
     pg_dialect = postgresql.dialect()
@@ -583,6 +629,9 @@ def test_postgresql_ddl_compilation_portability() -> None:
 
     items_ddl = compiled_tables["items"]
     assert "shift_activity_at TIMESTAMP WITH TIME ZONE" in items_ddl
+
+    profiles_ddl = compiled_tables["category_profiles"]
+    assert "annotation_defect_warning TEXT DEFAULT '' NOT NULL" in profiles_ddl
     assert "ix_items_deleted_shift_activity" in compiled_indexes
     assert (
         "CREATE INDEX ix_items_deleted_shift_activity ON items (deleted_at, shift_activity_at)"

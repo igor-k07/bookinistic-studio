@@ -285,11 +285,17 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   const prices = overrides.price_presets_json ?? profile?.price_presets_json ?? [];
   const chips = overrides.defect_chips_json ?? profile?.defect_chips_json ?? [];
   const activeChips = asNames(editor.value("defect_chips_json"));
+  const visibleChips = [...new Set([...chips, ...activeChips])];
   const titleField = item.manual_locks_json.includes("title") ? "title" : "base_title";
   const title = string(editor.value(titleField) ?? (titleField === "base_title" && !Object.hasOwn(editor.pending?.fields ?? {}, "base_title") ? item.title : ""));
   const titleRules = overrides.title_rules_json ?? profile?.title_rules_json;
   const defectLabel = defectMarkerLabel(titleRules);
-  const defects = Boolean(editor.value("has_defect") || activeChips.length || editor.value("defect_notes"));
+  const pendingFields = editor.pending?.fields ?? {};
+  const defects = Object.hasOwn(pendingFields, "has_defect")
+    ? Boolean(pendingFields.has_defect)
+    : (Object.hasOwn(pendingFields, "defect_chips_json") || Object.hasOwn(pendingFields, "defect_notes"))
+      ? Boolean(activeChips.length || string(editor.value("defect_notes")).trim())
+      : Boolean(editor.value("has_defect"));
   const titleWithDefect = titleField === "base_title"
     ? applyDefectMarker(title, defects, titleRules) : title.trim();
   const breakdown = editor.value("pages_breakdown_json") as number[] | null;
@@ -558,7 +564,9 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
               <button key={price} type="button" className="secondary" onClick={() => editor.update({ price })}>{price} ₽</button>)}</div>}
             <label className="settings-check"><input type="checkbox" checked={Boolean(editor.value("dimensions_include_packaging"))}
               onChange={(event) => editor.update({ dimensions_include_packaging: event.target.checked })} />Размеры с упаковкой</label>
-            {!!chips.length && <div className="flex flex-wrap gap-2">{chips.map((chip) =>
+            <label className="settings-check"><input type="checkbox" checked={defects}
+              onChange={(event) => editor.update({ has_defect: event.target.checked })} />Есть дефект</label>
+            {!!visibleChips.length && <div className="flex flex-wrap gap-2">{visibleChips.map((chip) =>
               <button key={chip} type="button" className={activeChips.includes(chip) ? "primary" : "secondary"}
                 aria-pressed={activeChips.includes(chip)}
                 onClick={() => editor.update({ defect_chips_json: activeChips.includes(chip)

@@ -550,3 +550,115 @@ async def test_interrupted_operations_reconcile_db_and_disk(studio, db_env, monk
             )
     assert not list((settings.data_dir / "uploads").rglob("orig.jpg"))
     assert not list((settings.data_dir / "tmp_uploads").iterdir())
+
+
+async def test_patch_and_worker_defect_warning_in_annotation(studio, db_env):
+    client, settings, user_id, account_id = studio
+    _, factory, _ = db_env
+    await login(client, settings, user_id)
+    warning = "ВНИМАНИЕ! КНИГА НЕ НОВАЯ. Имеются нюансы, см. дополнительные фото."
+    async with factory() as session:
+        profile = await session.get(CategoryProfile, "BK")
+        profile.annotation_template = "{annotation_plot}\n\n{defect_warning}\n\nДоставка в плёнке."
+        profile.annotation_defect_warning = warning
+        await session.commit()
+
+    draft = await create_draft(client, account_id)
+    path = f"/api/items/{draft['id']}"
+
+    # 1. Worker writes plot + arbitrary English AI defect chips -> auto-derives has_defect=True and inserts warning
+    async with factory() as session:
+        await apply_worker_fields(
+            session,
+            draft["id"],
+            worker_fields={
+                "base_title": "Мастер и Маргарита",
+                "annotation_plot": "Классический роман.",
+                "defect_chips_json": ["worn spine", "yellowed pages"],
+            },
+        )
+    after_ai = (await client.get(path)).json()
+    assert after_ai["has_defect"] is True
+    assert after_ai["title"] == "Мастер и Маргарита (дефект)"
+    assert after_ai["annotation_final"] == f"Классический роман.\n\n{warning}\n\nДоставка в плёнке."
+    assert "worn spine" not in after_ai["annotation_final"]
+
+    # 2. Toggling has_defect=False via PATCH removes warning cleanly without double blank lines
+    cleared = await client.patch(path, json={
+        "base_version": after_ai["version"],
+        "dirty_fields": {"has_defect": False},
+    })
+    assert cleared.status_code == 200, cleared.text
+    saved = cleared.json()
+    assert saved["has_defect"] is False
+    assert saved["title"] == "Мастер и Маргарита"
+    assert saved["annotation_final"] == "Классический роман.\n\nДоставка в плёнке."
+    assert "\n\n\n" not in saved["annotation_final"]
+
+    # 3. Toggling has_defect=True via PATCH with empty chips/notes adds warning back
+    re_enabled = await client.patch(path, json={
+        "base_version": saved["version"],
+        "dirty_fields": {"has_defect": True, "defect_chips_json": [], "defect_notes": None},
+    })
+    assert re_enabled.status_code == 200, re_enabled.text
+    saved = re_enabled.json()
+    assert saved["has_defect"] is True
+    assert saved["annotation_final"] == f"Классический роман.\n\n{warning}\n\nДоставка в плёнке."
+
+    # 4. Manual lock on annotation_final preserves custom text across has_defect toggle, unlock rebuilds it
+    locked = await client.patch(path, json={
+        "base_version": saved["version"],
+        "dirty_fields": {"annotation_final": "Собственный текст"},
+    })
+    assert locked.status_code == 200, locked.text
+    saved = locked.json()
+    assert "annotation_final" in saved["manual_locks_json"]
+
+    toggled_locked = await client.patch(path, json={
+        "base_version": saved["version"],
+        "dirty_fields": {"has_defect": False},
+    })
+    assert toggled_locked.status_code == 200, toggled_locked.text
+    saved = toggled_locked.json()
+    assert saved["annotation_final"] == "Собственный текст"
+
+    unlocked = await client.patch(path, json={
+        "base_version": saved["version"],
+        "dirty_fields": {"has_defect": True},
+        "unlock_fields": ["annotation_final"],
+    })
+    assert unlocked.status_code == 200, unlocked.text
+    assert unlocked.json()["annotation_final"] == f"Классический роман.\n\n{warning}\n\nДоставка в плёнке."
+
+    # 5. Legacy Ozon annotation stays protected when toggling has_defect via PATCH
+    async with factory() as session:
+        legacy = Item(
+            category_code="BK", workflow_status="archived", base_title="Старая книга", title="Старая книга",
+            annotation_final="Исходная аннотация с Ozon",
+            field_meta_json={"annotation_plot": {"status": "yellow", "legacy_ozon_annotation": True}},
+            listings=[OzonListing(account_id=account_id, ozon_status="archived", ozon_product_id=777)],
+        )
+        session.add(legacy)
+        await session.commit()
+        legacy_id, legacy_ver = legacy.id, legacy.version
+
+    legacy_patch = await client.patch(f"/api/items/{legacy_id}", json={
+        "base_version": legacy_ver,
+        "dirty_fields": {"has_defect": True},
+    })
+    assert legacy_patch.status_code == 200, legacy_patch.text
+    assert legacy_patch.json()["title"] == "Старая книга (дефект)"
+    assert legacy_patch.json()["annotation_final"] == "Исходная аннотация с Ozon"
+
+    # 6. Per-account override of annotation_defect_warning applies during PATCH rebuild
+    override_warning = "Особое предупреждение этого кабинета."
+    async with factory() as session:
+        account = await session.get(OzonAccount, account_id)
+        account.profile_overrides_json = {"BK": {"annotation_defect_warning": override_warning}}
+        await session.commit()
+    override_patch = await client.patch(path, json={
+        "base_version": unlocked.json()["version"],
+        "dirty_fields": {"annotation_plot": "Обновлённый сюжет."},
+    })
+    assert override_patch.status_code == 200, override_patch.text
+    assert override_patch.json()["annotation_final"] == f"Обновлённый сюжет.\n\n{override_warning}\n\nДоставка в плёнке."

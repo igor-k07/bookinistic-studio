@@ -20,7 +20,7 @@ _DEFECT_SUFFIX = re.compile(r"(?:\s*\(\s*дефект\s*\))+$", re.IGNORECASE)
 _LINE_BREAK = re.compile(r"<br\s*/?>|\r\n?", re.IGNORECASE)
 _PROFILE_FIELDS = (
     "ozon_category_id", "ozon_type_id", "epoch_rules_json", "subtype_profiles_json",
-    "constants_json", "annotation_template", "template_image_url",
+    "constants_json", "annotation_template", "annotation_defect_warning", "template_image_url",
 )
 
 

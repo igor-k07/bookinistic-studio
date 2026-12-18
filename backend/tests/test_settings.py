@@ -411,3 +411,40 @@ def test_format_validation_checks_duplicate_codes_and_separator_length(client, s
     assert save(sku_shop_separator="-", sku_code="BK").status_code == 409
     assert save(sku_shop_separator="-", sku_number_separator="_", sku_code="C" * 37).status_code == 422
     assert save(sku_shop_separator="-", sku_number_separator="_", sku_code="C" * 36).is_success
+
+
+def test_category_annotation_defect_warning_api_permissions_and_compatibility(client: TestClient, settings: Settings) -> None:
+    assert login(client, settings.app_pin).is_success
+    categories = client.get(f"{URL}/categories").json()
+    books = next(row for row in categories if row["category_code"] == "BK")
+    assert books["annotation_defect_warning"] == ""
+
+    warning = "ВНИМАНИЕ! КНИГА НЕ НОВАЯ. Имеются повреждения, см. доп. фото."
+    template = "{defect_warning}\n\n{annotation_plot}\n\nУпакуем бережно."
+    payload = {k: v for k, v in books.items() if k != "category_code"}
+    payload["annotation_template"] = template
+    payload["annotation_defect_warning"] = warning
+
+    updated = client.put(f"{URL}/categories/BK", json=payload)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["annotation_defect_warning"] == warning
+    assert updated.json()["annotation_template"] == template
+
+    # Older client omitting annotation_defect_warning preserves saved value
+    legacy_payload = {k: v for k, v in payload.items() if k != "annotation_defect_warning"}
+    legacy_save = client.put(f"{URL}/categories/BK", json=legacy_payload)
+    assert legacy_save.status_code == 200, legacy_save.text
+    assert legacy_save.json()["annotation_defect_warning"] == warning
+
+    # Explicit empty string clears the warning
+    cleared = client.put(f"{URL}/categories/BK", json={**payload, "annotation_defect_warning": ""})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["annotation_defect_warning"] == ""
+
+    # Restore value and verify employee can read it but cannot modify the profile
+    assert client.put(f"{URL}/categories/BK", json=payload).status_code == 200
+    employee = client.post("/api/users", json={"name": "Сотрудник шаблонов"}).json()
+    assert login(client, settings.app_pin, employee["id"]).is_success
+    readable = next(row for row in client.get(f"{URL}/categories").json() if row["category_code"] == "BK")
+    assert readable["annotation_defect_warning"] == warning
+    assert client.put(f"{URL}/categories/BK", json={**payload, "annotation_defect_warning": "Другое"}).status_code == 403

@@ -194,6 +194,7 @@ class CategoryValues(OzonTarget):
     defect_chips_json: list[Name] = Field(default_factory=list)
     title_rules_json: JsonObject = Field(default_factory=dict)
     annotation_template: str = ""
+    annotation_defect_warning: str = ""
     annotation_use_br: bool = False
     bundle_prompt_template: str = ""
     constants_json: JsonObject = Field(default_factory=dict)

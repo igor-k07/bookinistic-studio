@@ -103,3 +103,122 @@ def test_template_url_publisher_protects_existing_products():
     listing.restore_stage = "unarchived"
     assert publisher.get_public_image_urls(item, profile, "restore_reset", listing=listing) == [profile.template_image_url]
     assert listing.last_pushed_template_cdn_url is None
+
+
+WARNING = "ВНИМАНИЕ! КНИГА НЕ НОВАЯ. Имеются определённые нюансы (повреждения), см. дополнительные фото."
+
+
+@pytest.mark.parametrize(
+    ("template", "expected_defect", "expected_clean"),
+    [
+        (
+            "{defect_warning}\n\n{annotation_plot}\n\nОтправляем в защитной упаковке.",
+            f"{WARNING}\n\nСюжет книги.\n\nОтправляем в защитной упаковке.",
+            "Сюжет книги.\n\nОтправляем в защитной упаковке.",
+        ),
+        (
+            "{annotation_plot}\n\n{defect_warning}\n\nОтправляем в защитной упаковке.",
+            f"Сюжет книги.\n\n{WARNING}\n\nОтправляем в защитной упаковке.",
+            "Сюжет книги.\n\nОтправляем в защитной упаковке.",
+        ),
+        (
+            "{annotation_plot}\n{defect_warning}\nОтправляем в защитной упаковке.",
+            f"Сюжет книги.\n{WARNING}\nОтправляем в защитной упаковке.",
+            "Сюжет книги.\nОтправляем в защитной упаковке.",
+        ),
+        (
+            "{annotation_plot}\n\nОтправляем в защитной упаковке.\n\n{defect_warning}",
+            f"Сюжет книги.\n\nОтправляем в защитной упаковке.\n\n{WARNING}",
+            "Сюжет книги.\n\nОтправляем в защитной упаковке.",
+        ),
+        (
+            "{defect_warning}\n\nОтправляем в защитной упаковке.",
+            f"Сюжет книги.\n\n{WARNING}\n\nОтправляем в защитной упаковке.",
+            "Сюжет книги.\n\nОтправляем в защитной упаковке.",
+        ),
+        (
+            "{defect_warning}",
+            f"Сюжет книги.\n\n{WARNING}",
+            "Сюжет книги.",
+        ),
+        (
+            "Начало {defect_warning} конец\n\n{annotation_plot}",
+            f"Начало {WARNING} конец\n\nСюжет книги.",
+            "Начало конец\n\nСюжет книги.",
+        ),
+    ],
+)
+def test_defect_warning_placeholder_positions_and_blank_line_normalization(
+    template: str, expected_defect: str, expected_clean: str,
+):
+    profile = CategoryProfile(
+        annotation_template=template,
+        annotation_defect_warning=f"  {WARNING}\r\n  ",
+    )
+    defective = Item(
+        annotation_plot="Сюжет книги.",
+        has_defect=True,
+        defect_chips_json=["worn spine", "foxing"],
+        defect_notes="Залом уголка",
+    )
+    clean = Item(
+        annotation_plot="Сюжет книги.",
+        has_defect=False,
+        defect_chips_json=["worn spine"],
+        defect_notes="Остаточная заметка",
+    )
+    assert build_annotation(defective, profile) == expected_defect
+    assert "worn spine" not in (build_annotation(defective, profile) or "")
+    assert "Залом уголка" not in (build_annotation(defective, profile) or "")
+    assert build_annotation(clean, profile) == expected_clean
+    assert "\n\n\n" not in (build_annotation(clean, profile) or "")
+
+
+def test_defect_warning_independent_of_chips_and_omitted_when_unconfigured_or_absent():
+    profile = CategoryProfile(
+        annotation_template="{annotation_plot}\n\n{defect_warning}\n\nПодвал.",
+        annotation_defect_warning=WARNING,
+    )
+    # Defective card without any chips or notes still gets the warning
+    no_chips = Item(annotation_plot="Сюжет.", has_defect=True, defect_chips_json=[], defect_notes=None)
+    assert build_annotation(no_chips, profile) == f"Сюжет.\n\n{WARNING}\n\nПодвал."
+
+    # Empty or whitespace-only warning text leaves no double empty paragraphs
+    for empty_warning in ("", "   \r\n  "):
+        profile.annotation_defect_warning = empty_warning
+        assert build_annotation(no_chips, profile) == "Сюжет.\n\nПодвал."
+
+    # Placeholder absent from template -> never auto-injected even when warning text is set
+    profile.annotation_defect_warning = WARNING
+    profile.annotation_template = "{annotation_plot}\n\nПодвал."
+    assert build_annotation(no_chips, profile) == "Сюжет.\n\nПодвал."
+
+    # Multi-line warning with CRLF normalizes to plain \n
+    profile.annotation_template = "{defect_warning}\r\n\r\n{annotation_plot}"
+    profile.annotation_defect_warning = "Строка 1\r\nСтрока 2"
+    assert build_annotation(no_chips, profile) == "Строка 1\nСтрока 2\n\nСюжет."
+
+
+def test_defect_warning_respects_manual_locks_and_legacy_ozon_annotation():
+    profile = CategoryProfile(
+        annotation_template="{defect_warning}\n\n{annotation_plot}",
+        annotation_defect_warning=WARNING,
+    )
+    locked_item = Item(
+        base_title="Книга",
+        annotation_plot="Сюжет.",
+        annotation_final="Ручная аннотация",
+        has_defect=True,
+    )
+    assert rebuild_item_texts(locked_item, profile, {"has_defect"}, {"annotation_final"}) == {"title"}
+    assert locked_item.annotation_final == "Ручная аннотация"
+
+    legacy_item = Item(
+        base_title="Книга",
+        annotation_plot=None,
+        annotation_final="Старая аннотация Ozon",
+        has_defect=True,
+        field_meta_json={"annotation_plot": {"legacy_ozon_annotation": True}},
+    )
+    assert rebuild_item_texts(legacy_item, profile, {"has_defect"}, set()) == {"title"}
+    assert legacy_item.annotation_final == "Старая аннотация Ozon"

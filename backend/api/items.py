@@ -46,7 +46,7 @@ from backend.services.item_patch.types import ALL_DIRECT_EDITABLE_FIELDS
 from backend.services.ozon_sync.batches import active_ozon_items
 from backend.services.recognition import RecognitionMode, lookup_code
 from backend.services.sku import SkuAccountNotFoundError, SkuInvalidStateError, transfer_draft_to_account
-from backend.services.templates import build_title
+from backend.services.templates import build_title, effective_text_profile
 from backend.services.worker import cancel_active_item_jobs, enqueue_job
 from backend.services.worker.queue import invalidate_recognition
 
@@ -448,7 +448,9 @@ async def clone_item(item_id: UUID, body: CloneRequest, session: DbSession, user
     if {"base_title", "title"}.intersection(fields):
         # PATCH will build the displayed title from the new item's defects.
         fields.pop("title", None)
-        fields["base_title"] = source.base_title or build_title(source.title, False, profile)
+        fields["base_title"] = source.base_title or build_title(
+            source.title, False, effective_text_profile(profile, account) or profile,
+        )
     if "extra_attributes_json" in fields:
         # Imported attributes may contain the Ozon ISBN and barcode in addition to the local BookDetails.
         fields["extra_attributes_json"] = {

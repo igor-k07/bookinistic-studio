@@ -310,6 +310,8 @@ async def update_category(
     accounts = list(await session.scalars(select(OzonAccount).order_by(OzonAccount.id)))
     before = {account.id: resolve_prefixes(account, profiles) for account in accounts}
     values = body.model_dump()
+    if "annotation_defect_warning" not in body.model_fields_set:
+        values["annotation_defect_warning"] = profile.annotation_defect_warning
     if "field_rules_by_pair" not in body.epoch_rules_json.model_fields_set:
         # Older clients send ranges and default without the per-pair settings.
         values["epoch_rules_json"]["field_rules_by_pair"] = (profile.epoch_rules_json or {}).get(

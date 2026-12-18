@@ -3,16 +3,35 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 
-from backend.db.models import CategoryProfile, Item
+from backend.db.models import CategoryProfile, Item, OzonAccount
 from backend.db.search.text import normalize_search_text
 from backend.services.dictionary_choices import remember_manual_choices
 
 _DEFAULT_DEFECT_SUFFIX = "(дефект)"
 _TITLE_INPUTS = {"base_title", "has_defect", "defect_chips_json", "defect_notes", "category_code"}
 _ANNOTATION_INPUTS = _TITLE_INPUTS | {"title", "annotation_plot"}
+_TEXT_PROFILE_FIELDS = ("title_rules_json", "annotation_template", "annotation_defect_warning")
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}")
+_BLANK_LINE_RUN = re.compile(r"\n(?:[ \t]*\n){2,}")
+_ONLY_DEFECT_WARNING_LINE = re.compile(r"^[ \t]*\{defect_warning\}(?:[ \t]+\{defect_warning\})*[ \t]*$")
+_INLINE_DEFECT_WARNING = re.compile(r"([ \t]*)\{defect_warning\}([ \t]*)")
+
+
+def effective_text_profile(
+    profile: CategoryProfile | None, account: OzonAccount | None,
+) -> CategoryProfile | None:
+    """Apply per-account text/template overrides over a CategoryProfile when present."""
+    if profile is None or account is None or not isinstance(account.profile_overrides_json, Mapping):
+        return profile
+    override = account.profile_overrides_json.get(profile.category_code)
+    if not isinstance(override, Mapping) or not any(field in override for field in _TEXT_PROFILE_FIELDS):
+        return profile
+    return CategoryProfile(
+        category_code=profile.category_code,
+        **{field: override.get(field, getattr(profile, field)) for field in _TEXT_PROFILE_FIELDS},
+    )
 
 
 def build_title(base_title: str | None, has_defect: bool, profile: CategoryProfile) -> str | None:
@@ -44,6 +63,30 @@ def ozon_title(item: Item) -> str:
     return (item.title or item.base_title or "").strip()
 
 
+def _normalize_annotation_newlines(text: str) -> str:
+    lines = [line.rstrip(" \t") for line in text.split("\n")]
+    normalized = "\n".join("" if not line.strip() else line for line in lines)
+    return _BLANK_LINE_RUN.sub("\n\n", normalized).strip()
+
+
+def _strip_empty_defect_warning(template: str) -> str:
+    if "{defect_warning}" not in template:
+        return template
+    lines: list[str] = []
+    for line in template.split("\n"):
+        if _ONLY_DEFECT_WARNING_LINE.fullmatch(line):
+            continue
+        if "{defect_warning}" in line:
+            line = _INLINE_DEFECT_WARNING.sub(
+                lambda match: " " if match.group(1) and match.group(2) else "",
+                line,
+            ).strip(" \t")
+            if not line:
+                continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _base_annotation(item: Item, profile: CategoryProfile) -> str | None:
     def clean(value: str | None) -> str:
         return (value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
@@ -51,6 +94,7 @@ def _base_annotation(item: Item, profile: CategoryProfile) -> str | None:
     plot = clean(item.annotation_plot)
     chips = ", ".join(chip.strip() for chip in (item.defect_chips_json or []) if chip.strip())
     notes = clean(item.defect_notes)
+    defect_warning = clean(getattr(profile, "annotation_defect_warning", None)) if item.has_defect else ""
     values = {
         "annotation_plot": plot,
         "title": clean(item.title),
@@ -58,9 +102,13 @@ def _base_annotation(item: Item, profile: CategoryProfile) -> str | None:
         "defect_chips": chips,
         "defect_notes": notes,
         "defects": "\n".join(filter(None, (chips, notes))),
+        "defect_warning": defect_warning,
     }
     template = clean(profile.annotation_template)
-    rendered = clean(_PLACEHOLDER.sub(lambda match: values.get(match[1], match[0]), template))
+    effective_template = template if defect_warning else _strip_empty_defect_warning(template)
+    rendered = _normalize_annotation_newlines(
+        _PLACEHOLDER.sub(lambda match: values.get(match[1], match[0]), effective_template)
+    )
     base = rendered if "{annotation_plot}" in template else "\n\n".join(filter(None, (plot, rendered)))
     return base or None
 
