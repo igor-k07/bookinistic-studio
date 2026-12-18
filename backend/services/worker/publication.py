@@ -2,6 +2,7 @@
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.db.models import utcnow
 from backend.services.ozon_sync.batches import active_ozon_items
 from backend.services.upload_payload import PublicationError
 from backend.services.upload_restore import publish
@@ -39,4 +40,5 @@ async def queue_publications(session: AsyncSession, account: int, ids: list[str]
             session, job_type=job_type, item_id=key, account_id=account,
             triggered_by_user_id=user, payload={"batch": action == "batch"},
         ))
+        card.item.shift_activity_at = utcnow()
     return jobs

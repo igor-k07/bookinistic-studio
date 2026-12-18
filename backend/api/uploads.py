@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.api.auth import CurrentUser, DbSession
 from backend.api.items import AccountId, ItemResponse, RESTORE_REVIEW_FIELDS, _get_item, _item_response
 from backend.api.jobs import BackgroundJobResponse
-from backend.db.models import Item, OzonListing
+from backend.db.models import Item, OzonListing, utcnow
 from backend.services.item_patch import patch_item
 from backend.services.item_patch.storage import _read_current_field_value
 from backend.services.item_patch.types import ALL_DIRECT_EDITABLE_FIELDS, BOOK_DETAILS_EDITABLE_FIELDS
@@ -71,6 +71,9 @@ async def review_archive(item_id: UUID, account_id: Annotated[AccountId, Query()
     item.review_confirmed = False
     item.workflow_status = "review"
     item.version += 1
+    now = utcnow()
+    item.updated_at = now
+    item.shift_activity_at = now
     await session.commit()
     return _item_response(item)
 
@@ -85,8 +88,10 @@ async def fallback(item_id: UUID, account_id: Annotated[AccountId, Query()],
         return _item_response(await _get_item(session, error["fallback_item_id"]))
     if not error.get("fallback") or not item.field_meta_json.get("restoration"):
         raise HTTPException(409, "Нет подтверждённого отказа Ozon по артикулу или категории.")
+    now = utcnow()
     draft = Item(category_code=item.category_code, created_by=user.id, field_meta_json={"cloned_from": item.id},
-                 listings=[OzonListing(account_id=account_id)], book_details=None, isbns=[], photos=[])
+                 listings=[OzonListing(account_id=account_id)], book_details=None, isbns=[], photos=[],
+                 shift_activity_at=now, created_at=now, updated_at=now)
     session.add(draft)
     await session.flush()
     copy_fields = ALL_DIRECT_EDITABLE_FIELDS - {
@@ -112,5 +117,6 @@ async def fallback(item_id: UUID, account_id: Annotated[AccountId, Query()],
     if "observed_price" in error:
         listing.last_error_json["observed_price"] = error["observed_price"]
     item.field_meta_json = {k: v for k, v in item.field_meta_json.items() if k != "restoration"}
+    item.shift_activity_at = now
     await session.commit()
     return _item_response(await _get_item(session, draft.id))

@@ -2,14 +2,16 @@
 
 import asyncio
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta, timezone
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
 
+import backend.api.items as items_api
 from backend.config import PROJECT_ROOT
-from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonListing, utcnow
+from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonCategoryAttribute, OzonListing, utcnow
 from backend.services.ozon_sync import CatalogProduct, CatalogSyncResult, batches
 from backend.services.worker import JobExecutionContext
 from backend.tests.factories import create_item_with_listing
@@ -346,3 +348,371 @@ async def test_category_switch_clears_previous_pair_override_and_keeps_explicit_
     books = await edit(client, disks, category_code="BK")
     assert books["extra_attributes_json"] == {"9236": "Печатная книга"}
     assert "extra_attributes_json.subtype" not in books["manual_locks_json"]
+
+
+async def test_shift_today_excludes_ozon_import_and_resync_and_preserves_order(studio, db_env):
+    client, settings, user_id, account_id = studio
+    await login(client, settings, user_id)
+    factory = db_env[1]
+    context = JobExecutionContext(
+        job_id=1, job_type="ozon_catalog_sync", item_id=None, account_id=account_id,
+        triggered_by_user_id=user_id, payload={}, attempts=1, session_factory=factory,
+        settings=settings, is_cancelled=lambda: asyncio.sleep(0, result=False),
+    )
+    async with factory() as session:
+        profile = await session.get(CategoryProfile, "BK")
+
+    async def sync_products(*products: CatalogProduct) -> CatalogSyncResult:
+        outcome = CatalogSyncResult()
+        await batches.save_products(context, list(products), {"BK": profile}, {}, {}, outcome)
+        return outcome
+
+    def ozon_product(product_id: int, offer_id: str, title: str, *, archived: bool = False, images: list[str] | None = None):
+        pics = images if images is not None else ["https://ir.ozone.ru/a.jpg", "https://ir.ozone.ru/b.jpg"]
+        return CatalogProduct(
+            product_id=product_id,
+            listed={"product_id": product_id, "offer_id": offer_id, "archived": archived},
+            info={
+                "id": product_id, "offer_id": offer_id, "name": title, "is_archived": archived,
+                "price": "504.00", "currency_code": "RUB",
+                "primary_image": pics[:1], "images": pics[1:],
+            },
+            details={"id": product_id, "offer_id": offer_id, "name": title, "attributes": []},
+        )
+
+    # 1. Initial import of active, needs-photos, and archived Ozon cards
+    first = await sync_products(
+        ozon_product(9001, "IMP001", "Импорт активная"),
+        ozon_product(9002, "IMP002", "Импорт без фото", images=["https://ir.ozone.ru/only-template.jpg"]),
+        ozon_product(9003, "IMP003", "Импорт архив", archived=True),
+    )
+    assert first.added == 3
+
+    today = await client.get("/api/items", params={"account_id": account_id, "shift_filter": "today"})
+    assert today.is_success, today.text
+    assert today.json() == []
+
+    # Imported cards are still visible in Catalog and in the Photos tab
+    catalog = await client.get("/api/catalog", params={"account_id": account_id})
+    assert catalog.is_success and len(catalog.json()) == 3
+    photos_tab = await client.get("/api/items", params={"account_id": account_id, "shift_filter": "photos"})
+    assert photos_tab.is_success and [row["title"] for row in photos_tab.json()] == ["Импорт без фото"]
+
+    # 2. Repeated Ozon sync updates workflow_status & updated_at on imported card -> still not in Today
+    resync = await sync_products(
+        ozon_product(9002, "IMP002", "Импорт без фото", images=["https://ir.ozone.ru/only-template.jpg", "https://ir.ozone.ru/live.jpg"]),
+    )
+    assert resync.refreshed == 1
+    today_after_resync = await client.get("/api/items", params={"account_id": account_id, "shift_filter": "today"})
+    assert today_after_resync.is_success and today_after_resync.json() == []
+
+    # 3. Card worked on 2 days ago and refreshed by Ozon sync today keeps its old shift_activity_at
+    app_tz = ZoneInfo(settings.app_timezone)
+    shift_start = datetime.combine(
+        items_api.utcnow().astimezone(app_tz).date(), time.min, app_tz,
+    ).astimezone(UTC)
+    yesterday_t = shift_start - timedelta(days=2)
+    async with factory.begin() as session:
+        old_item = await create_item_with_listing(
+            session, account_id=account_id, title="Позавчерашняя", workflow_status="ozon_needs_photos",
+            ozon_product_id=9004, offer_id="TSBK00010", ozon_status="active", commit=False,
+        )
+        old_item.shift_activity_at = yesterday_t
+        old_item.updated_at = yesterday_t
+        old_id = old_item.id
+
+    resync_old = await sync_products(
+        ozon_product(9004, "TSBK00010", "Позавчерашняя", images=["https://ir.ozone.ru/t.jpg", "https://ir.ozone.ru/live2.jpg"]),
+    )
+    assert resync_old.refreshed == 1
+    old_view = (await client.get(f"/api/items/{old_id}")).json()
+    assert old_view["workflow_status"] == "ready"
+    assert (await client.get("/api/items", params={"account_id": account_id, "shift_filter": "today"})).json() == []
+
+    # 4. Ordering in Today uses shift_activity_at DESC even if Ozon sync bumps updated_at on an older card
+    #    Anchor both timestamps to today's local shift start so the check never crosses midnight.
+    t_first = shift_start
+    t_second = shift_start + timedelta(seconds=1)
+    async with factory.begin() as session:
+        card_a = await create_item_with_listing(
+            session, account_id=account_id, title="Сделана раньше", workflow_status="ozon_needs_photos",
+            ozon_product_id=9005, offer_id="TSBK00011", ozon_status="active", commit=False,
+        )
+        card_a.shift_activity_at = t_first
+        card_a.updated_at = t_first
+        card_b = await create_item_with_listing(
+            session, account_id=account_id, title="Сделана позже", workflow_status="draft",
+            ozon_status="draft", commit=False,
+        )
+        card_b.shift_activity_at = t_second
+        card_b.updated_at = t_second
+        card_a_id, card_b_id = card_a.id, card_b.id
+
+    await sync_products(
+        ozon_product(9005, "TSBK00011", "Сделана раньше", images=["https://ir.ozone.ru/t.jpg", "https://ir.ozone.ru/live3.jpg"]),
+    )
+    card_a_view = (await client.get(f"/api/items/{card_a_id}")).json()
+    assert card_a_view["workflow_status"] == "ready"
+    assert datetime.fromisoformat(card_a_view["shift_activity_at"]) == t_first
+    ordered = (await client.get("/api/items", params={"account_id": account_id, "shift_filter": "today"})).json()
+    assert [row["id"] for row in ordered] == [card_b_id, card_a_id]
+
+    # 5. Account isolation in Today
+    async with factory.begin() as session:
+        other = OzonAccount(
+            code="MN", name="Другой магазин", is_test=False,
+            client_id_env="OZON_MAIN_CLIENT_ID", api_key_env="OZON_MAIN_API_KEY",
+        )
+        session.add(other)
+        await session.flush()
+        other_id = other.id
+    other_draft = await create_draft(client, other_id)
+    assert [row["id"] for row in (await client.get("/api/items", params={"account_id": account_id, "shift_filter": "today"})).json()] == [card_b_id, card_a_id]
+    assert [row["id"] for row in (await client.get("/api/items", params={"account_id": other_id, "shift_filter": "today"})).json()] == [other_draft["id"]]
+
+
+async def test_shift_today_respects_local_midnight_boundary(studio, db_env, monkeypatch):
+    """At 00:07 Europe/Moscow, activity before local midnight belongs to yesterday even when UTC date is still Dec 17."""
+    client, settings, user_id, account_id = studio
+    await login(client, settings, user_id)
+    factory = db_env[1]
+
+    moscow_tz = ZoneInfo("Europe/Moscow")
+    monkeypatch.setattr(settings, "app_timezone", "Europe/Moscow")
+    fixed_now_moscow = datetime(2026, 12, 18, 0, 7, 0, tzinfo=moscow_tz)
+    fixed_now_utc = fixed_now_moscow.astimezone(UTC)  # 2026-12-17 21:07:00 UTC
+    monkeypatch.setattr(items_api, "utcnow", lambda: fixed_now_utc)
+
+    t_ten_min_ago = (fixed_now_moscow - timedelta(minutes=10)).astimezone(UTC)  # 23:57 yesterday (MSK)
+    t_one_sec_before = datetime(2026, 12, 17, 23, 59, 59, tzinfo=moscow_tz).astimezone(UTC)
+    t_exact_midnight = datetime(2026, 12, 18, 0, 0, 0, tzinfo=moscow_tz).astimezone(UTC)
+    t_five_min_ago = (fixed_now_moscow - timedelta(minutes=5)).astimezone(UTC)  # 00:02 today (MSK)
+
+    async with factory.begin() as session:
+        before_10m = await create_item_with_listing(
+            session, account_id=account_id, title="Вчера 23:57", workflow_status="ozon_needs_photos",
+            ozon_product_id=9101, offer_id="TSBK09101", ozon_status="active", commit=False,
+        )
+        before_10m.shift_activity_at = t_ten_min_ago
+        before_10m.updated_at = t_ten_min_ago
+
+        before_1s = await create_item_with_listing(
+            session, account_id=account_id, title="Вчера 23:59:59", workflow_status="draft",
+            ozon_status="draft", commit=False,
+        )
+        before_1s.shift_activity_at = t_one_sec_before
+        before_1s.updated_at = t_one_sec_before
+
+        at_midnight = await create_item_with_listing(
+            session, account_id=account_id, title="Сегодня 00:00:00", workflow_status="draft",
+            ozon_status="draft", commit=False,
+        )
+        at_midnight.shift_activity_at = t_exact_midnight
+        at_midnight.updated_at = t_exact_midnight
+
+        after_midnight = await create_item_with_listing(
+            session, account_id=account_id, title="Сегодня 00:02:00", workflow_status="draft",
+            ozon_status="draft", commit=False,
+        )
+        after_midnight.shift_activity_at = t_five_min_ago
+        after_midnight.updated_at = t_five_min_ago
+
+        before_10m_id = before_10m.id
+        before_1s_id = before_1s.id
+        at_midnight_id = at_midnight.id
+        after_midnight_id = after_midnight.id
+
+    # Technical Ozon sync on the 23:57 card after midnight must not pull it into Today
+    async with factory() as session:
+        profile = await session.get(CategoryProfile, "BK")
+    context = JobExecutionContext(
+        job_id=2, job_type="ozon_catalog_sync", item_id=None, account_id=account_id,
+        triggered_by_user_id=user_id, payload={}, attempts=1, session_factory=factory,
+        settings=settings, is_cancelled=lambda: asyncio.sleep(0, result=False),
+    )
+    outcome = CatalogSyncResult()
+    await batches.save_products(
+        context,
+        [CatalogProduct(
+            product_id=9101,
+            listed={"product_id": 9101, "offer_id": "TSBK09101", "archived": False},
+            info={
+                "id": 9101, "offer_id": "TSBK09101", "name": "Вчера 23:57", "is_archived": False,
+                "price": "504.00", "currency_code": "RUB",
+                "primary_image": ["https://ir.ozone.ru/a.jpg"], "images": ["https://ir.ozone.ru/b.jpg"],
+            },
+            details={"id": 9101, "offer_id": "TSBK09101", "name": "Вчера 23:57", "attributes": []},
+        )],
+        {"BK": profile}, {}, {}, outcome,
+    )
+    assert outcome.refreshed == 1
+
+    # Default Today (since omitted -> 2026-12-18 00:00:00+03:00): only >= midnight, sorted DESC
+    default_today = await client.get("/api/items", params={"account_id": account_id, "shift_filter": "today"})
+    assert default_today.is_success, default_today.text
+    assert [row["id"] for row in default_today.json()] == [after_midnight_id, at_midnight_id]
+
+    # Explicit `since` before 23:57 includes all four in shift_activity_at DESC order
+    earlier_since = datetime(2026, 12, 17, 23, 55, 0, tzinfo=moscow_tz).isoformat()
+    expanded = await client.get(
+        "/api/items",
+        params={"account_id": account_id, "shift_filter": "today", "since": earlier_since},
+    )
+    assert expanded.is_success, expanded.text
+    assert [row["id"] for row in expanded.json()] == [
+        after_midnight_id, at_midnight_id, before_1s_id, before_10m_id,
+    ]
+
+
+async def test_shift_today_tracks_all_employee_activities_and_since_timezone(studio, db_env):
+    client, settings, user_id, account_id = studio
+    await login(client, settings, user_id)
+    factory = db_env[1]
+    past = utcnow() - timedelta(days=3)
+
+    async def today_ids(**params) -> set[str]:
+        response = await client.get("/api/items", params={"account_id": account_id, "shift_filter": "today", **params})
+        assert response.is_success, response.text
+        return {row["id"] for row in response.json()}
+
+    # Seed imported active, two imported archived, old draft for recognize, old draft for upload, old trashed item
+    async with factory.begin() as session:
+        imp_active = await create_item_with_listing(
+            session, account_id=account_id, title="Импорт активная", workflow_status="ready",
+            ozon_product_id=8001, offer_id="IMP8001", ozon_status="active", commit=False,
+        )
+        imp_viewed = await create_item_with_listing(
+            session, account_id=account_id, title="Импорт только просмотр", workflow_status="ready",
+            ozon_product_id=8004, offer_id="IMP8004", ozon_status="active", commit=False,
+        )
+        session.add(OzonCategoryAttribute(
+            ozon_category_id=200001485, ozon_type_id=971445087, attribute_id=4180,
+            name="Название", attr_type="String", is_required=True,
+        ))
+        imp_arch_review = await create_item_with_listing(
+            session, account_id=account_id, title="Импорт архив 1", workflow_status="archived",
+            ozon_product_id=8002, offer_id="IMP8002", ozon_status="archived", commit=False,
+        )
+        imp_arch_prepare = await create_item_with_listing(
+            session, account_id=account_id, title="Импорт архив 2", workflow_status="archived",
+            ozon_product_id=8003, offer_id="IMP8003", ozon_status="archived", commit=False,
+        )
+        old_recognize = await create_item_with_listing(
+            session, account_id=account_id, title="Старый черновик ИИ", workflow_status="draft",
+            ozon_status="draft", commit=False,
+        )
+        old_recognize.shift_activity_at = past
+        old_recognize.updated_at = past
+
+        old_upload = await create_item_with_listing(
+            session, account_id=account_id, title="Старый черновик выгрузки", workflow_status="review",
+            ozon_status="draft", commit=False,
+        )
+        old_upload.shift_activity_at = past
+        old_upload.updated_at = past
+
+        old_trashed = await create_item_with_listing(
+            session, account_id=account_id, title="Старая в корзине", workflow_status="draft",
+            ozon_status="draft", commit=False,
+        )
+        old_trashed.deleted_at = past
+        old_trashed.shift_activity_at = past
+        old_trashed.updated_at = past
+
+        imp_active_id = imp_active.id
+        imp_viewed_id = imp_viewed.id
+        imp_arch_review_id = imp_arch_review.id
+        imp_arch_prepare_id = imp_arch_prepare.id
+        old_recognize_id = old_recognize.id
+        old_upload_id = old_upload.id
+        old_trashed_id = old_trashed.id
+
+    # Initially nothing in Today; auto-resolve on opening an imported card does not pull it into Today
+    assert await today_ids() == set()
+    res_resp = await client.post(
+        f"/api/dictionaries/{imp_viewed_id}/resolve", params={"account_id": account_id},
+    )
+    assert res_resp.status_code == 200, res_resp.text
+    assert (await client.get(f"/api/items/{imp_viewed_id}")).json()["shift_activity_at"] is None
+    assert await today_ids() == set()
+
+    # 1. Create draft
+    created = await create_draft(client, account_id)
+    assert created["shift_activity_at"] is not None
+    expected = {created["id"]}
+    assert await today_ids() == expected
+
+    # 2. Clone draft (even with empty copy_fields)
+    clone_resp = await client.post(
+        f"/api/items/{created['id']}/clone", json={"account_id": account_id, "copy_fields": []},
+    )
+    assert clone_resp.status_code == 201, clone_resp.text
+    cloned = clone_resp.json()
+    expected.add(cloned["id"])
+    assert await today_ids() == expected
+
+    # 3. PATCH edit on an imported active card pulls it into Today
+    imp_view = (await client.get(f"/api/items/{imp_active_id}")).json()
+    assert imp_view["shift_activity_at"] is None
+    patched = await edit(client, imp_view, title="Импорт активная (уточнена)")
+    assert patched["shift_activity_at"] is not None
+    expected.add(imp_active_id)
+    assert await today_ids() == expected
+
+    # 4. Recognition start on an old draft pulls it into Today
+    rec_resp = await client.post(
+        f"/api/items/{old_recognize_id}/recognize",
+        params={"expected_account_id": account_id, "mode": "annotation"},
+    )
+    assert rec_resp.status_code == 202, rec_resp.text
+    expected.add(old_recognize_id)
+    assert await today_ids() == expected
+
+    # 5. Enqueue upload on an old card pulls it into Today
+    up_resp = await client.post(
+        "/api/uploads", json={"account_id": account_id, "item_ids": [old_upload_id], "action": "upload"},
+    )
+    assert up_resp.status_code == 202, up_resp.text
+    expected.add(old_upload_id)
+    assert await today_ids() == expected
+
+    # 6. Direct archive review (/api/uploads/{id}/review) pulls archived card into Today
+    rev_resp = await client.post(f"/api/uploads/{imp_arch_review_id}/review", params={"account_id": account_id})
+    assert rev_resp.status_code == 200, rev_resp.text
+    expected.add(imp_arch_review_id)
+    assert await today_ids() == expected
+
+    # 7. prepare-restore moves draft into archived target (target enters Today, absorbed draft enters Trash)
+    prep_source = await edit(client, await create_draft(client, account_id), price=304)
+    prep_resp = await client.post(
+        f"/api/items/{prep_source['id']}/prepare-restore",
+        json={"account_id": account_id, "target_item_id": imp_arch_prepare_id, "base_version": prep_source["version"]},
+    )
+    assert prep_resp.status_code == 200, prep_resp.text
+    expected.add(imp_arch_prepare_id)
+    assert await today_ids() == expected
+
+    # 8. Restore from Trash pulls restored card into Today
+    rest_resp = await client.post(f"/api/items/{old_trashed_id}/restore-deleted", params={"account_id": account_id})
+    assert rest_resp.status_code == 200, rest_resp.text
+    expected.add(old_trashed_id)
+    assert await today_ids() == expected
+
+    # 9. `since` validation and timezone handling
+    naive_resp = await client.get(
+        "/api/items", params={"account_id": account_id, "shift_filter": "today", "since": "2026-12-18T00:00:00"},
+    )
+    assert naive_resp.status_code == 422
+
+    # Pin two known UTC timestamps and query with a non-UTC offset (+03:00)
+    boundary_utc = utcnow() - timedelta(hours=1)
+    async with factory.begin() as session:
+        earlier = await session.get(Item, created["id"])
+        later = await session.get(Item, cloned["id"])
+        earlier.shift_activity_at = boundary_utc - timedelta(minutes=1)
+        later.shift_activity_at = boundary_utc + timedelta(minutes=1)
+    tz_plus3 = timezone(timedelta(hours=3))
+    since_plus3 = boundary_utc.astimezone(tz_plus3).isoformat()
+    filtered = await today_ids(since=since_plus3)
+    assert cloned["id"] in filtered
+    assert created["id"] not in filtered

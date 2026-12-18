@@ -117,6 +117,11 @@ class Item(Base):
             "workflow_status",
             "created_at",
         ),
+        Index(
+            "ix_items_deleted_shift_activity",
+            "deleted_at",
+            "shift_activity_at",
+        ),
         Index("ix_items_hall_external_id", "hall_external_id"),
         Index("ix_items_category_code", "category_code"),
     )
@@ -244,6 +249,10 @@ class Item(Base):
         nullable=True,
     )
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    shift_activity_at: Mapped[datetime | None] = mapped_column(
+        UTCDateTime(),
+        nullable=True,
+    )
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(),
         nullable=False,

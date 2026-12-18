@@ -263,7 +263,9 @@ async def _update_photo_state(
         )
 
     item.version += 1
-    item.updated_at = utcnow()
+    now = utcnow()
+    item.updated_at = now
+    item.shift_activity_at = now
 
 
 async def ingest_photo(
@@ -366,10 +368,12 @@ async def move_photo(
         profile = await session.get(CategoryProfile, source.category_code)
         if account is None or profile is None:
             raise PhotoConflictError("Не удалось определить кабинет или категорию новой карточки")
+        now = utcnow()
         target = Item(
             id=target_item_id, category_code=source.category_code,
             created_by=create_for_user, photos=[], book_details=None, isbns=[],
             listings=[OzonListing(account_id=account.id, ozon_status="draft")],
+            shift_activity_at=now, created_at=now, updated_at=now,
         )
         session.add(target)
         await session.flush()
@@ -416,7 +420,9 @@ async def set_cover_photo(
         for entry in item.photos:
             entry.is_cover = entry.id == photo.id
         item.version += 1
-        item.updated_at = utcnow()
+        now = utcnow()
+        item.updated_at = now
+        item.shift_activity_at = now
     await session.commit()
     return photo
 

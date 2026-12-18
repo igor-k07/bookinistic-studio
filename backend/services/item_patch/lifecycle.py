@@ -88,6 +88,7 @@ async def restore_deleted_item(
     now = utcnow()
     item.deleted_at = None
     item.updated_at = now
+    item.shift_activity_at = now
     item.version += 1
     item.search_text = compose_item_search_text(
         item,

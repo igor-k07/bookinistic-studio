@@ -1875,6 +1875,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Shift Activity At */
+            shift_activity_at?: string | null;
             /** Deleted At */
             deleted_at: string | null;
             /** Workflow Status */
@@ -1992,6 +1994,8 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Shift Activity At */
+            shift_activity_at?: string | null;
             /** Deleted At */
             deleted_at: string | null;
             /** Workflow Status */

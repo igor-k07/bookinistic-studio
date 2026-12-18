@@ -7,7 +7,7 @@ from asyncio import sleep
 from decimal import Decimal, InvalidOperation
 from time import monotonic
 
-from backend.db.models import CategoryProfile
+from backend.db.models import CategoryProfile, utcnow
 from backend.services.dictionaries import ReviewConflict
 from backend.services.media import TemplateUrlPublisher
 from backend.services.ozon_client import OzonClient, OzonError, OzonHTTPError
@@ -114,6 +114,7 @@ async def submit(ctx: JobExecutionContext, client: OzonClient, card: Card, paylo
     async with transaction(ctx) as (_, current):
         current.listing.last_task_id = task_id
         current.item.workflow_status = "ozon_processing"
+        current.item.shift_activity_at = utcnow()
         current.listing.ozon_status = "processing"
         if restoring:
             current.listing.restore_stage = "attributes_submitted"

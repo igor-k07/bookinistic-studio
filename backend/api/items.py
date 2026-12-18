@@ -204,6 +204,7 @@ class ItemResponse(ItemFields):
     created_by: int | None
     created_at: datetime
     updated_at: datetime
+    shift_activity_at: datetime | None = None
     deleted_at: datetime | None
     workflow_status: str
     publishing: bool = False
@@ -300,9 +301,11 @@ async def create_item(body: ItemCreate, session: DbSession, user: CurrentUser) -
     if profile is None:
         raise HTTPException(422, "Категория не найдена")
 
+    now = utcnow()
     item = Item(
         id=draft_id, category_code=body.category_code, created_by=user_id, book_details=None, photos=[],
         listings=[OzonListing(account_id=body.account_id, ozon_status="draft")],
+        shift_activity_at=now, created_at=now, updated_at=now,
     )
     session.add(item)
     try:
@@ -346,8 +349,12 @@ async def list_items(
         if since is None:
             timezone = ZoneInfo(request.app.state.settings.app_timezone)
             since = datetime.combine(utcnow().astimezone(timezone).date(), time.min, timezone)
-        stmt = stmt.where(Item.updated_at >= since)
-    stmt = stmt.order_by(Item.updated_at.desc(), Item.id).limit(limit).offset(offset)
+        stmt = stmt.where(Item.shift_activity_at.is_not(None), Item.shift_activity_at >= since)
+    if shift_filter == "today":
+        stmt = stmt.order_by(Item.shift_activity_at.desc(), Item.id)
+    else:
+        stmt = stmt.order_by(Item.updated_at.desc(), Item.id)
+    stmt = stmt.limit(limit).offset(offset)
     items = list(await session.scalars(stmt))
     active = await active_ozon_items(session, {item.id for item in items})
     return [_item_response(item, publishing=item.id in active) for item in items]
@@ -427,10 +434,12 @@ async def clone_item(item_id: UUID, body: CloneRequest, session: DbSession, user
                 raise HTTPException(409, "Идентификатор черновика уже используется")
             return _item_response(existing)
 
+    now = utcnow()
     item = Item(
         id=draft_id, category_code=source.category_code, created_by=user.id, book_details=None, photos=[], isbns=[],
         listings=[OzonListing(account_id=body.account_id, ozon_status="draft")],
         field_meta_json={"cloned_from": source.id},
+        shift_activity_at=now, created_at=now, updated_at=now,
     )
     session.add(item)
     await session.flush()
@@ -517,6 +526,9 @@ async def prepare_restore(item_id: UUID, body: PrepareRestoreRequest, session: D
     target.field_meta_json = meta
     target.workflow_status = "review"
     target.review_confirmed = False
+    now = utcnow()
+    target.updated_at = now
+    target.shift_activity_at = now
     source = await soft_delete_item(session, source_id, commit=False)
     source.field_meta_json = {**source.field_meta_json, "restore_target_id": target_id}
     await session.commit()
@@ -608,7 +620,9 @@ async def recognize_item(
     )
     item.workflow_status = "recognizing"
     item.version += 1
-    item.updated_at = utcnow()
+    now = utcnow()
+    item.updated_at = now
+    item.shift_activity_at = now
     await session.commit()
     worker = getattr(request.app.state, "worker", None)
     if worker is not None:

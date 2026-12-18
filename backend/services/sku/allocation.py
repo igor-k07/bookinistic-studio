@@ -417,6 +417,7 @@ async def assign_sku_to_listing(
             target_listing.updated_at = now
 
         item.updated_at = now
+        item.shift_activity_at = now
         await _refresh_item_search_text(session, item)
 
         await session.flush()
@@ -505,8 +506,11 @@ async def transfer_draft_to_account(
                     user_id=user_id if user_id is not None else item.created_by,
                     allocation_reason="new",
                 )
+                now = utcnow()
                 listing.offer_id = alloc.offer_id
-                listing.updated_at = utcnow()
+                listing.updated_at = now
+                item.updated_at = now
+                item.shift_activity_at = now
                 new_off = alloc.offer_id
                 await _refresh_item_search_text(session, item)
                 await session.flush()
@@ -573,6 +577,7 @@ async def transfer_draft_to_account(
         reevaluate_item_soft_validations(item, profile, target_account)
 
         item.updated_at = now
+        item.shift_activity_at = now
         item.version += 1
         await _refresh_item_search_text(session, item)
 

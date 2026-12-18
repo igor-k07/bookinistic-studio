@@ -438,7 +438,9 @@ async def patch_item(
         sku_history_entries=sku_hist,
     )
     item.version = next_version
-    item.updated_at = utcnow()
+    now = utcnow()
+    item.updated_at = now
+    item.shift_activity_at = now
 
     await session.flush()
     if commit:
@@ -754,7 +756,9 @@ async def apply_worker_fields(
         sku_history_entries=sku_hist,
     )
     item.version = next_version
-    item.updated_at = utcnow()
+    now = utcnow()
+    item.updated_at = now
+    item.shift_activity_at = now
 
     await session.flush()
     if commit:

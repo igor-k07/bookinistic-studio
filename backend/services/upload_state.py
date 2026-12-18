@@ -129,7 +129,9 @@ async def finish(ctx: JobExecutionContext, state: dict, info: dict, warning: str
         listing.ozon_product_id = info["id"]
         listing.ozon_category_id, listing.ozon_type_id = state["pair"]
         listing.ozon_status, listing.restore_stage = "active", "none"
-        listing.synced_at = utcnow()
+        now = utcnow()
+        listing.synced_at = now
+        item.shift_activity_at = now
         listing.last_error_json = {k: v for k, v in listing.last_error_json.items() if k in {"price_quarantine", "observed_price", "reset_old_urls"}}
         if warning:
             listing.last_error_json["warning"] = warning
@@ -221,6 +223,7 @@ async def fail(ctx: JobExecutionContext, error: PublicationError) -> str:
             state = {k: v for k, v in state.items() if k == "previous_urls"}
             listing.last_task_id = None
         item.workflow_status = "error"
+        item.shift_activity_at = utcnow()
         if listing.ozon_status == "processing" and not state.get("task_id"):
             listing.ozon_status = "error" if listing.ozon_product_id else "draft"
         checkpoint(card, state)

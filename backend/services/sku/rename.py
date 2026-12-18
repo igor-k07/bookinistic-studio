@@ -134,6 +134,7 @@ async def prepare_pending_sku_rename(
         listing.pending_offer_id = allocation.offer_id
         listing.updated_at = now
         item.updated_at = now
+        item.shift_activity_at = now
         await _refresh_item_search_text(session, item)
 
         await session.flush()
@@ -278,6 +279,7 @@ async def commit_pending_sku_rename(
             history_id = history_row.id
 
         item.updated_at = now
+        item.shift_activity_at = now
         await _refresh_item_search_text(session, item)
         await session.flush()
 
@@ -327,6 +329,7 @@ async def abort_pending_sku_rename(
             listing.pending_offer_id = None
             listing.updated_at = now
             item.updated_at = now
+            item.shift_activity_at = now
             await _refresh_item_search_text(session, item)
             await session.flush()
 

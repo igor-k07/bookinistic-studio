@@ -517,6 +517,9 @@ async def select_value(
         version = _save(item, review)
         if any(listing.ozon_product_id is not None for listing in item.listings):
             item.field_meta_json = {**item.field_meta_json, "has_unpublished_changes": True}
+        now = utcnow()
+        item.updated_at = now
+        item.shift_activity_at = now
         return version, review
 
 

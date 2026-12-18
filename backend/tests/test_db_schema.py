@@ -227,6 +227,333 @@ def test_intake_migration_preserves_legacy_sku_override(
     } == {"BK": printed, "MG": printed, "CD": physical, "CS": physical, "VN": physical}
 
 
+def test_shift_activity_migration_backfills_studio_items_without_imported_catalog(
+    tmp_path: Path,
+) -> None:
+    """0010_shift_activity_at preserves working Studio items and keeps imported Ozon catalog NULL."""
+    db_path = tmp_path / "shift_activity_copy.db"
+    cfg = _make_alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(cfg, "0009_publication")
+
+    old_t = datetime(2026, 12, 10, 9, 0, 0, tzinfo=UTC)
+    today_t1 = datetime(2026, 12, 18, 8, 0, 0, tzinfo=UTC)
+    today_t2 = datetime(2026, 12, 18, 9, 0, 0, tzinfo=UTC)
+    today_t3 = datetime(2026, 12, 18, 10, 0, 0, tzinfo=UTC)
+    sync_t = datetime(2026, 12, 18, 11, 0, 0, tzinfo=UTC)
+    today_t5 = datetime(2026, 12, 18, 12, 0, 0, tzinfo=UTC)
+
+    engine = sa.create_engine(f"sqlite:///{db_path.as_posix()}")
+    try:
+        with engine.begin() as conn:
+            user_id = conn.execute(sa.text("SELECT id FROM users LIMIT 1")).scalar_one()
+            account_id = conn.execute(
+                sa.text("SELECT id FROM ozon_accounts WHERE code = 'TS' LIMIT 1")
+            ).scalar_one()
+
+            def insert_item(
+                item_id: str,
+                *,
+                workflow_status: str,
+                updated_at: datetime,
+                ozon_product_id: int | None,
+                ozon_status: str,
+                offer_id: str | None = None,
+                field_meta: str = "{}",
+            ) -> None:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO items ("
+                        "id, category_code, title, defect_chips_json, manual_locks_json, "
+                        "field_meta_json, workflow_status, extra_attributes_json, search_text, "
+                        "version, created_by, created_at, updated_at"
+                        ") VALUES ("
+                        ":id, 'BK', :title, '[]', '[]', :meta, :status, '{}', '', 1, :uid, :created, :updated"
+                        ")"
+                    ),
+                    {
+                        "id": item_id,
+                        "title": item_id,
+                        "meta": field_meta,
+                        "status": workflow_status,
+                        "uid": user_id,
+                        "created": updated_at.replace(tzinfo=None).isoformat(sep=" "),
+                        "updated": updated_at.replace(tzinfo=None).isoformat(sep=" "),
+                    },
+                )
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO ozon_listings ("
+                        "item_id, account_id, ozon_product_id, offer_id, ozon_status, restore_stage, created_at, updated_at"
+                        ") VALUES ("
+                        ":iid, :aid, :pid, :offer, :ostatus, 'none', :ts, :ts"
+                        ")"
+                    ),
+                    {
+                        "iid": item_id,
+                        "aid": account_id,
+                        "pid": ozon_product_id,
+                        "offer": offer_id,
+                        "ostatus": ozon_status,
+                        "ts": updated_at.replace(tzinfo=None).isoformat(sep=" "),
+                    },
+                )
+
+            # 1-3. Purely imported Ozon catalog cards synced today -> must stay NULL
+            insert_item("imp-ready", workflow_status="ready", updated_at=sync_t, ozon_product_id=101, ozon_status="active", offer_id="IMP1")
+            conn.execute(
+                sa.text(
+                    "INSERT INTO item_photos (id, item_id, remote_url, photo_role, sort_order, is_cover, created_at) "
+                    "VALUES ('ph-remote', 'imp-ready', 'https://ir.ozone.ru/1.jpg', 'ozon_remote', 0, 1, :ts)"
+                ),
+                {"ts": sync_t.replace(tzinfo=None).isoformat(sep=" ")},
+            )
+            insert_item("imp-photos", workflow_status="ozon_needs_photos", updated_at=sync_t, ozon_product_id=102, ozon_status="active", offer_id="IMP2")
+            insert_item("imp-arch", workflow_status="archived", updated_at=sync_t, ozon_product_id=103, ozon_status="archived", offer_id="IMP3")
+
+            # 4. Local un-uploaded draft -> shift_activity_at = updated_at
+            insert_item("local-draft", workflow_status="draft", updated_at=today_t1, ozon_product_id=None, ozon_status="draft")
+
+            # 5. Archived card taken into restoration (workflow_status='review') -> updated_at
+            insert_item(
+                "arch-review", workflow_status="review", updated_at=today_t2, ozon_product_id=104,
+                ozon_status="archived", offer_id="IMP4", field_meta='{"restoration": {"from_archive": true}}',
+            )
+
+            # 6. Uploaded today and then refreshed by Ozon sync -> shift_activity_at = work_log.created_at (today_t3)
+            insert_item("uploaded-today", workflow_status="ozon_needs_photos", updated_at=sync_t, ozon_product_id=105, ozon_status="active", offer_id="TSBK00001")
+            conn.execute(
+                sa.text(
+                    "INSERT INTO work_log (user_id, item_id, account_id, operation_type, offer_id, created_at) "
+                    "VALUES (:uid, 'uploaded-today', :aid, 'create', 'TSBK00001', :ts)"
+                ),
+                {"uid": user_id, "aid": account_id, "ts": today_t3.replace(tzinfo=None).isoformat(sep=" ")},
+            )
+
+            # 7. Uploaded 8 days ago, refreshed by Ozon sync today -> shift_activity_at = old_t (NOT sync_t!)
+            insert_item("uploaded-old", workflow_status="ready", updated_at=sync_t, ozon_product_id=106, ozon_status="active", offer_id="TSBK00002")
+            conn.execute(
+                sa.text(
+                    "INSERT INTO work_log (user_id, item_id, account_id, operation_type, offer_id, created_at) "
+                    "VALUES (:uid, 'uploaded-old', :aid, 'create', 'TSBK00002', :ts)"
+                ),
+                {"uid": user_id, "aid": account_id, "ts": old_t.replace(tzinfo=None).isoformat(sep=" ")},
+            )
+            conn.execute(
+                sa.text(
+                    "INSERT INTO item_photos (id, item_id, local_path, photo_role, sort_order, is_cover, created_at) "
+                    "VALUES ('ph-local', 'uploaded-old', 'uploads/2026-12/ph-local/orig.jpg', 'raw_source', 0, 1, :ts)"
+                ),
+                {"ts": old_t.replace(tzinfo=None).isoformat(sep=" ")},
+            )
+
+            # 8. Imported card with local unpublished manual edit -> updated_at
+            insert_item(
+                "imp-edited", workflow_status="ready", updated_at=today_t5, ozon_product_id=107,
+                ozon_status="active", offer_id="IMP7", field_meta='{"has_unpublished_changes": true}',
+            )
+
+        command.upgrade(cfg, "head")
+
+        with engine.connect() as conn:
+            indexes = {idx["name"] for idx in inspect(conn).get_indexes("items")}
+            assert "ix_items_deleted_shift_activity" in indexes
+            rows = dict(
+                conn.execute(sa.text("SELECT id, shift_activity_at FROM items")).all()
+            )
+
+        assert rows["imp-ready"] is None
+        assert rows["imp-photos"] is None
+        assert rows["imp-arch"] is None
+        assert rows["local-draft"] == today_t1.replace(tzinfo=None).isoformat(sep=" ")
+        assert rows["arch-review"] == today_t2.replace(tzinfo=None).isoformat(sep=" ")
+        assert rows["uploaded-today"] == today_t3.replace(tzinfo=None).isoformat(sep=" ")
+        assert rows["uploaded-old"] == old_t.replace(tzinfo=None).isoformat(sep=" ")
+        assert rows["imp-edited"] == today_t5.replace(tzinfo=None).isoformat(sep=" ")
+
+        # Verify clean downgrade to 0009_publication and re-upgrade to head
+        command.downgrade(cfg, "0009_publication")
+        with engine.connect() as conn:
+            cols = {col["name"] for col in inspect(conn).get_columns("items")}
+            assert "shift_activity_at" not in cols
+        command.upgrade(cfg, "head")
+    finally:
+        engine.dispose()
+
+
+def test_shift_activity_migration_preserves_fresh_unpublished_edits_without_sync_leakage(
+    tmp_path: Path,
+) -> None:
+    """0010_shift_activity_at keeps fresh post-sync manual edits on published cards and blocks sync leakage."""
+    db_path = tmp_path / "shift_activity_unpublished.db"
+    cfg = _make_alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(cfg, "0009_publication")
+
+    old_t = datetime(2026, 12, 10, 9, 0, 0, tzinfo=UTC)
+    yesterday_t = datetime(2026, 12, 17, 15, 0, 0, tzinfo=UTC)
+    sync_early_t = datetime(2026, 12, 18, 8, 0, 0, tzinfo=UTC)
+    sync_t = datetime(2026, 12, 18, 11, 0, 0, 100000, tzinfo=UTC)
+    sync_item_t = datetime(2026, 12, 18, 11, 0, 0, 102000, tzinfo=UTC)
+    sync_listing_t = datetime(2026, 12, 18, 11, 0, 0, 104000, tzinfo=UTC)
+    edit_today_t = datetime(2026, 12, 18, 14, 0, 0, tzinfo=UTC)
+
+    def fmt(dt: datetime | None) -> str | None:
+        return None if dt is None else dt.replace(tzinfo=None).isoformat(sep=" ")
+
+    engine = sa.create_engine(f"sqlite:///{db_path.as_posix()}")
+    try:
+        with engine.begin() as conn:
+            user_id = conn.execute(sa.text("SELECT id FROM users LIMIT 1")).scalar_one()
+            account_id = conn.execute(
+                sa.text("SELECT id FROM ozon_accounts WHERE code = 'TS' LIMIT 1")
+            ).scalar_one()
+
+            def seed_card(
+                item_id: str,
+                *,
+                ozon_product_id: int,
+                offer_id: str,
+                item_updated_at: datetime,
+                listing_synced_at: datetime | None,
+                listing_updated_at: datetime,
+                work_log_at: datetime | None = None,
+                field_meta: str = '{"has_unpublished_changes": true}',
+            ) -> None:
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO items ("
+                        "id, category_code, title, defect_chips_json, manual_locks_json, "
+                        "field_meta_json, workflow_status, extra_attributes_json, search_text, "
+                        "version, created_by, created_at, updated_at"
+                        ") VALUES ("
+                        ":id, 'BK', :title, '[]', '[]', :meta, 'ready', '{}', '', 2, :uid, :created, :updated"
+                        ")"
+                    ),
+                    {
+                        "id": item_id,
+                        "title": item_id,
+                        "meta": field_meta,
+                        "uid": user_id,
+                        "created": fmt(old_t),
+                        "updated": fmt(item_updated_at),
+                    },
+                )
+                conn.execute(
+                    sa.text(
+                        "INSERT INTO ozon_listings ("
+                        "item_id, account_id, ozon_product_id, offer_id, ozon_status, restore_stage, "
+                        "synced_at, created_at, updated_at"
+                        ") VALUES ("
+                        ":iid, :aid, :pid, :offer, 'active', 'none', :synced, :created, :updated"
+                        ")"
+                    ),
+                    {
+                        "iid": item_id,
+                        "aid": account_id,
+                        "pid": ozon_product_id,
+                        "offer": offer_id,
+                        "synced": fmt(listing_synced_at),
+                        "created": fmt(old_t),
+                        "updated": fmt(listing_updated_at),
+                    },
+                )
+                if work_log_at is not None:
+                    conn.execute(
+                        sa.text(
+                            "INSERT INTO work_log (user_id, item_id, account_id, operation_type, offer_id, created_at) "
+                            "VALUES (:uid, :iid, :aid, 'create', :offer, :ts)"
+                        ),
+                        {"uid": user_id, "iid": item_id, "aid": account_id, "offer": offer_id, "ts": fmt(work_log_at)},
+                    )
+
+            # 1. Reproduction: published Dec 10, manually edited Dec 18 (no newer sync) -> Dec 18
+            seed_card(
+                "pub-edited-today",
+                ozon_product_id=201,
+                offer_id="TSBK00201",
+                item_updated_at=edit_today_t,
+                listing_synced_at=old_t,
+                listing_updated_at=old_t,
+                work_log_at=old_t,
+            )
+            # 2. Published Dec 10, synced Dec 18 11:00, then manually edited Dec 18 14:00 -> Dec 18 14:00
+            seed_card(
+                "pub-synced-then-edited",
+                ozon_product_id=202,
+                offer_id="TSBK00202",
+                item_updated_at=edit_today_t,
+                listing_synced_at=sync_t,
+                listing_updated_at=sync_listing_t,
+                work_log_at=old_t,
+            )
+            # 3. Published Dec 10, edited yesterday Dec 17, synced today without status change -> stays Dec 10
+            seed_card(
+                "pub-edited-yesterday-synced-today",
+                ozon_product_id=203,
+                offer_id="TSBK00203",
+                item_updated_at=yesterday_t,
+                listing_synced_at=sync_t,
+                listing_updated_at=sync_listing_t,
+                work_log_at=old_t,
+            )
+            # 4. Published Dec 10, edited yesterday, today's sync changed workflow_status -> stays Dec 10
+            seed_card(
+                "pub-edited-yesterday-status-sync",
+                ozon_product_id=204,
+                offer_id="TSBK00204",
+                item_updated_at=sync_item_t,
+                listing_synced_at=sync_t,
+                listing_updated_at=sync_listing_t,
+                work_log_at=old_t,
+            )
+            # 5. Published Dec 10, edited yesterday, early sync changed status + later sync didn't -> stays Dec 10
+            seed_card(
+                "pub-double-sync-today",
+                ozon_product_id=205,
+                offer_id="TSBK00205",
+                item_updated_at=sync_early_t,
+                listing_synced_at=sync_t,
+                listing_updated_at=sync_listing_t,
+                work_log_at=old_t,
+            )
+            # 6. Imported card (no work_log), edited yesterday, today's sync changed status -> stays NULL
+            seed_card(
+                "imp-edited-yesterday-status-sync",
+                ozon_product_id=206,
+                offer_id="IMP206",
+                item_updated_at=sync_item_t,
+                listing_synced_at=sync_t,
+                listing_updated_at=sync_listing_t,
+                work_log_at=None,
+            )
+            # 7. Never move shift_activity_at backwards if work_log is newer than item.updated_at
+            seed_card(
+                "pub-worklog-newer",
+                ozon_product_id=207,
+                offer_id="TSBK00207",
+                item_updated_at=yesterday_t,
+                listing_synced_at=None,
+                listing_updated_at=yesterday_t,
+                work_log_at=edit_today_t,
+            )
+
+        command.upgrade(cfg, "head")
+
+        with engine.connect() as conn:
+            rows = dict(
+                conn.execute(sa.text("SELECT id, shift_activity_at FROM items")).all()
+            )
+
+        assert rows["pub-edited-today"] == fmt(edit_today_t)
+        assert rows["pub-synced-then-edited"] == fmt(edit_today_t)
+        assert rows["pub-edited-yesterday-synced-today"] == fmt(old_t)
+        assert rows["pub-edited-yesterday-status-sync"] == fmt(old_t)
+        assert rows["pub-double-sync-today"] == fmt(old_t)
+        assert rows["imp-edited-yesterday-status-sync"] is None
+        assert rows["pub-worklog-newer"] == fmt(edit_today_t)
+    finally:
+        engine.dispose()
+
+
 def test_postgresql_ddl_compilation_portability() -> None:
     """All 19 tables and indexes compile cleanly for PostgreSQL (BIGINT, TIMESTAMPTZ, partial WHERE)."""
     pg_dialect = postgresql.dialect()
@@ -253,6 +580,14 @@ def test_postgresql_ddl_compilation_portability() -> None:
     attrs_ddl = compiled_tables["ozon_category_attributes"]
     assert "dictionary_id BIGINT" in attrs_ddl
     assert "attribute_complex_id BIGINT" in attrs_ddl
+
+    items_ddl = compiled_tables["items"]
+    assert "shift_activity_at TIMESTAMP WITH TIME ZONE" in items_ddl
+    assert "ix_items_deleted_shift_activity" in compiled_indexes
+    assert (
+        "CREATE INDEX ix_items_deleted_shift_activity ON items (deleted_at, shift_activity_at)"
+        == compiled_indexes["ix_items_deleted_shift_activity"]
+    )
 
     # Both partial unique indexes on background_jobs must preserve WHERE on PostgreSQL
     item_idx_ddl = compiled_indexes["uq_background_jobs_active_item"]
