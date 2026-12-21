@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend.api.settings import sku_checker
 from backend.config import Settings
+from backend.db.models import OzonAccount
 from backend.services.sku.types import RemoteSkuMatch
 from backend.tests.test_auth import client, login, settings
 
@@ -617,3 +618,116 @@ def test_category_sku_min_digits_shared_multi_cabinet_pool_blockers_and_concurre
     assert login(client, settings.app_pin, employee["id"]).is_success
     assert client.get(f"{URL}/categories/sku-pool-blockers").is_success
     assert client.put(f"{URL}/categories/BK", json={**{k: v for k, v in categories["BK"].items() if k != "category_code"}, "sku_min_digits": 4}).status_code == 403
+
+
+def test_account_save_preserves_overrides_legacy_formats_and_disabled_categories(client, settings):
+    assert login(client, settings.app_pin).is_success
+    accounts_url = f"{URL}/accounts"
+    ts_account, = client.get(accounts_url).json()
+    assert ts_account["profile_overrides_json"] is None
+
+    # Second cabinet created cleanly without overrides.
+    mn_created = client.post(accounts_url, json={
+        "name": "Второй кабинет",
+        "code": "MN",
+        "credential_slot": "main",
+    })
+    assert mn_created.is_success, mn_created.text
+    mn_account = mn_created.json()
+    assert mn_account["profile_overrides_json"] is None
+
+    # Shared category profile snapshot for later immutability check.
+    bk_before = next(c for c in client.get(f"{URL}/categories").json() if c["category_code"] == "BK")
+
+    # Seed legacy SKU storage formats plus non-SKU overrides directly in TS.
+    legacy_payload = {
+        "sku_codes": {"CS": "MC"},
+        "VN": "VL",
+        "CS": {
+            "sku_shop_separator": "-",
+            "sku_number_separator": "_",
+            "annotation_use_br": True,
+            "price_min": 500,
+            "field_rules_json": {"pages": {"requirement": "shop_required"}},
+            "sku_previous_prefixes": ["TSOLD"],
+        },
+        "BK": {"price_min": 104},
+    }
+
+    async def seed_legacy():
+        async with client.app.state.session_factory() as session:
+            row = await session.get(OzonAccount, ts_account["id"])
+            assert row is not None
+            row.profile_overrides_json = legacy_payload
+            await session.commit()
+
+    assert client.portal is not None
+    client.portal.call(seed_legacy)
+
+    # GET normalizes legacy formats and hides internal sku_previous_prefixes from API payload.
+    ts_loaded = next(a for a in client.get(accounts_url).json() if a["id"] == ts_account["id"])
+    assert ts_loaded["profile_overrides_json"] == {
+        "CS": {
+            "sku_code": "MC",
+            "sku_shop_separator": "-",
+            "sku_number_separator": "_",
+            "annotation_use_br": True,
+            "price_min": 500,
+            "field_rules_json": {"pages": {"requirement": "shop_required"}},
+        },
+        "VN": {"sku_code": "VL"},
+        "BK": {"price_min": 104},
+    }
+
+    # Disable VN, rename TS and change VAT while keeping its overrides (including disabled VN).
+    assert client.patch(f"{URL}/categories/VN/status", json={"is_active": False}).is_success
+    saved = client.put(f"{accounts_url}/{ts_account['id']}", json={
+        "name": "TS обновлённый",
+        "vat_rate": "0.22",
+        "profile_overrides_json": ts_loaded["profile_overrides_json"],
+    })
+    assert saved.is_success, saved.text
+    assert saved.json()["name"] == "TS обновлённый"
+    assert saved.json()["vat_rate"] == "0.22"
+    assert saved.json()["profile_overrides_json"] == ts_loaded["profile_overrides_json"]
+
+    # Return CS to common prefix (omit sku_code) while keeping both separators and non-SKU rules.
+    cs_without_local_prefix = {
+        key: value for key, value in ts_loaded["profile_overrides_json"]["CS"].items() if key != "sku_code"
+    }
+    after_reset_payload = {
+        **ts_loaded["profile_overrides_json"],
+        "CS": cs_without_local_prefix,
+    }
+    reset = client.put(f"{accounts_url}/{ts_account['id']}", json={
+        "name": "TS обновлённый",
+        "vat_rate": "0.22",
+        "profile_overrides_json": after_reset_payload,
+    })
+    assert reset.is_success, reset.text
+    assert reset.json()["profile_overrides_json"] == after_reset_payload
+
+    # Re-enable VN and verify raw DB keeps both old history and newly added TS-MC_ prefix.
+    assert client.patch(f"{URL}/categories/VN/status", json={"is_active": True}).is_success
+
+    async def read_raw_overrides():
+        async with client.app.state.session_factory() as session:
+            row = await session.get(OzonAccount, ts_account["id"])
+            assert row is not None
+            return row.profile_overrides_json
+
+    raw = client.portal.call(read_raw_overrides)
+    assert raw["CS"]["sku_previous_prefixes"] == ["TSOLD", "TS-MC_"]
+    assert raw["CS"]["sku_shop_separator"] == "-"
+    assert raw["CS"]["sku_number_separator"] == "_"
+    assert raw["CS"]["annotation_use_br"] is True
+    assert raw["CS"]["price_min"] == 500
+    assert raw["CS"]["field_rules_json"] == {"pages": {"requirement": "shop_required"}}
+    assert raw["VN"] == {"sku_code": "VL"}
+    assert raw["BK"] == {"price_min": 104}
+
+    # Verify the other cabinet and shared category profile were not modified.
+    mn_after = next(a for a in client.get(accounts_url).json() if a["id"] == mn_account["id"])
+    assert mn_after == mn_account
+    bk_after = next(c for c in client.get(f"{URL}/categories").json() if c["category_code"] == "BK")
+    assert bk_after == bk_before

@@ -117,7 +117,7 @@ def category_overrides(account: OzonAccount) -> dict[str, dict] | None:
                 current.update({
                     key: entry for key, entry in value.items() if key != SKU_PREVIOUS_PREFIXES
                 })
-                if current.get("sku_code") is None and isinstance(legacy, dict):
+                if current.get("sku_code") is None and isinstance(legacy, dict) and legacy.get(category) is not None:
                     current["sku_code"] = legacy.get(category)
             else:
                 current["sku_code"] = value

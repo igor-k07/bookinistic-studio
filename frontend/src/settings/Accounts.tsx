@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
-import { AccountSkuFormats, mergeSkuFormats, otherCategoryOverrides, validateSkuFormData } from "./AccountSkuFormats";
+import { AccountSkuFormats, mergeSkuFormats, validateSkuFormData } from "./AccountSkuFormats";
 import {
-  Check, Field, JsonField, Notice, Panel, formData, jsonValue, numberValue, send, textValue, useAction,
+  Check, Field, Notice, Panel, formData, numberValue, send, textValue, useAction,
 } from "./shared";
 import type { Account, Category, Schema } from "./shared";
 
@@ -54,16 +54,12 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
         onSaved(created);
         return "Кабинет добавлен";
       }
-      const overrides = jsonValue<Values["profile_overrides_json"]>(data, "overrides", "Переопределения категорий");
-      if (overrides == null || Array.isArray(overrides) || typeof overrides !== "object"
-          || Object.values(overrides).some((fields) => !fields || Array.isArray(fields) || typeof fields !== "object")) {
-        throw new Error("Переопределения категорий должны содержать объекты с настройками");
-      }
       const skuErrors = validateSkuFormData(data, account.code, categories);
       const firstInvalid = categories.find(({ category_code }) => skuErrors[category_code]);
       if (firstInvalid) {
         throw new Error(`${firstInvalid.display_name}: ${skuErrors[firstInvalid.category_code]}`);
       }
+      const savedOverrides = account.profile_overrides_json ?? {};
       const body: Values = {
         name: textValue(data, "name"),
         color_hex: textValue(data, "color_hex"),
@@ -78,7 +74,7 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
         old_price_min_discount_pct: account.old_price_min_discount_pct ?? 5,
         old_price_high_threshold_rub: account.old_price_high_threshold_rub ?? 10000,
         old_price_high_min_diff_rub: account.old_price_high_min_diff_rub ?? 501,
-        profile_overrides_json: mergeSkuFormats(data, categories, overrides, account.profile_overrides_json ?? {}),
+        profile_overrides_json: mergeSkuFormats(data, categories, savedOverrides, savedOverrides),
       };
       const saved = await send<Account>(`/accounts/${account.id}`, "PUT", body);
       onSaved(saved);
@@ -154,13 +150,6 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
           categories={categories}
           submitError={notice?.error ? notice : null}
         />
-        <Panel title="Переопределения категорий">
-          <details className="settings-details">
-            <summary>Поля профиля для этого кабинета</summary>
-            <p className="settings-help">Используйте код категории и поля профиля, например <code>{'{"CS": {"annotation_use_br": true}}'}</code>.</p>
-            <JsonField name="overrides" label="Переопределения категорий (JSON)" value={otherCategoryOverrides(account.profile_overrides_json ?? {})} />
-          </details>
-        </Panel>
       </>}
       {admin && <div className="settings-actions">
         <button className="primary" type="submit">{busy ? "Сохраняем…" : account ? "Сохранить кабинет" : "Добавить кабинет"}</button>
