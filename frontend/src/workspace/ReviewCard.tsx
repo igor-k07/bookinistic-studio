@@ -7,6 +7,7 @@ import { DictionaryField } from "./DictionaryField";
 import { asNames, errorText, publicationInFlight, useReview, WorkspaceError, workspaceRequest } from "./review";
 import type { Item, Review, ReviewSaveHandle } from "./review";
 import { coverPhoto, photoUrl, statuses } from "./presentation";
+import { collectUploadBlockers } from "./eligibility";
 import { applyDefectMarker, defectMarkerLabel, hasDefectMarker } from "./titleDefect";
 
 type Editor = ReturnType<typeof useReview>;
@@ -154,17 +155,25 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   onClone: (item: Item, editor: Editor) => ReactNode;
   onTrash: () => void;
 }) {
-  const editor = useReview(id, account.id, employeeId, reviewRef, (currentItem) => {
+  function targetForItem(currentItem: Item) {
     const itemProfile = categories.find((row) => row.category_code === currentItem.category_code);
     const itemOverrides = (account.profile_overrides_json?.[currentItem.category_code] ?? {}) as Overrides;
-    return Boolean(resolveOzonTarget({
+    return resolveOzonTarget({
       profile: itemProfile,
       overrides: itemOverrides,
       year: currentItem.book_details?.year,
       edition: string(currentItem.extra_attributes_json?.edition_epoch),
       subtype: string(currentItem.extra_attributes_json?.subtype),
-    }));
-  });
+    });
+  }
+  const editor = useReview(
+    id,
+    account.id,
+    employeeId,
+    reviewRef,
+    (currentItem) => Boolean(targetForItem(currentItem)),
+    targetForItem,
+  );
   const { item } = editor;
   const [attributes, setAttributes] = useState<{ pair: string; rows: Attribute[] }>({ pair: "", rows: [] });
   const [attributeError, setAttributeError] = useState("");
@@ -190,10 +199,15 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   const dictionaryReview = item?.field_meta_json.dictionaries as Review | undefined;
   const pairPending = ["category_code", "year", "extra_attributes_json.edition_epoch", "extra_attributes_json.subtype"]
     .some((name) => Object.hasOwn(editor.pending?.fields ?? {}, name));
-  const review = !pairPending && dictionaryReview?.account_id === account.id ? dictionaryReview : undefined;
   const target = resolveOzonTarget({ profile, overrides, year, edition, subtype });
   const hasOzonTarget = Boolean(target);
-  const scope = review ? pair(review) : target && pair(target);
+  const review = !pairPending
+    && dictionaryReview?.account_id === account.id
+    && target
+    && pair(dictionaryReview) === pair(target)
+    ? dictionaryReview
+    : undefined;
+  const scope = target && pair(target);
   const activeCategories = categories.filter((row) => row.is_active !== false);
   const selectableCategories = profile && profile.is_active === false
     ? [profile, ...activeCategories]
@@ -343,7 +357,7 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   const validPages = parts.every((part) => /^\d+$/.test(part))
     && parts.reduce((total, part) => total + Number(part), 0) <= 2147483647;
   const hidden: ReactNode[] = [];
-  const renderedAttr = new Set<number>([4180, 4182, 4184]);
+  const renderedAttr = new Set<number>([4180, 4182, 4184, 4191]);
 
   function input(name: string, label: string, kind: "text" | "number" | "names" | "multiline" = "text", min = 0, max = 2147483647) {
     const value = editor.value(name);
@@ -416,7 +430,16 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
     ...attrs.map((attr) => attr.attribute_id),
     ...Object.keys(review?.fields ?? {}).map(Number),
   ]);
-  const dynamic = [...dynamicIds].filter((attribute) => !renderedAttr.has(attribute)).flatMap((attribute) => {
+  const orderedDynamicIds = [...dynamicIds]
+    .filter((attribute) => !renderedAttr.has(attribute))
+    .sort((a, b) => {
+      const attrA = attrs.find(({ attribute_id }) => attribute_id === a);
+      const attrB = attrs.find(({ attribute_id }) => attribute_id === b);
+      const reqA = Number(Boolean(review?.fields[a]?.required ?? attrA?.is_required));
+      const reqB = Number(Boolean(review?.fields[b]?.required ?? attrB?.is_required));
+      return reqB - reqA || (attrA?.name ?? String(a)).localeCompare(attrB?.name ?? String(b));
+    });
+  const dynamic = orderedDynamicIds.flatMap((attribute) => {
     const attr = attrs.find(({ attribute_id }) => attribute_id === attribute);
     const field = review?.fields[attribute];
     if (categoryCode === "BK" && !field && !attr?.dictionary_id) return [];
@@ -445,6 +468,20 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   });
   const titleReview = review?.fields["4180"];
   const isbnReview = review?.fields["4184"];
+  const annotationReview = review?.fields["4191"];
+  const annotationRequired = Boolean(annotationReview?.required ?? attrs.find(({ attribute_id }) => attribute_id === 4191)?.is_required);
+  const numOrNull = (val: unknown) => typeof val === "number" && Number.isFinite(val) ? val : null;
+  const uploadBlockers = collectUploadBlockers({
+    hasOzonTarget,
+    schemaLoaded: !hasOzonTarget || attributes.pair !== scope || attrs.length > 0,
+    title: titleWithDefect,
+    price: numOrNull(editor.value("price")),
+    lengthMm: numOrNull(editor.value("length_mm")),
+    widthMm: numOrNull(editor.value("width_mm")),
+    heightMm: numOrNull(editor.value("height_mm")),
+    weightG: numOrNull(editor.value("weight_g")),
+    review,
+  });
 
   return <article className="space-y-4">
     <header className="flex flex-wrap items-start justify-between gap-3">
@@ -462,6 +499,7 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
     </header>
     {listing && <Publication item={item} editor={editor} account={account} onOpen={onOpen}
       unboundCategory={!hasOzonTarget}
+      uploadBlockers={uploadBlockers}
       disabled={Boolean(action) || activeJob(job) || item.workflow_status === "recognizing" || !validPages}
       onBusy={(busy) => setAction(busy ? "publication" : "")} />}
     {saveError}
@@ -637,9 +675,15 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
       </section>
 
       <section className="settings-panel space-y-3">
-        <h3>Аннотация</h3>
+        <h3>Аннотация{annotationRequired && " · обязательно"}</h3>
         {input("annotation_plot", "Текст аннотации", "multiline")}
-        {input("annotation_final", "Итоговая аннотация", "multiline")}
+        {dictionaryInput(
+          4191,
+          "annotation_final",
+          annotationReview?.name ?? "Аннотация",
+          input("annotation_final", `Итоговая аннотация${annotationRequired ? " · обязательно" : ""}`, "multiline"),
+          annotationReview,
+        )}
         {item.manual_locks_json.includes("annotation_final") && <button type="button" className="plain-button"
           onClick={() => editor.update({}, ["annotation_final"])}>Применить шаблон категории</button>}
       </section>

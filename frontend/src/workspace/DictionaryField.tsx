@@ -9,7 +9,7 @@ type ChoiceAction = "replace" | "select";
 
 const textColor = { green: "text-emerald-800", yellow: "text-amber-900", red: "text-red-800" };
 const labels = { green: "Проверено", yellow: "Нужна проверка", red: "Не найдено" };
-const compact = new Set([4189, 4389, 23273, 9356, 10755, 22232, 8857, 8862, 9236, 22391, 8229, 9300, 22405, 20688, 22958]);
+const giant = new Set([1, 7, 85, 102, 105, 112, 118, 127]);
 
 function DictionaryChoice({ decision, name, attributeId, index, available, scope, path, locked, onPick }: {
   decision?: Decision;
@@ -27,7 +27,7 @@ function DictionaryChoice({ decision, name, attributeId, index, available, scope
   const [rows, setRows] = useState<Candidate[] | null>(null);
   const [error, setError] = useState("");
   const [choosing, setChoosing] = useState(false);
-  const browse = compact.has(attributeId);
+  const browse = !giant.has(attributeId);
   const search = query.trim();
   const canSearch = search.length >= 2 || (browse && search === "");
 

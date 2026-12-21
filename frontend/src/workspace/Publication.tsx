@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Account, Schema } from "../settings/shared";
 import type { Item, useReview } from "./review";
 import { errorText, publicationInFlight, workspaceRequest } from "./review";
-import { canCheckPhotos, sharpChange } from "./eligibility";
+import { canCheckPhotos, sharpChange, UNBOUND_CATEGORY_BLOCKER } from "./eligibility";
 
 const remoteStatus: Record<string, string> = {
   draft: "Ещё не отправлено", archived: "В архиве", processing: "В обработке", active: "Активна", error: "Нужна сверка",
@@ -12,9 +12,12 @@ const stages: Record<string, string> = {
   attributes_submitted: "Атрибуты отправлены", offer_id_updated: "Артикул подтверждён",
 };
 
-export function Publication({ item, editor, account, disabled, unboundCategory = false, onOpen, onBusy }: {
+export function Publication({
+  item, editor, account, disabled, unboundCategory = false, uploadBlockers = [], onOpen, onBusy,
+}: {
   item: Item; editor: ReturnType<typeof useReview>; account: Account; disabled: boolean;
   unboundCategory?: boolean;
+  uploadBlockers?: string[];
   onOpen: (id: string) => void; onBusy: (busy: boolean) => void;
 }) {
   const [message, setMessage] = useState("");
@@ -84,6 +87,10 @@ export function Publication({ item, editor, account, disabled, unboundCategory =
     finally { onBusy(false); }
   }
 
+  const visibleBlockers = unboundCategory
+    ? uploadBlockers.filter((blocker) => blocker !== UNBOUND_CATEGORY_BLOCKER)
+    : uploadBlockers;
+
   return <section className="settings-panel space-y-3" aria-label="Выгрузка на Ozon">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="space-y-1">
@@ -100,13 +107,22 @@ export function Publication({ item, editor, account, disabled, unboundCategory =
           {canCheckPhotos(item) && <button className="secondary" type="button" disabled={busy}
             onClick={() => void perform("photos")}>Проверить фото</button>}
           {!confirm && <button className="primary" type="button"
-            disabled={busy || (action === "restore" && (legacy || !item.review_confirmed))}
+            disabled={busy || (action !== "poll" && (unboundCategory || uploadBlockers.length > 0))
+              || (action === "restore" && (legacy || !item.review_confirmed))}
             onClick={() => action === "restore" ? setConfirm(true) : void perform("send")}>{label}</button>}
         </div>}
     </div>
     {unboundCategory && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950" role="status">
       Категория пока не привязана к Ozon. Черновик можно заполнять и сохранять; перед отправкой настройте категорию и тип товара Ozon в «Профилях категорий».
     </p>}
+    {!listing.can_poll && !item.publishing && visibleBlockers.length > 0 && (
+      <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="status">
+        <p className="font-semibold">Перед отправкой нужно заполнить:</p>
+        <ul className="mt-1 list-disc space-y-0.5 pl-5">
+          {visibleBlockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
+        </ul>
+      </div>
+    )}
     {listing.price_quarantine && <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
       Карантин цен · Подтвердите цену в кабинете Ozon.</p>}
     {sharpChange(previous, price, account.price_warning_pct) && <p className="rounded-lg bg-amber-50 p-3 text-amber-950">

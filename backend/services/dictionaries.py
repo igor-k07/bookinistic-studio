@@ -38,6 +38,7 @@ Scope = tuple[int, int, int]
 # Known small dictionaries can be fetched in full. Never paginate an unknown or giant dictionary.
 COMPACT = {4189, 4389, 23273, 9356, 10755, 22232, 8857, 8862, 9236, 22391,
            8229, 9300, 22405, 20688, 22958}
+GIANT = {1, 7, 85, 102, 105, 112, 118, 127}
 
 
 class ReviewConflict(Exception):
@@ -325,15 +326,35 @@ async def search(
         attr = await session.get(Attribute, scope)
         if not attr or not attr.dictionary_id:
             raise ValueError("Нет такого справочника для этой категории и типа")
-    if not query.strip() and attribute_id in COMPACT:
-        try:
-            async with AsyncExitStack() as stack:
-                entries = await Lookup(factory, settings, account, stack).remote(scope, [])
-        except OzonError:
+    if not query.strip() and attribute_id not in GIANT:
+        if attribute_id in COMPACT:
+            try:
+                async with AsyncExitStack() as stack:
+                    entries = await Lookup(factory, settings, account, stack).remote(scope, [])
+            except OzonError:
+                async with factory() as session:
+                    entries = await _entries(session, scope)
+                if not entries:
+                    raise
+        else:
             async with factory() as session:
                 entries = await _entries(session, scope)
             if not entries:
-                raise
+                async with OzonClient.for_account(account, settings) as client:
+                    page, _ = await client.dictionary_page(*scope, limit=200)
+                values = {}
+                for row in page:
+                    value_id, text = positive_id(row.get("id")), trimmed_text(row.get("value"))
+                    if value_id and text:
+                        values[(*scope, value_id)] = DictionaryValue(
+                            text, bool(row["picture"]) if "picture" in row else None, False,
+                        )
+                if values:
+                    async with factory.begin() as session:
+                        await begin_immediate_if_sqlite(session)
+                        await write_dictionary(session, values)
+                        await session.flush()
+                        entries = await _entries(session, scope, [key[-1] for key in values])
         return [
             Candidate(dictionary_value_id=entry.dictionary_value_id, value=entry.value,
                       used_in_shop=entry.used_in_shop, has_picture=entry.has_picture, score=0, initials_conflict=False)

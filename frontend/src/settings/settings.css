@@ -278,3 +278,85 @@
   .settings-sku-body { padding: 12px; }
   .settings-sku-body .settings-grid { grid-template-columns: 1fr; }
 }
+
+.ozon-binding { display: grid; gap: 14px; }
+.ozon-binding-current { margin: 0; font-size: 14px; }
+.ozon-tree-search, .ozon-attrs-section { display: grid; gap: 10px; }
+.ozon-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff;
+}
+.ozon-picker-list li + li { border-top: 1px solid var(--line); }
+.ozon-picker-option {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  font-size: 14px;
+}
+.ozon-picker-option:hover { background: #f4f6fa; }
+.ozon-picker-path { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.ozon-attr-list { display: grid; gap: 10px; }
+.ozon-attr-row {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #fcfdff;
+  display: grid;
+  gap: 10px;
+}
+.ozon-attr-row.has-issue { border-color: #d97706; background: #fffbeb; }
+.ozon-attr-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.ozon-attr-meta { font-size: 12px; color: var(--muted); }
+.ozon-attr-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.ozon-badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.ozon-badge.required { background: #fee2e2; color: #991b1b; }
+.ozon-badge.aspect { background: #e0e7ff; color: #3730a3; }
+.ozon-attr-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.ozon-attr-value-control { display: grid; gap: 4px; }
+.settings-field-label { font-size: 13px; font-weight: 500; color: var(--muted); }
+.ozon-dict-value {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  font-size: 13px;
+}
+.ozon-dict-picker {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #f8fafc;
+  display: grid;
+  gap: 8px;
+}
+.ozon-dict-picker-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ozon-compat-box ul { margin: 6px 0 10px; padding-left: 18px; }

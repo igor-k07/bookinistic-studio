@@ -80,6 +80,7 @@ function loadCategoriesModule() {
     react: mockReact,
     "../intake/requirements": { intakeFields: () => [], intakeRuleKey: (k) => k },
     "./CategoryFields": { FieldRules: () => null, SizePresets: () => null },
+    "./OzonBinding": { OzonBinding: () => null },
     "./shared": {
       Check: () => null,
       Field: ({ label, children }) => ({ type: "label", props: { children: [label, children] } }),
@@ -358,6 +359,7 @@ test("ReviewCard hides clone control when the card belongs to a disabled categor
       "./Publication": { Publication: () => null },
       "./DictionaryField": { DictionaryField: () => null },
       "./presentation": { coverPhoto: () => null, photoUrl: () => null, statuses: { draft: "Черновик" } },
+      "./eligibility": { collectUploadBlockers: () => [] },
       "./titleDefect": { applyDefectMarker: (t) => t, defectMarkerLabel: () => "", hasDefectMarker: () => false },
       "./review": {
         asNames: () => [],
@@ -436,6 +438,7 @@ test("ReviewCard canResolve matches target calculation for range-only and subtyp
       },
       "./DictionaryField": { DictionaryField: () => null },
       "./presentation": { coverPhoto: () => null, photoUrl: () => null, statuses: { draft: "Черновик" } },
+      "./eligibility": { collectUploadBlockers: () => [] },
       "./titleDefect": { applyDefectMarker: (t) => t, defectMarkerLabel: () => "", hasDefectMarker: () => false },
       "./review": {
         asNames: () => [],

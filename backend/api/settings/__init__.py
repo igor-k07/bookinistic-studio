@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from backend.api.auth import AdminUser, DbSession, require_same_origin, require_user
+from backend.api.settings.ozon_binding import build_ozon_binding_router
 from backend.api.settings.schemas import (
     AccountCreate,
     AccountResponse,
@@ -32,6 +33,7 @@ from backend.api.settings.schemas import (
 )
 from backend.db.models import CategoryProfile, OzonAccount, OzonCategoryAttribute, SkuCounter
 from backend.db.session import lock_for_write
+from backend.services.ozon_binding import validate_profile_binding_on_save
 from backend.services.ozon_key_status import KeyStatus
 from backend.services.ozon_sku_check import OzonSkuChecker, credential_slot, env_names
 from backend.services.sku.errors import (
@@ -395,6 +397,9 @@ async def create_category(
         sku_previous_min_digits_json=None,
     )
     await _validate_new_category(session, profiles, profile)
+    binding_errors = await validate_profile_binding_on_save(session, profile)
+    if binding_errors:
+        raise HTTPException(422, "; ".join(binding_errors[:3]))
     session.add(profile)
     try:
         await session.commit()
@@ -486,6 +491,9 @@ async def update_category(
             dict.fromkeys([*(profile.sku_previous_min_digits_json or []), old_min_digits])
         )
     apply_values(profile, values)
+    binding_errors = await validate_profile_binding_on_save(session, profile)
+    if binding_errors:
+        raise HTTPException(422, "; ".join(binding_errors[:3]))
     for account in accounts:
         validate_account_profiles(account, profiles)
         await remember_sku_formats(session, account, profiles, before[account.id], previous_prefixes(account))
@@ -500,7 +508,7 @@ async def list_attributes(
     stmt = select(OzonCategoryAttribute).where(
         OzonCategoryAttribute.ozon_category_id == ozon_category_id,
         OzonCategoryAttribute.ozon_type_id == ozon_type_id,
-    ).order_by(OzonCategoryAttribute.name, OzonCategoryAttribute.attribute_id)
+    ).order_by(OzonCategoryAttribute.is_required.desc(), OzonCategoryAttribute.name, OzonCategoryAttribute.attribute_id)
     return list(await session.scalars(stmt))
 
 
@@ -560,3 +568,6 @@ async def shift_summary(
     except SkuServiceError as exc:
         raise pool_error(exc) from None
     return ShiftSummary(shift_date=summary.shift_date, text=summary.text)
+
+
+router.include_router(build_ozon_binding_router(SettingsRoute))

@@ -48,9 +48,9 @@ export function asNames(value: unknown): string[] {
 }
 
 const dictionaryInputs = new Set([
-  "category_code", "year", "title", "base_title", "has_defect", "defect_chips_json", "defect_notes", "isbn_clean",
-  "isbn_formatted", "authors_json", "translators_json", "illustrators_json", "publisher", "binding",
-  "series", "language", "genre", "age_restriction",
+  "category_code", "year", "pages", "pages_breakdown_json", "title", "base_title", "has_defect", "defect_chips_json",
+  "defect_notes", "annotation_plot", "annotation_final", "isbn_clean", "isbn_formatted", "authors_json",
+  "translators_json", "illustrators_json", "publisher", "binding", "series", "language", "genre", "age_restriction",
 ]);
 const requiresCheck = (key: string) => dictionaryInputs.has(key) || key.startsWith("extra_attributes_json.");
 
@@ -71,6 +71,7 @@ export function useReview(
   employeeId: number,
   reviewRef?: Ref<ReviewSaveHandle>,
   canResolve?: (item: Item) => boolean,
+  resolveTarget?: (item: Item) => Schema["OzonTarget"] | undefined,
 ) {
   const path = `/items/${id}`;
   const dictionaries = `/dictionaries/${id}`;
@@ -128,6 +129,19 @@ export function useReview(
 
   const canResolveRef = useRef(canResolve);
   canResolveRef.current = canResolve;
+  const resolveTargetRef = useRef(resolveTarget);
+  resolveTargetRef.current = resolveTarget;
+
+  function reviewNeedsCheck(next: Item) {
+    const saved = next.field_meta_json.dictionaries as Review | undefined;
+    if (!saved) return true;
+    if (saved.account_id != null && saved.account_id !== accountId) return true;
+    const expected = resolveTargetRef.current?.(next);
+    if (expected && (saved.ozon_category_id !== expected.ozon_category_id || saved.ozon_type_id !== expected.ozon_type_id)) {
+      return true;
+    }
+    return false;
+  }
 
   async function check(recheck?: number) {
     if (current.current && publicationInFlight(current.current)) return;
@@ -227,7 +241,8 @@ export function useReview(
   async function resumeEdits(next: Item) {
     if (publicationInFlight(next)) return;
     try { await flush(); } catch { return; }
-    if (alive.current && (needsCheck.current || !next.field_meta_json.dictionaries)) await check();
+    const latest = current.current ?? next;
+    if (alive.current && (needsCheck.current || reviewNeedsCheck(latest))) await check();
   }
 
   function load() {
@@ -299,7 +314,7 @@ export function useReview(
   function refreshAfterJob() {
     return run(async () => {
       const next = await fetchItem();
-      if (!next.field_meta_json.dictionaries && alive.current) await check();
+      if (reviewNeedsCheck(next) && alive.current) await check();
       return next;
     });
   }

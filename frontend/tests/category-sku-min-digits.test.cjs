@@ -38,6 +38,7 @@ function renderCategory({ admin = true, skuMinDigits = 4, blockers = [] } = {}) 
       if (name === "react") return mockReact;
       if (name === "../intake/requirements") return { intakeFields: () => [], intakeRuleKey: (k) => k };
       if (name === "./CategoryFields") return { FieldRules: () => null, SizePresets: () => null };
+      if (name === "./OzonBinding") return { OzonBinding: () => null };
       if (name === "./shared") {
         return {
           Check: () => null,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { intakeFields, intakeRuleKey } from "../intake/requirements";
 import { FieldRules, SizePresets } from "./CategoryFields";
+import { OzonBinding } from "./OzonBinding";
 import {
   Check, Field, JsonField, Notice, Panel, formData, jsonValue, nullableNumber,
   numberValue, send, textValue, useAction,
@@ -112,9 +113,10 @@ export function CategoryDuplicateForm({ source, admin, onCreated, onCancel }: {
   </form>;
 }
 
-export function CategoryForm({ category, admin, skuPoolBlockers = [], onSaved, onCancel, onDuplicate }: {
+export function CategoryForm({ category, admin, accountId = null, skuPoolBlockers = [], onSaved, onCancel, onDuplicate }: {
   category: Category | null;
   admin: boolean;
+  accountId?: number | null;
   skuPoolBlockers?: Schema["SkuMinDigitsPoolBlocker"][];
   onSaved: (category: Category) => void;
   onCancel?: () => void;
@@ -123,11 +125,28 @@ export function CategoryForm({ category, admin, skuPoolBlockers = [], onSaved, o
   const isNew = category === null;
   const initial = category ?? emptyCategory();
   const { busy, notice, run } = useAction();
+  const [bindingCategoryId, setBindingCategoryId] = useState<number | null>(initial.ozon_category_id ?? null);
+  const [bindingTypeId, setBindingTypeId] = useState<number | null>(initial.ozon_type_id ?? null);
+  const [schemaVersion, setSchemaVersion] = useState(0);
+  const [constants, setConstants] = useState<Record<string, unknown>>((initial.constants_json ?? {}) as Record<string, unknown>);
+  const [fallbacks, setFallbacks] = useState<Record<string, unknown>>((initial.fallbacks_json ?? {}) as Record<string, unknown>);
+  const [constantsText, setConstantsText] = useState(() => JSON.stringify(initial.constants_json ?? {}, null, 2));
+  const [fallbacksText, setFallbacksText] = useState(() => JSON.stringify(initial.fallbacks_json ?? {}, null, 2));
   const [fieldRules, setFieldRules] = useState(initial.field_rules_json ?? {});
   const [sizes, setSizes] = useState((initial.size_presets_json ?? []).map((preset, key) => ({ preset, key })));
   const [priceRows, setPriceRows] = useState<{ key: number; price: number | null }[]>(
     () => (initial.price_presets_json ?? []).map((price, key) => ({ key, price })),
   );
+
+  function updateConstants(next: Record<string, unknown>) {
+    setConstants(next);
+    setConstantsText(JSON.stringify(next, null, 2));
+  }
+
+  function updateFallbacks(next: Record<string, unknown>) {
+    setFallbacks(next);
+    setFallbacksText(JSON.stringify(next, null, 2));
+  }
 
   const titleRules = (initial.title_rules_json ?? {}) as Record<string, unknown>;
   const defaultDefectLabel = typeof titleRules.defect_suffix === "string" ? titleRules.defect_suffix : "";
@@ -160,11 +179,22 @@ export function CategoryForm({ category, admin, skuPoolBlockers = [], onSaved, o
       if (defectPosition === "prefix") nextTitleRules.defect_position = "prefix";
       else delete nextTitleRules.defect_position;
 
-      const ozonCategoryId = nullableNumber(data, "ozon_category_id");
-      const ozonTypeId = nullableNumber(data, "ozon_type_id");
+      const ozonCategoryId = data.has("ozon_category_id")
+        ? nullableNumber(data, "ozon_category_id")
+        : bindingCategoryId;
+      const ozonTypeId = data.has("ozon_type_id")
+        ? nullableNumber(data, "ozon_type_id")
+        : bindingTypeId;
       if ((ozonCategoryId == null) !== (ozonTypeId == null)) {
         throw new Error("Укажите одновременно ID категории и ID типа Ozon или оставьте оба поля пустыми");
       }
+
+      const nextConstants = data.has("constants_json")
+        ? jsonValue<Schema["CategoryValues"]["constants_json"]>(data, "constants_json", "Константы")
+        : constants as Schema["CategoryValues"]["constants_json"];
+      const nextFallbacks = data.has("fallbacks_json")
+        ? jsonValue<Schema["CategoryValues"]["fallbacks_json"]>(data, "fallbacks_json", "Заглушки")
+        : fallbacks as Schema["CategoryValues"]["fallbacks_json"];
 
       const body: Schema["CategoryValues"] = {
         is_active: initial.is_active,
@@ -193,8 +223,8 @@ export function CategoryForm({ category, admin, skuPoolBlockers = [], onSaved, o
         epoch_rules_json: jsonValue(data, "epoch_rules_json", "Эпохи издания"),
         subtype_profiles_json: jsonValue(data, "subtype_profiles_json", "Подтипы"),
         title_rules_json: nextTitleRules,
-        constants_json: jsonValue(data, "constants_json", "Константы"),
-        fallbacks_json: jsonValue(data, "fallbacks_json", "Заглушки"),
+        constants_json: nextConstants,
+        fallbacks_json: nextFallbacks,
         attribute_mapping_json: jsonValue(data, "attribute_mapping_json", "Связь полей с атрибутами"),
       };
       if (isNew) {
@@ -358,17 +388,100 @@ export function CategoryForm({ category, admin, skuPoolBlockers = [], onSaved, o
           })}
         </div>
       </Panel>
+      <Panel title="Привязка к Ozon и характеристики">
+        <OzonBinding
+          accountId={accountId}
+          ozonCategoryId={bindingCategoryId}
+          ozonTypeId={bindingTypeId}
+          constants={constants}
+          fallbacks={fallbacks}
+          fieldRules={fieldRules}
+          admin={admin}
+          onChangeBinding={(catId, typeId) => {
+            setBindingCategoryId(catId);
+            setBindingTypeId(typeId);
+          }}
+          onChangeConstants={updateConstants}
+          onChangeFallbacks={updateFallbacks}
+          onChangeFieldRules={setFieldRules}
+          onAttributesSynced={() => setSchemaVersion((version) => version + 1)}
+        />
+      </Panel>
       <Panel title="Схема и правила полей">
-        <FieldRules category={initial} rules={fieldRules} onChange={setFieldRules} admin={admin} />
+        <FieldRules
+          category={{ ...initial, ozon_category_id: bindingCategoryId, ozon_type_id: bindingTypeId }}
+          rules={fieldRules}
+          onChange={setFieldRules}
+          admin={admin}
+          schemaVersion={schemaVersion}
+        />
         <details className="settings-details">
-          <summary>Категории Ozon, эпохи, подтипы и маппинг</summary>
+          <summary>Дополнительно: ID Ozon, эпохи, подтипы и JSON</summary>
           <div className="settings-grid">
-            <Field label="ID категории Ozon"><input name="ozon_category_id" type="number" min={1} placeholder="Не привязано" defaultValue={initial.ozon_category_id ?? ""} /></Field>
-            <Field label="ID типа Ozon"><input name="ozon_type_id" type="number" min={1} placeholder="Не привязано" defaultValue={initial.ozon_type_id ?? ""} /></Field>
+            <Field label="ID категории Ozon">
+              <input
+                name="ozon_category_id"
+                type="number"
+                min={1}
+                placeholder="Не привязано"
+                value={bindingCategoryId ?? ""}
+                onChange={(event) => setBindingCategoryId(event.target.value ? Number(event.target.value) : null)}
+              />
+            </Field>
+            <Field label="ID типа Ozon">
+              <input
+                name="ozon_type_id"
+                type="number"
+                min={1}
+                placeholder="Не привязано"
+                value={bindingTypeId ?? ""}
+                onChange={(event) => setBindingTypeId(event.target.value ? Number(event.target.value) : null)}
+              />
+            </Field>
             <JsonField name="epoch_rules_json" label="Эпохи издания (JSON)" value={initial.epoch_rules_json} />
             <JsonField name="subtype_profiles_json" label="Подтипы (JSON)" value={initial.subtype_profiles_json} />
-            <JsonField name="constants_json" label="Константы (JSON)" value={initial.constants_json} />
-            <JsonField name="fallbacks_json" label="Заглушки (JSON)" value={initial.fallbacks_json} />
+            <Field label="Константы (JSON)">
+              <textarea
+                className="json-input"
+                name="constants_json"
+                rows={4}
+                spellCheck={false}
+                value={constantsText}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setConstantsText(text);
+                  try {
+                    const parsed = JSON.parse(text);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                      setConstants(parsed as Record<string, unknown>);
+                    }
+                  } catch {
+                    // Keep raw text for form validation on submit.
+                  }
+                }}
+              />
+            </Field>
+            <Field label="Заглушки (JSON)">
+              <textarea
+                className="json-input"
+                name="fallbacks_json"
+                rows={4}
+                spellCheck={false}
+                value={fallbacksText}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  setFallbacksText(text);
+                  try {
+                    const parsed = JSON.parse(text);
+                    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                      setFallbacks(parsed as Record<string, unknown>);
+                    }
+                  } catch {
+                    // Keep raw text for form validation on submit.
+                  }
+                }}
+              />
+            </Field>
             <JsonField name="attribute_mapping_json" label="Связь полей с атрибутами (JSON)" value={initial.attribute_mapping_json} />
           </div>
         </details>

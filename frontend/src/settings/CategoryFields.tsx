@@ -18,11 +18,12 @@ function epochLabel({ min_year, max_year }: Schema["EpochRange"]) {
   return "Все годы";
 }
 
-export function FieldRules({ category, rules, onChange, admin }: {
+export function FieldRules({ category, rules, onChange, admin, schemaVersion = 0 }: {
   category: Pick<Category, "category_code" | "ozon_category_id" | "ozon_type_id" | "epoch_rules_json" | "subtype_profiles_json">;
   rules: Record<string, Rule>;
   onChange: (rules: Record<string, Rule>) => void;
   admin: boolean;
+  schemaVersion?: number;
 }) {
   const id = useId();
   const defaultPath = category.ozon_category_id != null && category.ozon_type_id != null
@@ -56,11 +57,11 @@ export function FieldRules({ category, rules, onChange, admin }: {
     }
     const controller = new AbortController();
     void request<Schema["AttributeResponse"][]>(`/attributes/${path}`, { signal: controller.signal }).then(
-      (rows) => { setAttributes(rows); setError(""); },
+      (rows) => { if (!controller.signal.aborted) { setAttributes(rows); setError(""); } },
       () => { if (!controller.signal.aborted) { setAttributes([]); setError("Схема Ozon недоступна"); } },
     );
     return () => controller.abort();
-  }, [path]);
+  }, [path, schemaVersion]);
 
   function addRule() {
     const key = newKey.trim();

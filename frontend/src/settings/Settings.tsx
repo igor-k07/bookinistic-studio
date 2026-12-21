@@ -331,6 +331,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
             key="new-category"
             category={null}
             admin={admin}
+            accountId={active?.id ?? null}
             onSaved={categorySaved}
             onCancel={() => setCategoryMode("edit")}
           />}
@@ -345,6 +346,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
             key={category.category_code}
             category={category}
             admin={admin}
+            accountId={active?.id ?? null}
             skuPoolBlockers={skuPoolBlockers[category.category_code] ?? []}
             onSaved={categorySaved}
             onDuplicate={() => setCategoryMode("duplicate")}

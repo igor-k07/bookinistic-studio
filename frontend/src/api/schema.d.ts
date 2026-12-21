@@ -348,6 +348,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/ozon/category-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ozon Category Types */
+        get: operations["get_ozon_category_types_api_settings_ozon_category_types_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/ozon/attributes/{ozon_category_id}/{ozon_type_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sync Ozon Attributes */
+        post: operations["sync_ozon_attributes_api_settings_ozon_attributes__ozon_category_id___ozon_type_id__sync_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/ozon/attributes/{ozon_category_id}/{ozon_type_id}/{attribute_id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Ozon Attribute Values */
+        get: operations["get_ozon_attribute_values_api_settings_ozon_attributes__ozon_category_id___ozon_type_id___attribute_id__values_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/ozon/check-compatibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Ozon Binding Compatibility */
+        post: operations["check_ozon_binding_compatibility_api_settings_ozon_check_compatibility_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs": {
         parameters: {
             query?: never;
@@ -1133,6 +1201,25 @@ export interface components {
                 };
             } | null;
         };
+        /** AttributeDictionaryValuesResponse */
+        AttributeDictionaryValuesResponse: {
+            /** Attribute Id */
+            attribute_id: number;
+            /** Dictionary Id */
+            dictionary_id: number;
+            /** Values */
+            values?: components["schemas"]["DictionaryValueOption"][];
+            /**
+             * Has More
+             * @default false
+             */
+            has_more: boolean;
+            /**
+             * From Cache
+             * @default false
+             */
+            from_cache: boolean;
+        };
         /** AttributeResponse */
         AttributeResponse: {
             /** Ozon Category Id */
@@ -1257,6 +1344,62 @@ export interface components {
             backups_dir: string;
             /** Keep Count */
             keep_count: number;
+        };
+        /** BindingCompatibilityIssue */
+        BindingCompatibilityIssue: {
+            /** Attribute Id */
+            attribute_id: number;
+            /** Attribute Name */
+            attribute_name?: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "constant" | "fallback" | "field_rule";
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "missing_attribute" | "invalid_dictionary_value" | "invalid_type" | "unverified_dictionary_value";
+            /** Message */
+            message: string;
+        };
+        /** BindingCompatibilityReport */
+        BindingCompatibilityReport: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /** Schema Loaded */
+            schema_loaded: boolean;
+            /** Issues */
+            issues?: components["schemas"]["BindingCompatibilityIssue"][];
+            /** Required Attribute Ids */
+            required_attribute_ids?: number[];
+        };
+        /** BindingCompatibilityRequest */
+        BindingCompatibilityRequest: {
+            /** Ozon Category Id */
+            ozon_category_id: number;
+            /** Ozon Type Id */
+            ozon_type_id: number;
+            /** Constants Json */
+            constants_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Fallbacks Json */
+            fallbacks_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Field Rules Json */
+            field_rules_json?: {
+                [key: string]: components["schemas"]["FieldRule"];
+            };
+            /**
+             * Verify Remote
+             * @default true
+             */
+            verify_remote: boolean;
         };
         /** Body_upload_photo_api_items__item_id__photos_post */
         Body_upload_photo_api_items__item_id__photos_post: {
@@ -1759,6 +1902,18 @@ export interface components {
             settings_hash?: string | null;
             /** Append Missing */
             append_missing: boolean;
+        };
+        /** DictionaryValueOption */
+        DictionaryValueOption: {
+            /** Dictionary Value Id */
+            dictionary_value_id: number;
+            /** Value */
+            value: string;
+            /**
+             * Has Picture
+             * @default false
+             */
+            has_picture: boolean;
         };
         /** EmployeeChoice */
         EmployeeChoice: {
@@ -2324,6 +2479,24 @@ export interface components {
             pin: string;
             /** User Id */
             user_id: number;
+        };
+        /** OzonCategoryTypeResponse */
+        OzonCategoryTypeResponse: {
+            /** Description Category Id */
+            description_category_id: number;
+            /** Category Name */
+            category_name: string;
+            /** Type Id */
+            type_id: number;
+            /** Type Name */
+            type_name: string;
+            /** Path */
+            path: string;
+            /**
+             * Disabled
+             * @default false
+             */
+            disabled: boolean;
         };
         /** OzonTarget */
         OzonTarget: {
@@ -3503,6 +3676,222 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShiftSummary"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    get_ozon_category_types_api_settings_ozon_category_types_get: {
+        parameters: {
+            query: {
+                account_id: number;
+                q?: string;
+                description_category_id?: number | null;
+                type_id?: number | null;
+                include_disabled?: boolean;
+                refresh?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OzonCategoryTypeResponse"][];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    sync_ozon_attributes_api_settings_ozon_attributes__ozon_category_id___ozon_type_id__sync_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                ozon_category_id: number;
+                ozon_type_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttributeResponse"][];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    get_ozon_attribute_values_api_settings_ozon_attributes__ozon_category_id___ozon_type_id___attribute_id__values_get: {
+        parameters: {
+            query: {
+                account_id: number;
+                q?: string;
+                refresh?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                ozon_category_id: number;
+                ozon_type_id: number;
+                attribute_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttributeDictionaryValuesResponse"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    check_ozon_binding_compatibility_api_settings_ozon_check_compatibility_post: {
+        parameters: {
+            query?: {
+                account_id?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BindingCompatibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BindingCompatibilityReport"];
                 };
             };
             /** @description Требуется сессия */

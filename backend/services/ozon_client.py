@@ -21,6 +21,7 @@ PRODUCT_BATCH_LIMIT = 1000
 MAX_RETRY_WAIT_SECONDS = 10.0
 BARCODE_GENERATE_PATH = "/v1/barcode/generate"
 ROLES_PATH = "/v1/roles"
+CATEGORY_TREE_PATH = "/v1/description-category/tree"
 CATALOG_LIST_PATH = "/v3/product/list"
 PRODUCT_INFO_PATH = "/v3/product/info/list"
 PRODUCT_ATTRIBUTES_PATH = "/v4/product/info/attributes"
@@ -266,6 +267,10 @@ class OzonClient:
             seen_cursors.add(cursor)
         return items
 
+    async def category_tree(self) -> list[OzonRow]:
+        data = await self._post(CATEGORY_TREE_PATH, {"language": "DEFAULT"})
+        return _rows(data.get("result"), CATEGORY_TREE_PATH)
+
     async def category_attributes(self, category_id: int, type_id: int) -> list[OzonRow]:
         path = "/v1/description-category/attribute"
         data = await self._post(path, {
@@ -273,19 +278,32 @@ class OzonClient:
         })
         return _rows(data.get("result"), path)
 
+    async def dictionary_page(
+        self,
+        category_id: int,
+        type_id: int,
+        attribute_id: int,
+        *,
+        last_value_id: int = 0,
+        limit: int = 200,
+    ) -> tuple[list[OzonRow], bool]:
+        path = "/v1/description-category/attribute/values"
+        data = await self._post(path, {
+            "description_category_id": category_id, "type_id": type_id,
+            "attribute_id": attribute_id, "language": "DEFAULT",
+            "last_value_id": last_value_id, "limit": limit,
+        })
+        return _rows(data.get("result"), path), bool(data.get("has_next", False))
+
     async def dictionary_pages(
         self, category_id: int, type_id: int, attribute_id: int,
     ) -> AsyncIterator[list[OzonRow]]:
         path = "/v1/description-category/attribute/values"
         cursor = 0
         while True:
-            data = await self._post(path, {
-                "description_category_id": category_id, "type_id": type_id,
-                "attribute_id": attribute_id, "language": "DEFAULT",
-                "last_value_id": cursor, "limit": 2000,
-            })
-            values = _rows(data.get("result"), path)
-            has_next = data.get("has_next", False)
+            values, has_next = await self.dictionary_page(
+                category_id, type_id, attribute_id, last_value_id=cursor, limit=2000,
+            )
             if has_next:
                 next_cursor = values[-1].get("id") if values else None
                 if type(next_cursor) is not int or next_cursor <= cursor:
