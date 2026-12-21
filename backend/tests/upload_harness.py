@@ -75,8 +75,10 @@ class Cabinet:
             offer_id=offer, ozon_category_id=SNAPSHOT["description_category_id"], ozon_type_id=SNAPSHOT["type_id"],
         )
         title = fields.pop("title", SNAPSHOT["name"])
+        price = fields.pop("price", 504)
+        old_price = fields.pop("old_price", 999)
         item = Item(
-            title=title, base_title=title, price=504, old_price=999,
+            title=title, base_title=title, price=price, old_price=old_price,
             annotation_plot="Сюжет", annotation_final="Сюжет\nСостояние: хорошее",
             weight_g=350, length_mm=215, width_mm=145, height_mm=25,
             dimensions_include_packaging=existing, created_by=self.user,
@@ -163,7 +165,11 @@ class Cabinet:
             if TEMPLATE in [payload.get("primary_image"), *payload.get("images", [])]:
                 self.product.update(primary_image=[DOWNLOADED], images=[])
             if self.price_applied:
-                self.product.update(price=f"{payload['price']}.00", old_price=f"{payload['old_price'] or 0}.00")
+                raw_old = payload.get("old_price")
+                self.product.update(
+                    price=f"{payload['price']}.00",
+                    old_price=f"{raw_old}.00" if raw_old else "",
+                )
             return {"result": {"task_id": self.task_id}}
         if path == POLL:
             assert data == {"task_id": self.task_id}
@@ -178,7 +184,9 @@ class Cabinet:
             return result
         if path == PRICES:
             change, = data["prices"]
-            self.product.update(price=f"{change['price']}.00", old_price=f"{change['old_price']}.00")
+            self.product["price"] = f"{change['price']}.00"
+            if "old_price" in change:
+                self.product["old_price"] = f"{change['old_price']}.00"
             result = deepcopy(PROBE["step_4_2_price_updates"]["v1_import_prices"]["response"])
             result["result"][0]["offer_id"] = self.current_offer
             return result

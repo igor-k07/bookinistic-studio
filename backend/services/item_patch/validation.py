@@ -36,17 +36,28 @@ def compute_photos_hash(photos: Iterable[ItemPhoto]) -> str:
     return hashlib.sha256(joined.encode("utf-8")).hexdigest()
 
 
+def ozon_min_old_price(price: int) -> int:
+    """Live-verified minimum valid Ozon `old_price` for a given `price` in RUB (ADR-016)."""
+    if price <= 400:
+        return price + 21
+    if price <= 10_000:
+        ratio = Decimal(price) / Decimal("0.95")
+        return int(ratio.to_integral_value(rounding=ROUND_FLOOR)) + 1
+    return price + 501
+
+
 def calculate_old_price(
     price: int | None,
     account: OzonAccount | None,
 ) -> int | None:
-    """Calculate valid Ozon `old_price` strictly from `OzonAccount` DB settings (ADR-016, #13).
+    """Calculate valid Ozon `old_price` strictly from `OzonAccount` markup (ADR-016, 9.6).
 
-    Enforces all 3 live-verified Ozon thresholds without hardcoded magic constants:
-    - `price <= low_threshold`: `old_price >= price + min_diff_rub`
-    - `low_threshold < price <= high_threshold`: `(old_price - price) / old_price > min_discount_pct%`
-      (`floor(price / (1 - min_discount_pct / 100)) + 1`)
-    - `price > high_threshold`: `old_price >= price + high_min_diff_rub`
+    Adds `old_price_markup_pct` to `price`, rounds to whole rubles (`ROUND_HALF_UP`),
+    and verifies the candidate against live-verified Ozon thresholds:
+    - `price <= 400`: `old_price >= price + 21`
+    - `400 < price <= 10000`: `(old_price - price) / old_price > 5%`
+    - `price > 10000`: `old_price >= price + 501`
+    Returns `None` (omit `old_price`) without inflating the markup when the candidate fails.
     """
     if price is None or price <= 0 or account is None or not account.old_price_enabled:
         return None
@@ -59,23 +70,7 @@ def calculate_old_price(
         )
     )
 
-    if price <= account.old_price_low_threshold_rub:
-        min_valid = price + account.old_price_min_diff_rub
-    elif price <= account.old_price_high_threshold_rub:
-        discount_fraction = Decimal(str(account.old_price_min_discount_pct)) / Decimal(
-            100
-        )
-        if discount_fraction <= Decimal(0):
-            min_valid = price + 1
-        elif discount_fraction >= Decimal(1):
-            min_valid = markup_candidate
-        else:
-            ratio = dec_price / (Decimal(1) - discount_fraction)
-            min_valid = int(ratio.to_integral_value(rounding=ROUND_FLOOR)) + 1
-    else:
-        min_valid = price + account.old_price_high_min_diff_rub
-
-    return max(markup_candidate, min_valid)
+    return markup_candidate if markup_candidate >= ozon_min_old_price(price) else None
 
 
 def _is_cleared_value(field_name: str, value: Any) -> bool:

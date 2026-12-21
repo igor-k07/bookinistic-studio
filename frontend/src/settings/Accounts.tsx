@@ -23,12 +23,10 @@ const vatRates = [
   ["0.22", "22%"],
 ] as const;
 
-const ozonPriceThresholds = [
-  ["old_price_low_threshold_rub", "Верхняя граница низкой цены, ₽"],
-  ["old_price_min_diff_rub", "Мин. разница для низкой цены, ₽"],
-  ["old_price_min_discount_pct", "Скидка для средней цены строго больше, %"],
-  ["old_price_high_threshold_rub", "Верхняя граница средней цены, ₽"],
-  ["old_price_high_min_diff_rub", "Мин. разница для высокой цены, ₽"],
+const ozonThresholdHints = [
+  "до 400 ₽ — зачёркнутая цена выше цены продажи минимум на 21 ₽;",
+  "от 401 до 10 000 ₽ — скидка строго больше 5% от зачёркнутой цены;",
+  "выше 10 000 ₽ — зачёркнутая цена выше цены продажи минимум на 501 ₽.",
 ] as const;
 
 export function AccountForm({ account, accounts, categories, admin, onSaved, onCancel }: {
@@ -70,11 +68,11 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
         old_price_enabled: data.has("old_price_enabled"),
         price_warning_pct: numberValue(data, "price_warning_pct"),
         old_price_markup_pct: numberValue(data, "old_price_markup_pct"),
-        old_price_low_threshold_rub: numberValue(data, "old_price_low_threshold_rub"),
-        old_price_min_diff_rub: numberValue(data, "old_price_min_diff_rub"),
-        old_price_min_discount_pct: numberValue(data, "old_price_min_discount_pct"),
-        old_price_high_threshold_rub: numberValue(data, "old_price_high_threshold_rub"),
-        old_price_high_min_diff_rub: numberValue(data, "old_price_high_min_diff_rub"),
+        old_price_low_threshold_rub: account.old_price_low_threshold_rub ?? 400,
+        old_price_min_diff_rub: account.old_price_min_diff_rub ?? 21,
+        old_price_min_discount_pct: account.old_price_min_discount_pct ?? 5,
+        old_price_high_threshold_rub: account.old_price_high_threshold_rub ?? 10000,
+        old_price_high_min_diff_rub: account.old_price_high_min_diff_rub ?? 501,
         profile_overrides_json: mergeSkuFormats(data, categories, overrides),
       };
       const saved = await send<Account>(`/accounts/${account.id}`, "PUT", body);
@@ -118,20 +116,30 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
           <Check label="Генерировать штрихкод Ozon" name="auto_generate_barcode" checked={account.auto_generate_barcode} />
         </Panel>
         <Panel title="Зачёркнутая цена">
-          <Check label="Рассчитывать зачёркнутую цену" name="old_price_enabled" checked={account.old_price_enabled} />
-          <div className="settings-grid">
-            <Field label="Наценка, %">
-              <input name="old_price_markup_pct" type="number" step={1} min={0} required defaultValue={account.old_price_markup_pct} />
-            </Field>
-          </div>
+          <Check label="Рассчитывать автоматически" name="old_price_enabled" checked={account.old_price_enabled} />
+          <p className="settings-help">
+            Если зачёркнутая цена не проходит проверку Ozon, Студия попробует выгрузить товар без неё. Цена продажи останется прежней.
+          </p>
           <details className="settings-details">
-            <summary>Дополнительные пороги Ozon</summary>
+            <summary>Дополнительные настройки</summary>
             <div className="settings-grid">
-              {ozonPriceThresholds.map(([name, label]) => <Field key={name} label={label}>
-                <input name={name} type="number" step={name === "old_price_min_discount_pct" ? "any" : 1}
-                  min={name.includes("min_diff") ? 1 : 0} required
-                  defaultValue={account[name]} />
-              </Field>)}
+              <Field label="Наценка, %">
+                <input
+                  key={`${account.id}-${account.old_price_markup_pct}`}
+                  name="old_price_markup_pct"
+                  type="number"
+                  step={1}
+                  min={0}
+                  required
+                  defaultValue={account.old_price_markup_pct}
+                />
+              </Field>
+            </div>
+            <div className="settings-help">
+              <strong>Проверенные пороги Ozon (справочно):</strong>
+              <ul>
+                {ozonThresholdHints.map((hint) => <li key={hint}>{hint}</li>)}
+              </ul>
             </div>
           </details>
         </Panel>

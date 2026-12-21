@@ -113,24 +113,32 @@ async def test_price_fallback_rechecks_actual_prices_and_uses_account_settings(c
         account = await session.get(OzonAccount, cabinet.account)
         account.auto_action_enabled = "ENABLED" if enabled else "DISABLED"
         account.old_price_enabled = enabled
-        account.old_price_markup_pct = 0
+        account.old_price_markup_pct = 25
         account.vat_rate = "0.1"
-    cabinet.product.update(price="504.00", old_price="800.00")
+    cabinet.product.update(price="500.00", old_price="800.00")
     cabinet.price_applied = False
     await cabinet.run(item_id)
     assert cabinet.paths == [INFO, IMPORT, POLL, INFO, PRICES, INFO]
     sent, = cabinet.bodies(IMPORT)[0]["items"]
     assert sent["vat"] == "0.1"
-    assert sent["old_price"] == ("531" if enabled else "")
+    if enabled:
+        assert sent["old_price"] == "630"
+    else:
+        assert "old_price" not in sent
     fallback, = cabinet.bodies(PRICES)[0]["prices"]
-    assert fallback["price"] == "504" and fallback["old_price"] == ("531" if enabled else "0")
+    assert fallback["price"] == "504"
+    if enabled:
+        assert fallback["old_price"] == "630"
+    else:
+        assert "old_price" not in fallback
     assert fallback["auto_action_enabled"] == ("ENABLED" if enabled else "DISABLED")
     assert fallback["offer_id"] == OFFER
     item, _, logs = await cabinet.state(item_id)
+    assert item.old_price == (630 if enabled else 800)
     assert not item.field_meta_json.get("has_unpublished_changes") and len(logs) == 1
 
 
-@pytest.mark.parametrize("response", ["mismatch", "rejection", "rate_limit"])
+@pytest.mark.parametrize("response", ["mismatch", "rejection", "other_error", "rate_limit"])
 async def test_price_fallback_never_loops_or_confirms_unapplied_price(cabinet, response):
     item_id = await cabinet.card(status="active")
     cabinet.price_applied = False
@@ -141,12 +149,16 @@ async def test_price_fallback_never_loops_or_confirms_unapplied_price(cabinet, r
             return httpx.Response(429, headers={"Retry-After": "120"}, json={"code": 8})
         return httpx.Response(200, json={"result": [{
             "product_id": PRODUCT, "offer_id": OFFER, "updated": response == "mismatch",
-            "errors": [] if response == "mismatch" else [{"code": "discount_for_average_price_is_too_small"}],
+            "errors": [] if response == "mismatch" else [{
+                "code": "discount_for_average_price_is_too_small" if response == "rejection" else "price_invalid",
+            }],
         }]})
 
     cabinet.replies[PRICES] = refuse
     await cabinet.run(item_id, expect="failed")
-    assert cabinet.paths.count(PRICES) == 1
+    assert cabinet.paths.count(PRICES) == (2 if response == "rejection" else 1)
+    if response == "rejection":
+        assert "old_price" not in cabinet.bodies(PRICES)[1]["prices"][0]
     item, listing, logs = await cabinet.state(item_id)
     assert item.field_meta_json["has_unpublished_changes"] and item.price == 504 and not logs
     assert not (listing.last_error_json or {}).get("fallback")
@@ -401,26 +413,28 @@ async def test_missing_availabilities_preserve_quarantine_until_next_complete_ob
     assert not (listing.last_error_json or {}).get("price_quarantine")
 
 
-@pytest.mark.parametrize(("price", "minimum"), [(400, 421), (504, 531), (10000, 10527), (10001, 10502)])
-@pytest.mark.parametrize("safe", [False, True])
-async def test_old_price_enforces_ozon_minima_even_with_lower_account_settings(cabinet, price, minimum, safe):
+@pytest.mark.parametrize(("price", "markup", "expected"), [
+    (400, 5, None), (400, 6, "424"),
+    (401, 5, None), (401, 6, "425"),
+    (10000, 5, None), (10000, 6, "10600"),
+    (10001, 5, None), (10001, 6, "10601"),
+])
+async def test_old_price_skips_when_below_ozon_minima_even_with_lower_account_settings(cabinet, price, markup, expected):
     item_id = await cabinet.card(title="Я" * 500)
     async with cabinet.factory.begin() as session:
         (await session.get(Item, item_id)).price = price
         account = await session.get(OzonAccount, cabinet.account)
-        account.old_price_markup_pct = 0
-        if not safe:
-            account.old_price_min_diff_rub = 20
-            account.old_price_min_discount_pct = 0
-            account.old_price_high_min_diff_rub = 500
-    await cabinet.run(item_id, expect="done" if safe else "failed")
-    if safe:
-        sent, = cabinet.bodies(IMPORT)[0]["items"]
-        assert sent["old_price"] == str(minimum) and sent["name"] == "Я" * 500
+        account.old_price_markup_pct = markup
+        account.old_price_min_diff_rub = 20
+        account.old_price_min_discount_pct = 0
+        account.old_price_high_min_diff_rub = 500
+    await cabinet.run(item_id, expect="done")
+    sent, = cabinet.bodies(IMPORT)[0]["items"]
+    assert sent["price"] == str(price) and sent["name"] == "Я" * 500
+    if expected is None:
+        assert "old_price" not in sent
     else:
-        assert IMPORT not in cabinet.paths
-        item, listing, logs = await cabinet.state(item_id)
-        assert not logs and not listing.offer_id and item.price == price
+        assert sent["old_price"] == expected
 
 
 @pytest.mark.parametrize("applied", [True, False])
@@ -464,7 +478,8 @@ async def test_http_price_rejection_keeps_the_accepted_task_available_for_verifi
     await cabinet.run(item_id, action="poll")
     _, listing, logs = await cabinet.state(item_id)
     assert listing.ozon_product_id == PRODUCT and len(logs) == 1
-    assert cabinet.paths.count(IMPORT) == cabinet.paths.count(PRICES) == 1
+    assert cabinet.paths.count(IMPORT) == 1 and cabinet.paths.count(PRICES) == 2
+    assert "old_price" not in cabinet.bodies(PRICES)[1]["prices"][0]
 
 
 async def test_lost_poll_blocks_edits_until_the_accepted_task_is_verified(cabinet):

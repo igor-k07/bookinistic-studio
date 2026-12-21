@@ -22,6 +22,7 @@ def test_seeded_settings_and_access(client: TestClient, settings: Settings) -> N
     assert response.headers["cache-control"] == "no-store"
     account, = response.json()
     assert account["code"] == "TS"
+    assert account["old_price_markup_pct"] == 20
     assert account["is_test"]
     assert account["credential_slot"] == "test"
     assert "client_id_env" not in account and "api_key_env" not in account
@@ -73,6 +74,7 @@ def test_persist_settings_and_reject_invalid_values(client: TestClient, settings
     created = client.post(accounts, json=account)
     assert created.status_code == 201
     assert created.json()["code"] == "МН"
+    assert created.json()["old_price_markup_pct"] == 20
     assert client.post(accounts, json={**account, "code": "OP"}).status_code == 409
     account_url = f"{accounts}/{created.json()['id']}"
     settings_update = {

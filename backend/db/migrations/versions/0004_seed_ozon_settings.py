@@ -60,15 +60,16 @@ def seed_account() -> None:
         "ozon_accounts", sa.column("code", sa.String), sa.column("name", sa.String),
         sa.column("color_hex", sa.String), sa.column("is_test", sa.Boolean),
         sa.column("client_id_env", sa.String), sa.column("api_key_env", sa.String),
+        sa.column("old_price_markup_pct", sa.Integer),
     )
     existing = sa.select(accounts.c.code).where(
         sa.or_(accounts.c.code == "TS", accounts.c.is_test.is_(True))
     ).exists()
     op.execute(accounts.insert().from_select(
-        ["code", "name", "color_hex", "is_test", "client_id_env", "api_key_env"],
+        ["code", "name", "color_hex", "is_test", "client_id_env", "api_key_env", "old_price_markup_pct"],
         sa.select(
             sa.literal("TS"), sa.literal("Тестовый кабинет"), sa.literal("#334EAD"), sa.true(),
-            sa.literal("OZON_TEST_CLIENT_ID"), sa.literal("OZON_TEST_API_KEY"),
+            sa.literal("OZON_TEST_CLIENT_ID"), sa.literal("OZON_TEST_API_KEY"), sa.literal(20),
         ).where(~existing),
     ))
 

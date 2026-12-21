@@ -126,8 +126,8 @@ class OzonAccount(Base):
     old_price_markup_pct: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
-        default=25,
-        server_default=sa.text("25"),
+        default=20,
+        server_default=sa.text("20"),
     )
     old_price_low_threshold_rub: Mapped[int] = mapped_column(
         Integer,

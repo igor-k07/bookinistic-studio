@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,6 +57,30 @@ async def transaction(ctx: JobExecutionContext):
     async with ctx.session_factory.begin() as session:
         card = await lock_card(session, ctx.item_id, ctx.account_id)
         yield session, card
+
+
+def resolve_old_price_mode(state: dict) -> str:
+    """Distinguish explicit set, omit, and clear modes in current and legacy checkpoints."""
+    mode = state.get("old_price_mode")
+    if mode in {"set", "omit", "clear"}:
+        return mode
+    old_price = state.get("old_price")
+    if old_price is None:
+        return "omit"
+    return "set" if str(old_price).strip() else "clear"
+
+
+def parse_observed_old_price(raw: object) -> int | None:
+    """Parse actual `old_price` returned by Ozon `/v3/product/info/list` (empty/0 -> None)."""
+    if raw is None or raw == "":
+        return None
+    try:
+        dec = Decimal(str(raw))
+    except InvalidOperation:
+        return None
+    if not dec.is_finite() or dec <= 0:
+        return None
+    return int(dec.to_integral_value(rounding=ROUND_HALF_UP))
 
 
 def checkpoint(card: Card, state: dict) -> None:
@@ -116,7 +141,13 @@ async def finish(ctx: JobExecutionContext, state: dict, info: dict, warning: str
         meta = deepcopy(item.field_meta_json)
         if item.version == state["version"]:
             meta.pop("has_unpublished_changes", None)
-            item.old_price = int(state["old_price"] or 0) or None
+            mode = resolve_old_price_mode(state)
+            if mode == "omit":
+                item.old_price = parse_observed_old_price(info.get("old_price"))
+            elif mode == "clear":
+                item.old_price = None
+            else:
+                item.old_price = int(state["old_price"])
         else:
             meta["has_unpublished_changes"] = True
         if state["restore"]:

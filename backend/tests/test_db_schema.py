@@ -913,6 +913,7 @@ async def test_sku_counters_allocations_and_account_profile_fields(
         assert account_ts.vat_rate == "0"
         assert account_ts.auto_action_enabled == "DISABLED"
         assert account_ts.auto_generate_barcode is False
+        assert account_ts.old_price_markup_pct == 20
         assert account_ts.old_price_low_threshold_rub == 400
         assert account_ts.old_price_min_diff_rub == 21
         assert account_ts.old_price_min_discount_pct == pytest.approx(5.0)
@@ -1262,3 +1263,26 @@ async def test_neutral_core_bundle_isbns_photos_and_logs(
         kept_photo = await verify_session.get(ItemPhoto, bound_photo_id)
         assert kept_photo is not None
         assert kept_photo.item_id is None
+
+
+def test_old_price_default_migration_preserves_selected_markup(tmp_path: Path) -> None:
+    db_path = tmp_path / "old_price.db"
+    cfg = _make_alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(cfg, "0011_annotation_defect_warning")
+    engine = sa.create_engine(f"sqlite:///{db_path.as_posix()}")
+    try:
+        with engine.begin() as conn:
+            conn.execute(sa.text("UPDATE ozon_accounts SET old_price_markup_pct = 35 WHERE code = 'TS'"))
+        for migrate, revision, expected in (
+            (command.upgrade, "0012_old_price_default", "20"),
+            (command.downgrade, "0011_annotation_defect_warning", "25"),
+            (command.upgrade, "head", "20"),
+        ):
+            migrate(cfg, revision)
+            with engine.connect() as conn:
+                col = next(c for c in inspect(conn).get_columns("ozon_accounts") if c["name"] == "old_price_markup_pct")
+                assert col["default"] == expected
+                assert conn.scalar(sa.text("SELECT old_price_markup_pct FROM ozon_accounts WHERE code = 'TS'")) == 35
+                assert not conn.exec_driver_sql("PRAGMA foreign_key_check").first()
+    finally:
+        engine.dispose()

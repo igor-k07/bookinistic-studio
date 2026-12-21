@@ -870,7 +870,7 @@ export interface components {
             price_warning_pct: number;
             /**
              * Old Price Markup Pct
-             * @default 25
+             * @default 20
              */
             old_price_markup_pct: number;
             /**
@@ -949,7 +949,7 @@ export interface components {
             price_warning_pct: number;
             /**
              * Old Price Markup Pct
-             * @default 25
+             * @default 20
              */
             old_price_markup_pct: number;
             /**
@@ -1029,7 +1029,7 @@ export interface components {
             price_warning_pct: number;
             /**
              * Old Price Markup Pct
-             * @default 25
+             * @default 20
              */
             old_price_markup_pct: number;
             /**

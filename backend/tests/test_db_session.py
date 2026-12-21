@@ -327,7 +327,7 @@ async def test_all_13_agents_md_invariants_enforced(db_env: DbEnv) -> None:
         assert fresh_res.item.book_details is not None
         assert fresh_res.item.book_details.publisher == "Детская литература"
 
-        # Invariant #13: All 3 Ozon `old_price` thresholds computed strictly from `OzonAccount` settings
+        # Invariant #13 & Step 9.6: `old_price` applies account markup and skips if below Ozon thresholds
         zero_markup_acct = OzonAccount(
             code="T2",
             name="Пороги Ozon",
@@ -342,9 +342,13 @@ async def test_all_13_agents_md_invariants_enforced(db_env: DbEnv) -> None:
             old_price_high_threshold_rub=10000,
             old_price_high_min_diff_rub=501,
         )
-        assert calculate_old_price(104, zero_markup_acct) == 125
-        assert calculate_old_price(394, zero_markup_acct) == 415
-        assert calculate_old_price(504, zero_markup_acct) == 531
-        assert calculate_old_price(950, zero_markup_acct) == 1001
-        assert calculate_old_price(12000, zero_markup_acct) == 12501
+        assert calculate_old_price(104, zero_markup_acct) is None
+        assert calculate_old_price(394, zero_markup_acct) is None
+        assert calculate_old_price(504, zero_markup_acct) is None
+        assert calculate_old_price(950, zero_markup_acct) is None
+        assert calculate_old_price(12000, zero_markup_acct) is None
+        zero_markup_acct.old_price_markup_pct = 25
+        assert calculate_old_price(80, zero_markup_acct) is None
+        assert calculate_old_price(800, zero_markup_acct) == 1000
+        assert calculate_old_price(12000, zero_markup_acct) == 15000
 

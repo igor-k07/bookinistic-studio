@@ -166,13 +166,6 @@ async def build_payload(session: AsyncSession, item: Item, listing: OzonListing,
     if not re.fullmatch(r"0(?:\.\d{1,2})?|1(?:\.0{1,2})?", vat):
         raise PublicationError("Проверьте ставку НДС в настройках кабинета.")
     old_price = calculate_old_price(item.price, account)
-    # Ozon rejects these exact boundaries even when the seller's own discount is smaller.
-    if old_price is not None and (
-        (item.price <= 400 and old_price - item.price <= 20)
-        or (400 < item.price <= 10000 and 100 * item.price >= 95 * old_price)
-        or (item.price > 10000 and old_price - item.price <= 500)
-    ):
-        raise PublicationError("Проверьте формулу зачёркнутой цены в настройках кабинета.")
     target = target_for(item, listing, profile, account)
     review = DictionaryReview.model_validate(item.field_meta_json["dictionaries"])
     if (review.account_id != account.id or (review.ozon_category_id, review.ozon_type_id) != target.pair
@@ -201,11 +194,13 @@ async def build_payload(session: AsyncSession, item: Item, listing: OzonListing,
     check_rules(item, profile, account, target, attributes, batch)
     payload = {
         "name": name, "description_category_id": target.pair[0], "type_id": target.pair[1],
-        "price": str(item.price), "old_price": str(old_price or ""), "currency_code": "RUB",
+        "price": str(item.price), "currency_code": "RUB",
         "vat": "0" if Decimal(vat) == 0 else vat, "barcode": "",
         "promotions": [{"is_enabled": False, "type": "REVIEWS_PROMO"}],
         "attributes": attributes, "dimension_unit": "mm", "weight_unit": "g",
     }
+    if old_price is not None:
+        payload["old_price"] = str(old_price)
     # Catalog import also copies groups to extra_attributes_json without their source pair.
     # For an existing product, take the groups only from the verified snapshot.
     raw_groups = details if listing.ozon_product_id else (item.extra_attributes_json or {})
