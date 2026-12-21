@@ -193,7 +193,7 @@ def test_variable_codes_and_six_digit_excel_pool(
     class Checker:
         async def find_existing_offer_ids(self, *, account, offer_ids):
             assert account.is_test
-            assert offer_ids == ["TSBOOKS99999", "TSBOOKS100000"]
+            assert offer_ids == ["TSBOOKS99999", "TSBOOKS100000", "TSBK99999", "TSBK100000"]
             return []
 
     client.app.dependency_overrides[sku_checker] = Checker
@@ -373,7 +373,8 @@ def test_format_change_during_remote_pool_verification_requires_new_check(client
 
     class Checker:
         async def find_existing_offer_ids(self, *, account, offer_ids):
-            assert offer_ids == ["TSMC00042", "TSMC00043"]
+            assert offer_ids[:2] == ["TSMC0042", "TSMC0043"]
+            assert {"TSMC00042", "TSMC00043", "TSCS0042", "TSCS00042", "TSCS0043", "TSCS00043"} <= set(offer_ids)
             response = await asyncio.to_thread(client.put, path, json=body)
             assert response.is_success
             return []
@@ -384,7 +385,8 @@ def test_format_change_during_remote_pool_verification_requires_new_check(client
 
     class RetryChecker:
         async def find_existing_offer_ids(self, *, account, offer_ids):
-            assert offer_ids == ["TS-MC_00042", "TS-MC_00043"]
+            assert offer_ids[:2] == ["TS-MC_0042", "TS-MC_0043"]
+            assert {"TS-MC_00042", "TS-MC_00043", "TSMC0042", "TSMC00042", "TSCS00042"} <= set(offer_ids)
             return []
 
     client.app.dependency_overrides[sku_checker] = RetryChecker
@@ -395,7 +397,7 @@ def test_format_change_during_remote_pool_verification_requires_new_check(client
         assert rejected.status_code == 409
         assert "действующий пул Excel" in rejected.json()["detail"]
     assert client.put(path, json=body).is_success
-    assert client.get(pool).json()["remainder_end_offer_id"] == "TS-MC_00043"
+    assert client.get(pool).json()["remainder_end_offer_id"] == "TS-MC_0043"
     saved, = client.get(f"{URL}/accounts").json()
     assert saved["profile_overrides_json"] == {"CS": mixed}
 
@@ -450,3 +452,134 @@ def test_category_annotation_defect_warning_api_permissions_and_compatibility(cl
     readable = next(row for row in client.get(f"{URL}/categories").json() if row["category_code"] == "BK")
     assert readable["annotation_defect_warning"] == warning
     assert client.put(f"{URL}/categories/BK", json={**payload, "annotation_defect_warning": "Другое"}).status_code == 403
+
+
+def test_category_sku_min_digits_shared_multi_cabinet_pool_blockers_and_concurrency(
+    client: TestClient, settings: Settings,
+) -> None:
+    from backend.services.sku import allocate_next_sku
+
+    assert login(client, settings.app_pin).is_success
+    categories = {row["category_code"]: row for row in client.get(f"{URL}/categories").json()}
+    assert categories["BK"]["sku_min_digits"] == 5
+    for code in ("MG", "VN", "CS", "CD"):
+        assert categories[code]["sku_min_digits"] == 4
+
+    # Create a second cabinet (`MN`) while keeping `TS` test cabinet.
+    ts_account, = client.get(f"{URL}/accounts").json()
+    created_mn = client.post(
+        f"{URL}/accounts",
+        json={"name": "Основной магазин", "code": "MN", "credential_slot": "main"},
+    )
+    assert created_mn.status_code == 201, created_mn.text
+    mn_account = created_mn.json()
+
+    # Account profile overrides cannot override shared `sku_min_digits`.
+    forbidden_override = client.put(
+        f"{URL}/accounts/{ts_account['id']}",
+        json={"name": ts_account["name"], "profile_overrides_json": {"CS": {"sku_min_digits": 6}}},
+    )
+    assert forbidden_override.status_code == 422
+    assert "общем профиле категории" in forbidden_override.json()["detail"]
+
+    # Configure distinct prefix/separators on TS (`TS-MC_`) while MN keeps default (`MNCS`).
+    assert client.put(
+        f"{URL}/accounts/{ts_account['id']}",
+        json={
+            "name": ts_account["name"],
+            "profile_overrides_json": {
+                "CS": {"sku_code": "MC", "sku_shop_separator": "-", "sku_number_separator": "_"},
+            },
+        },
+    ).is_success
+
+    class EmptyChecker:
+        async def find_existing_offer_ids(self, *, account, offer_ids):
+            return []
+
+    client.app.dependency_overrides[sku_checker] = EmptyChecker
+
+    # Reserve pool in SECOND cabinet (`MN`) for CS: shared 4-digit width, independent counter.
+    mn_pool = client.post(f"{URL}/accounts/{mn_account['id']}/pools/CS", json={"start_number": 42, "count": 1})
+    assert mn_pool.is_success, mn_pool.text
+    assert mn_pool.json()["min_digits"] == 4
+    assert mn_pool.json()["remainder_start_offer_id"] == "MNCS0042"
+
+    # Blockers endpoint reports MN as blocking CS.
+    blockers = client.get(f"{URL}/categories/sku-pool-blockers").json()
+    assert blockers["CS"] == [{
+        "account_id": mn_account["id"],
+        "account_code": "MN",
+        "account_name": "Основной магазин",
+        "remaining_count": 1,
+    }]
+
+    # Attempting to change CS `sku_min_digits` is blocked with 409 naming MN.
+    cs_payload = {k: v for k, v in categories["CS"].items() if k != "category_code"}
+    blocked = client.put(f"{URL}/categories/CS", json={**cs_payload, "sku_min_digits": 6})
+    assert blocked.status_code == 409
+    assert "Основной магазин" in blocked.json()["detail"]
+    assert "MN" in blocked.json()["detail"]
+    assert "остаток 1 шт." in blocked.json()["detail"]
+
+    # Saving unrelated category fields (and omitting `sku_min_digits`) still succeeds while pool exists.
+    unrelated = {k: v for k, v in cs_payload.items() if k != "sku_min_digits"}
+    unrelated["display_name"] = "Кассеты и плёнки"
+    saved_unrelated = client.put(f"{URL}/categories/CS", json=unrelated)
+    assert saved_unrelated.is_success, saved_unrelated.text
+    assert saved_unrelated.json()["sku_min_digits"] == 4
+
+    # Reserve a pool in TS too and verify BOTH cabinets appear in blockers and 409 message.
+    ts_pool = client.post(f"{URL}/accounts/{ts_account['id']}/pools/CS", json={"start_number": 42, "count": 1})
+    assert ts_pool.is_success, ts_pool.text
+    assert ts_pool.json()["remainder_start_offer_id"] == "TS-MC_0042"
+    both_blocked = client.put(f"{URL}/categories/CS", json={**cs_payload, "sku_min_digits": 6})
+    assert both_blocked.status_code == 409
+    assert "TS" in both_blocked.json()["detail"]
+    assert "MN" in both_blocked.json()["detail"]
+
+    # Spend pools in both cabinets (`TS-MC_0042` and `MNCS0042`) — independent counters, shared width.
+    async def spend_both():
+        async with client.app.state.session_factory() as session:
+            r_ts = await allocate_next_sku(session, account_id=ts_account["id"], category_code="CS")
+            r_mn = await allocate_next_sku(session, account_id=mn_account["id"], category_code="CS")
+            return r_ts.offer_id, r_mn.offer_id
+
+    assert client.portal is not None
+    assert client.portal.call(spend_both) == ("TS-MC_0042", "MNCS0042")
+    assert "CS" not in client.get(f"{URL}/categories/sku-pool-blockers").json()
+
+    # Concurrent `sku_min_digits` change during remote Ozon verification rejects stale pool reservation.
+    class RacingChecker:
+        async def find_existing_offer_ids(self, *, account, offer_ids):
+            assert offer_ids[0] == "TS-MC_0043"
+            changed = await asyncio.to_thread(
+                client.put,
+                f"{URL}/categories/CS",
+                json={**cs_payload, "sku_min_digits": 6},
+            )
+            assert changed.is_success, changed.text
+            return []
+
+    client.app.dependency_overrides[sku_checker] = RacingChecker
+    stale_pool = client.post(f"{URL}/accounts/{ts_account['id']}/pools/CS", json={"start_number": 43, "count": 1})
+    assert stale_pool.status_code == 422
+    assert client.get(f"{URL}/accounts/{ts_account['id']}/pools/CS").json()["remaining_count"] == 0
+
+    # Retrying with fresh format succeeds with 6 digits in both cabinets.
+    client.app.dependency_overrides[sku_checker] = EmptyChecker
+    fresh_ts = client.post(f"{URL}/accounts/{ts_account['id']}/pools/CS", json={"start_number": 43, "count": 1})
+    assert fresh_ts.is_success, fresh_ts.text
+    assert fresh_ts.json()["remainder_start_offer_id"] == "TS-MC_000043"
+    fresh_mn = client.post(f"{URL}/accounts/{mn_account['id']}/pools/CS", json={"start_number": 43, "count": 1})
+    assert fresh_mn.is_success, fresh_mn.text
+    assert fresh_mn.json()["remainder_start_offer_id"] == "MNCS000043"
+
+    # Validation bounds (0 and 11 rejected) and employee permission check.
+    assert client.put(f"{URL}/categories/BK", json={**{k: v for k, v in categories["BK"].items() if k != "category_code"}, "sku_min_digits": 0}).status_code == 422
+    assert client.put(f"{URL}/categories/BK", json={**{k: v for k, v in categories["BK"].items() if k != "category_code"}, "sku_min_digits": 11}).status_code == 422
+
+    employee = client.post("/api/users", json={"name": "Сотрудник артикулов"}).json()
+    assert login(client, settings.app_pin, employee["id"]).is_success
+    assert client.get(f"{URL}/categories/sku-pool-blockers").is_success
+    assert client.put(f"{URL}/categories/BK", json={**{k: v for k, v in categories["BK"].items() if k != "category_code"}, "sku_min_digits": 4}).status_code == 403

@@ -227,6 +227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/categories/sku-pool-blockers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Category Sku Pool Blockers */
+        get: operations["list_category_sku_pool_blockers_api_settings_categories_sku_pool_blockers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/categories/{category_code}": {
         parameters: {
             query?: never;
@@ -1270,6 +1287,11 @@ export interface components {
             ozon_type_id: number;
             /** Sku Code */
             sku_code: string;
+            /**
+             * Sku Min Digits
+             * @default 5
+             */
+            sku_min_digits: number;
             /** Display Name */
             display_name: string;
             epoch_rules_json?: components["schemas"]["EpochRules"];
@@ -1373,6 +1395,11 @@ export interface components {
             ozon_type_id: number;
             /** Sku Code */
             sku_code: string;
+            /**
+             * Sku Min Digits
+             * @default 5
+             */
+            sku_min_digits: number;
             /** Display Name */
             display_name: string;
             epoch_rules_json?: components["schemas"]["EpochRules"];
@@ -2217,6 +2244,17 @@ export interface components {
             /** Weight G */
             weight_g?: number | null;
         };
+        /** SkuMinDigitsPoolBlocker */
+        SkuMinDigitsPoolBlocker: {
+            /** Account Id */
+            account_id: number;
+            /** Account Code */
+            account_code: string;
+            /** Account Name */
+            account_name: string;
+            /** Remaining Count */
+            remaining_count: number;
+        };
         /**
          * SkuPoolState
          * @description Snapshot of `(account_id, category_code)` counter and Excel pool state.
@@ -2262,6 +2300,11 @@ export interface components {
              * @default 0
              */
             newly_added_count: number;
+            /**
+             * Min Digits
+             * @default 5
+             */
+            min_digits: number;
         };
         /** SubtypeProfile */
         SubtypeProfile: {
@@ -2807,6 +2850,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CategoryResponse"][];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    list_category_sku_pool_blockers_api_settings_categories_sku_pool_blockers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: components["schemas"]["SkuMinDigitsPoolBlocker"][];
+                    };
                 };
             };
             /** @description Требуется сессия */

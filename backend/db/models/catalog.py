@@ -19,7 +19,15 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.db.models.base import MAX_SKU_CODE_LENGTH, Base, UTCDateTime, utcnow
+from backend.db.models.base import (
+    DEFAULT_SKU_COUNTER_DIGITS,
+    MAX_SKU_CODE_LENGTH,
+    MAX_SKU_COUNTER_DIGITS,
+    MIN_SKU_COUNTER_DIGITS,
+    Base,
+    UTCDateTime,
+    utcnow,
+)
 
 
 # ============================================================================
@@ -40,6 +48,10 @@ class CategoryProfile(Base):
             f"length(trim(sku_code)) BETWEEN 1 AND {MAX_SKU_CODE_LENGTH}",
             name="sku_code_length",
         ),
+        CheckConstraint(
+            f"sku_min_digits BETWEEN {MIN_SKU_COUNTER_DIGITS} AND {MAX_SKU_COUNTER_DIGITS}",
+            name="sku_min_digits_range",
+        ),
         CheckConstraint("packaging_mm >= 0", name="packaging_mm_non_negative"),
         CheckConstraint("packaging_g >= 0", name="packaging_g_non_negative"),
         CheckConstraint("max_photos_single >= 1", name="max_photos_single_min_one"),
@@ -48,6 +60,16 @@ class CategoryProfile(Base):
 
     category_code: Mapped[str] = mapped_column(String(16), primary_key=True)
     sku_code: Mapped[str] = mapped_column(String(MAX_SKU_CODE_LENGTH), nullable=False)
+    sku_min_digits: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=DEFAULT_SKU_COUNTER_DIGITS,
+        server_default=sa.text(str(DEFAULT_SKU_COUNTER_DIGITS)),
+    )
+    sku_previous_min_digits_json: Mapped[list[int] | None] = mapped_column(
+        JSON,
+        nullable=True,
+    )
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
     ozon_category_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     ozon_type_id: Mapped[int] = mapped_column(BigInteger, nullable=False)

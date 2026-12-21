@@ -8,9 +8,10 @@ import {
 } from "./shared";
 import type { Category, Schema } from "./shared";
 
-export function CategoryForm({ category, admin, onSaved }: {
+export function CategoryForm({ category, admin, skuPoolBlockers = [], onSaved }: {
   category: Category;
   admin: boolean;
+  skuPoolBlockers?: Schema["SkuMinDigitsPoolBlocker"][];
   onSaved: (category: Category) => void;
 }) {
   const { busy, notice, run } = useAction();
@@ -38,6 +39,7 @@ export function CategoryForm({ category, admin, onSaved }: {
       const body: Schema["CategoryValues"] = {
         display_name: textValue(data, "display_name"),
         sku_code: textValue(data, "sku_code"),
+        sku_min_digits: numberValue(data, "sku_min_digits"),
         ozon_category_id: numberValue(data, "ozon_category_id"),
         ozon_type_id: numberValue(data, "ozon_type_id"),
         packaging_mm: numberValue(data, "packaging_mm"),
@@ -76,7 +78,27 @@ export function CategoryForm({ category, admin, onSaved }: {
         <div className="settings-grid">
           <Field label="Название"><input name="display_name" defaultValue={category.display_name} required maxLength={120} /></Field>
           <Field label="Префикс артикула"><input name="sku_code" defaultValue={category.sku_code} required /></Field>
+          <Field label="Минимум цифр номера">
+            <input
+              name="sku_min_digits"
+              type="number"
+              min={1}
+              max={10}
+              step={1}
+              required
+              defaultValue={category.sku_min_digits ?? 5}
+            />
+          </Field>
         </div>
+        <p className="settings-help">
+          Общий минимум цифр для всех магазинов. Слева дописываются нули, после 9999 или 99999 номер растёт автоматически без обрезки.
+        </p>
+        {skuPoolBlockers.length > 0 && <p className="settings-help" role="status">
+          Смену минимума цифр сейчас блокирует действующий пул Excel:{" "}
+          {skuPoolBlockers.map((blocker) => (
+            `${blocker.account_name} (${blocker.account_code}, остаток ${blocker.remaining_count} шт.)`
+          )).join(", ")}.
+        </p>}
       </Panel>
       <Panel title="Цены и дефекты">
         <fieldset className="price-presets">

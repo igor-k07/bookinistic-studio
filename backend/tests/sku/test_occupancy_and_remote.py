@@ -36,7 +36,7 @@ from backend.services import (
     reserve_sku_pool,
     resolve_sku_prefix,
 )
-from backend.tests.factories import DbEnv, seed_accounts_and_profiles
+from backend.tests.factories import DbEnv, create_item_with_listing, seed_accounts_and_profiles
 
 
 async def test_occupancy_check_across_all_4_local_tables_and_prefix_rename_number_guard(
@@ -430,4 +430,158 @@ async def test_cyrillic_lowercase_mixed_case_and_macos_nfd_sku_occupancy_on_sqli
                 start_number=5,
                 count=5,
             )
+
+
+async def test_reused_prefix_other_category_does_not_block_locally_or_remotely(
+    db_env: DbEnv,
+) -> None:
+    """Reusing CS's former prefix `TSCS` for `MG` must not block `CS` number 42 (`TSMC0042`).
+
+    Exact full-string collisions in the cabinet and historical variants belonging to `CS`
+    (locally or in Ozon) must still block reservation.
+    """
+    _, factory, _ = db_env
+    async with factory() as session:
+        user, ts_acc, _, profiles = await seed_accounts_and_profiles(session)
+        profiles["CS"].sku_min_digits = 4
+        profiles["CS"].sku_previous_min_digits_json = [5]
+        profiles["MG"].sku_min_digits = 4
+        profiles["MG"].sku_previous_min_digits_json = [5]
+        ts_acc.profile_overrides_json = {
+            "CS": {"sku_code": "MC", "sku_previous_prefixes": ["TSCS"]},
+            "MG": {"sku_code": "CS", "sku_previous_prefixes": ["TSMG"]},
+        }
+        await session.commit()
+
+        # Magazine `MG` owns `TSCS0042` across all 4 local SKU-bearing tables.
+        mg_item = await create_item_with_listing(
+            session,
+            account_id=ts_acc.id,
+            category_code="MG",
+            title="Журнал с переиспользованным префиксом",
+            created_by=user.id,
+            ozon_product_id=900042,
+            offer_id="TSCS0042",
+            ozon_status="active",
+        )
+        session.add_all([
+            SkuAllocation(
+                account_id=ts_acc.id,
+                category_code="MG",
+                offer_id="TSCS0042",
+                number=42,
+                item_id=mg_item.id,
+                user_id=user.id,
+                allocation_reason="new",
+            ),
+            SkuHistory(
+                item_id=mg_item.id,
+                account_id=ts_acc.id,
+                old_offer_id="TSCS0042",
+                new_offer_id="TSCS0042",
+            ),
+            WorkLog(
+                user_id=user.id,
+                item_id=mg_item.id,
+                account_id=ts_acc.id,
+                operation_type="create",
+                offer_id="TSCS0042",
+            ),
+        ])
+        await session.commit()
+
+        class MgRemoteChecker:
+            async def find_existing_offer_ids(
+                self, *, account: OzonAccount, offer_ids: Sequence[str],
+            ) -> list[RemoteSkuMatch]:
+                if "TSCS0042" in offer_ids:
+                    return [RemoteSkuMatch("TSCS0042", ozon_product_id=900042, is_archived=False)]
+                return []
+
+        # 1. Cassette `CS` number 42 (`TSMC0042`) is FREE locally and remotely despite MG's `TSCS0042`.
+        report_cs = await check_sku_availability(
+            session,
+            account_id=ts_acc.id,
+            category_code="CS",
+            offer_ids=["TSMC0042"],
+            remote_checker=MgRemoteChecker(),
+        )
+        assert report_cs.is_free is True
+        assert report_cs.conflicts == []
+
+        cs_pool = await reserve_sku_pool(
+            session,
+            account_id=ts_acc.id,
+            category_code="CS",
+            start_number=42,
+            count=1,
+            remote_checker=MgRemoteChecker(),
+        )
+        assert cs_pool.remainder_start_offer_id == "TSMC0042"
+        cs_alloc = await allocate_next_sku(
+            session, account_id=ts_acc.id, category_code="CS", user_id=user.id,
+        )
+        assert cs_alloc.offer_id == "TSMC0042"
+
+        # 2. Exact full-string match in the cabinet STILL blocks regardless of category.
+        for cat in ("CS", "MG"):
+            exact_report = await check_sku_availability(
+                session,
+                account_id=ts_acc.id,
+                category_code=cat,
+                offer_ids=["TSCS0042"],
+                remote_checker=MgRemoteChecker(),
+            )
+            assert exact_report.is_free is False
+            assert any(c.offer_id == "TSCS0042" for c in exact_report.conflicts)
+
+        with pytest.raises(SkuConflictError):
+            await reserve_sku_pool(
+                session, account_id=ts_acc.id, category_code="MG", start_number=42, count=1,
+            )
+
+        # 3. Historical variant of the SAME category (`CS`) still blocks:
+        #    (a) remote-only archived `TSCS00043`
+        class LegacyCsRemoteChecker:
+            async def find_existing_offer_ids(
+                self, *, account: OzonAccount, offer_ids: Sequence[str],
+            ) -> list[RemoteSkuMatch]:
+                if "TSCS00043" in offer_ids:
+                    return [RemoteSkuMatch("TSCS00043", ozon_product_id=900043, is_archived=True)]
+                return []
+
+        with pytest.raises(SkuConflictError) as remote_exc:
+            await reserve_sku_pool(
+                session,
+                account_id=ts_acc.id,
+                category_code="CS",
+                start_number=43,
+                count=1,
+                remote_checker=LegacyCsRemoteChecker(),
+            )
+        assert [(c.offer_id, c.number, c.source) for c in remote_exc.value.conflicts] == [
+            ("TSMC0043", 43, "ozon_remote"),
+        ]
+        assert "TSCS00043" in (remote_exc.value.conflicts[0].details or "")
+
+        #    (b) imported local `CS` card `TSCS0044` (without `sku_allocations`)
+        await create_item_with_listing(
+            session,
+            account_id=ts_acc.id,
+            category_code="CS",
+            title="Старая архивная кассета",
+            created_by=user.id,
+            ozon_product_id=900044,
+            offer_id="TSCS0044",
+            ozon_status="archived",
+        )
+        with pytest.raises(SkuConflictError) as local_exc:
+            await reserve_sku_pool(
+                session, account_id=ts_acc.id, category_code="CS", start_number=44, count=1,
+            )
+        assert [(c.offer_id, c.number, c.source) for c in local_exc.value.conflicts] == [
+            ("TSMC0044", 44, "ozon_listings.offer_id"),
+        ]
+        assert "TSCS0044" in (local_exc.value.conflicts[0].details or "")
+
 

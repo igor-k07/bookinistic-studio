@@ -6,7 +6,13 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 import unicodedata
 
-from backend.db.models.base import MAX_SKU_CODE_LENGTH, MAX_SKU_PREFIX_LENGTH
+from backend.db.models.base import (
+    MAX_OFFER_ID_LENGTH,
+    MAX_SKU_CODE_LENGTH,
+    MAX_SKU_COUNTER_DIGITS,
+    MAX_SKU_PREFIX_LENGTH,
+    MIN_SKU_COUNTER_DIGITS,
+)
 from backend.services.sku.errors import (
     InvalidSkuPrefixError,
     SkuNumberOutOfBoundsError,
@@ -119,6 +125,56 @@ def resolve_sku_prefix(
     )
 
 
+def normalize_sku_min_digits(raw_digits: Any) -> int:
+    if (
+        isinstance(raw_digits, int)
+        and not isinstance(raw_digits, bool)
+        and MIN_SKU_COUNTER_DIGITS <= raw_digits <= MAX_SKU_COUNTER_DIGITS
+    ):
+        return raw_digits
+    raise InvalidSkuPrefixError(
+        f"SKU min digits must be an integer between {MIN_SKU_COUNTER_DIGITS} and {MAX_SKU_COUNTER_DIGITS}"
+    )
+
+
+def resolve_sku_min_digits(profile: CategoryProfile) -> int:
+    """Return the validated shared minimum digit width from `category_profiles.sku_min_digits`."""
+    raw = getattr(profile, "sku_min_digits", None)
+    if raw is None:
+        return SKU_COUNTER_DIGITS
+    return normalize_sku_min_digits(raw)
+
+
+def known_sku_prefixes(account: OzonAccount, profile: CategoryProfile) -> list[str]:
+    """Return deduplicated current and previously configured prefixes for `(account, profile)`."""
+    _, _, prefix = resolve_sku_prefix(account, profile)
+    block = _category_block(account, profile.category_code)
+    previous = block.get(SKU_PREVIOUS_PREFIXES, [])
+    ordered: list[str] = [prefix]
+    if isinstance(previous, Sequence) and not isinstance(previous, (str, bytes)):
+        for entry in previous:
+            if isinstance(entry, str) and entry and entry not in ordered:
+                ordered.append(entry)
+    return ordered
+
+
+def known_sku_min_digits(profile: CategoryProfile) -> list[int]:
+    """Return deduplicated current and previously configured digit widths for `profile`."""
+    current = resolve_sku_min_digits(profile)
+    ordered: list[int] = [current]
+    previous = getattr(profile, "sku_previous_min_digits_json", None)
+    if isinstance(previous, Sequence) and not isinstance(previous, (str, bytes)):
+        for entry in previous:
+            if (
+                isinstance(entry, int)
+                and not isinstance(entry, bool)
+                and MIN_SKU_COUNTER_DIGITS <= entry <= MAX_SKU_COUNTER_DIGITS
+                and entry not in ordered
+            ):
+                ordered.append(entry)
+    return ordered
+
+
 def format_offer_id(
     shop_code: str,
     category_sku_code: str,
@@ -126,21 +182,56 @@ def format_offer_id(
     *,
     shop_separator: str = "",
     number_separator: str = "",
+    min_digits: int = SKU_COUNTER_DIGITS,
 ) -> str:
-    """Format the two letter codes and a counter padded to at least five digits."""
+    """Format the two letter codes and a counter padded to at least `min_digits` digits."""
     clean_shop = normalize_sku_code(shop_code, label="Shop code")
     clean_cat = normalize_sku_code(category_sku_code, label="Category SKU code")
     prefix = _combine_prefix(clean_shop, clean_cat, shop_separator, number_separator)
-    return format_sku_number(prefix, number)
+    return format_sku_number(prefix, number, min_digits=min_digits)
 
 
-def format_sku_number(prefix: str, number: int) -> str:
+def format_sku_number(
+    prefix: str,
+    number: int,
+    *,
+    min_digits: int = SKU_COUNTER_DIGITS,
+) -> str:
     """Append the canonical number to a validated effective prefix."""
+    digits = normalize_sku_min_digits(min_digits)
     if isinstance(number, bool) or not isinstance(number, int):
         raise SkuNumberOutOfBoundsError(-1)
     if number < MIN_SKU_NUMBER or number > MAX_SKU_NUMBER:
         raise SkuNumberOutOfBoundsError(number)
-    return f"{prefix}{number:0{SKU_COUNTER_DIGITS}d}"
+    offer_id = f"{prefix}{number:0{digits}d}"
+    if len(offer_id) > MAX_OFFER_ID_LENGTH:
+        raise InvalidSkuPrefixError(
+            f"Formatted SKU must fit in {MAX_OFFER_ID_LENGTH} characters"
+        )
+    return offer_id
+
+
+def expand_equivalent_offer_ids(
+    account: OzonAccount,
+    profile: CategoryProfile,
+    number: int,
+) -> list[str]:
+    """Return deduplicated current and historical `offer_id` strings for `(account, profile, number)`."""
+    variants: list[str] = []
+    seen: set[str] = set()
+    prefixes = known_sku_prefixes(account, profile)
+    widths = known_sku_min_digits(profile)
+    for prefix in prefixes:
+        for width in widths:
+            try:
+                candidate = format_sku_number(prefix, number, min_digits=width)
+            except InvalidSkuPrefixError:
+                continue
+            key = candidate.upper()
+            if key not in seen:
+                seen.add(key)
+                variants.append(candidate)
+    return variants
 
 
 def parse_standard_offer_id(
@@ -152,16 +243,18 @@ def parse_standard_offer_id(
     if not offer_id:
         return None
     candidate = _norm_nfc_strip(offer_id)
-    _, _, prefix = resolve_sku_prefix(account, profile)
-    block = _category_block(account, profile.category_code)
+    prefixes = known_sku_prefixes(account, profile)
+    widths = known_sku_min_digits(profile)
     candidate_prefix = candidate.rstrip("0123456789")
     digits = candidate[len(candidate_prefix) :]
-    if not SKU_COUNTER_DIGITS <= len(digits) <= len(str(MAX_SKU_NUMBER)):
+    if not digits or len(digits) > MAX_SKU_COUNTER_DIGITS:
         return None
-    if candidate_prefix not in (prefix, *block.get(SKU_PREVIOUS_PREFIXES, [])):
+    if candidate_prefix not in prefixes:
         return None
     number = int(digits)
-    if not MIN_SKU_NUMBER <= number <= MAX_SKU_NUMBER or digits != f"{number:0{SKU_COUNTER_DIGITS}d}":
+    if not MIN_SKU_NUMBER <= number <= MAX_SKU_NUMBER:
+        return None
+    if not any(digits == f"{number:0{width}d}" for width in widths):
         return None
     return number
 

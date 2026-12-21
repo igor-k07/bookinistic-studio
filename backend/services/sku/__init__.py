@@ -40,11 +40,14 @@ from backend.services.sku.errors import (
     SkuServiceError,
 )
 from backend.services.sku.formatting import (
+    expand_equivalent_offer_ids,
     format_offer_id,
     is_standard_offer_id,
+    known_sku_min_digits,
     parse_ozon_info_list_matches,
     parse_standard_offer_id,
     resolve_category_sku_code,
+    resolve_sku_min_digits,
     resolve_sku_prefix,
 )
 from backend.services.sku.occupancy import check_sku_availability
@@ -60,8 +63,11 @@ from backend.services.sku.rename import (
 )
 from backend.services.sku.summary import build_shift_sku_summary
 from backend.services.sku.types import (
+    DEFAULT_SKU_COUNTER_DIGITS,
     LOCAL_OCCUPANCY_QUERY_CHUNK_SIZE,
+    MAX_SKU_COUNTER_DIGITS,
     MAX_SKU_NUMBER,
+    MIN_SKU_COUNTER_DIGITS,
     MIN_SKU_NUMBER,
     OZON_INFO_LIST_BATCH_LIMIT,
     SKU_COUNTER_DIGITS,
@@ -84,8 +90,11 @@ from backend.services.sku.types import (
 )
 
 __all__ = [
+    "DEFAULT_SKU_COUNTER_DIGITS",
     "LOCAL_OCCUPANCY_QUERY_CHUNK_SIZE",
+    "MAX_SKU_COUNTER_DIGITS",
     "MAX_SKU_NUMBER",
+    "MIN_SKU_COUNTER_DIGITS",
     "MIN_SKU_NUMBER",
     "OZON_INFO_LIST_BATCH_LIMIT",
     "SKU_COUNTER_DIGITS",
@@ -122,14 +131,17 @@ __all__ = [
     "build_shift_sku_summary",
     "check_sku_availability",
     "commit_pending_sku_rename",
+    "expand_equivalent_offer_ids",
     "format_offer_id",
     "get_sku_pool_state",
     "is_standard_offer_id",
+    "known_sku_min_digits",
     "parse_ozon_info_list_matches",
     "parse_standard_offer_id",
     "prepare_pending_sku_rename",
     "reserve_sku_pool",
     "resolve_category_sku_code",
+    "resolve_sku_min_digits",
     "resolve_sku_prefix",
     "set_pool_mode",
     "transfer_draft_to_account",

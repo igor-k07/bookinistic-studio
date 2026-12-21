@@ -75,6 +75,8 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
   const [adding, setAdding] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [skuPoolBlockers, setSkuPoolBlockers] = useState<Record<string, Schema["SkuMinDigitsPoolBlocker"][]>>({});
+  const [blockersAttempt, setBlockersAttempt] = useState(0);
   const [keyStatuses, setKeyStatuses] = useState<Record<number, KeyStatus>>({});
   const [keyLoadError, setKeyLoadError] = useState(false);
   const reviewRef = useRef<ReviewSaveHandle>(null);
@@ -124,6 +126,19 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
       });
     return () => controller.abort();
   }, [attempt]);
+
+  useEffect(() => {
+    if (section !== "categories" && blockersAttempt === 0) return;
+    const controller = new AbortController();
+    void request<Record<string, Schema["SkuMinDigitsPoolBlocker"][]>>(
+      "/categories/sku-pool-blockers",
+      { signal: controller.signal },
+    ).then(
+      (result) => { if (!controller.signal.aborted) setSkuPoolBlockers(result); },
+      () => { /* Keep last known blockers if refresh fails transiently. */ },
+    );
+    return () => controller.abort();
+  }, [section, blockersAttempt, attempt]);
 
   useEffect(() => {
     if (!admin) return;
@@ -273,8 +288,10 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
               accounts={accounts} categories={categories} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />
           </div>}
           {section === "categories" && category && <CategoryForm key={category.category_code} category={category} admin={admin}
+            skuPoolBlockers={skuPoolBlockers[category.category_code] ?? []}
             onSaved={(saved) => setCategories((rows) => rows.map((row) => row.category_code === saved.category_code ? saved : row))} />}
-          {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category} />}
+          {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category}
+            onPoolReserved={() => setBlockersAttempt((value) => value + 1)} />}
           {section === "phone" && <PhoneConnection />}
           {section !== "categories" && section !== "phone" && !active && !adding && <p className="settings-panel">Добавьте кабинет Ozon.</p>}
           {(section === "categories" || section === "pools") && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}

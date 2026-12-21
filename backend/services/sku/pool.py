@@ -19,9 +19,11 @@ from backend.services.sku.errors import (
 from backend.services.sku.formatting import (
     format_sku_number,
     resolve_category_sku_code,
+    resolve_sku_min_digits,
     resolve_sku_prefix,
 )
 from backend.services.sku.occupancy import (
+    _build_occupancy_lookup,
     _find_local_conflicts,
     _query_remote_conflicts,
     _release_clean_read_tx_before_network,
@@ -96,6 +98,7 @@ def _compute_pool_state(
     newly_added_count: int = 0,
 ) -> SkuPoolState:
     shop_code, cat_sku_code, prefix = resolve_sku_prefix(account, profile)
+    min_digits = resolve_sku_min_digits(profile)
 
     if pool_mode_enabled:
         if pool_start is None or pool_end is None:
@@ -117,6 +120,7 @@ def _compute_pool_state(
                 remainder_end_offer_id=None,
                 carried_over_count=carried_over_count,
                 newly_added_count=newly_added_count,
+                min_digits=min_digits,
             )
 
         candidate_next = max(last_number + 1, pool_start)
@@ -138,10 +142,19 @@ def _compute_pool_state(
                 remaining_count=rem_count,
                 remainder_start=rem_start,
                 remainder_end=rem_end,
-                remainder_start_offer_id=format_sku_number(prefix, rem_start),
-                remainder_end_offer_id=format_sku_number(prefix, rem_end),
+                remainder_start_offer_id=format_sku_number(
+                    prefix,
+                    rem_start,
+                    min_digits=min_digits,
+                ),
+                remainder_end_offer_id=format_sku_number(
+                    prefix,
+                    rem_end,
+                    min_digits=min_digits,
+                ),
                 carried_over_count=carried_over_count,
                 newly_added_count=newly_added_count,
+                min_digits=min_digits,
             )
 
         return SkuPoolState(
@@ -162,6 +175,7 @@ def _compute_pool_state(
             remainder_end_offer_id=None,
             carried_over_count=carried_over_count,
             newly_added_count=newly_added_count,
+            min_digits=min_digits,
         )
 
     # `pool_mode_enabled == False` (v3 unlimited counter mode)
@@ -185,6 +199,7 @@ def _compute_pool_state(
         remainder_end_offer_id=None,
         carried_over_count=carried_over_count,
         newly_added_count=newly_added_count,
+        min_digits=min_digits,
     )
 
 
@@ -251,6 +266,7 @@ def _plan_pool_bounds(
         )
 
     _, _, prefix = resolve_sku_prefix(account, profile)
+    min_digits = resolve_sku_min_digits(profile)
 
     # Compute current unspent remainder `[rem_start..rem_end]`, if any
     rem_start: int | None = None
@@ -307,8 +323,16 @@ def _plan_pool_bounds(
                         category_code=profile.category_code,
                         remainder_start=rem_start,
                         remainder_end=rem_end,
-                        remainder_start_offer_id=format_sku_number(prefix, rem_start),
-                        remainder_end_offer_id=format_sku_number(prefix, rem_end),
+                        remainder_start_offer_id=format_sku_number(
+                            prefix,
+                            rem_start,
+                            min_digits=min_digits,
+                        ),
+                        remainder_end_offer_id=format_sku_number(
+                            prefix,
+                            rem_end,
+                            min_digits=min_digits,
+                        ),
                         requested_start=start_number,
                     )
                 new_pool_start = start_number
@@ -394,6 +418,7 @@ async def reserve_sku_pool(
             populate_existing=True,
         )
         _, cat_sku_code, prefix = resolve_sku_prefix(account, profile)
+        min_digits = resolve_sku_min_digits(profile)
         await _ensure_no_category_prefix_collision(
             session,
             account,
@@ -425,16 +450,27 @@ async def reserve_sku_pool(
         candidate_offers: list[str] = []
         num_by_upper: dict[str, int] = {}
         for num in range(planned_start, planned_end + 1):
-            off = format_sku_number(prefix, num)
+            off = format_sku_number(prefix, num, min_digits=min_digits)
             candidate_offers.append(off)
             num_by_upper[off.upper()] = num
 
+        candidate_queries, candidate_targets = _build_occupancy_lookup(
+            account=account,
+            profile=profile,
+            offer_ids=candidate_offers,
+            number_by_upper_offer=num_by_upper,
+        )
+
+        initial_foreign_uppers: set[str] = set()
         initial_local_conflicts = await _find_local_conflicts(
             session,
             account_id=account_id,
             offer_ids=candidate_offers,
             category_code=category_code,
             number_by_upper_offer=num_by_upper,
+            query_offer_ids=candidate_queries,
+            targets_by_query_upper=candidate_targets,
+            foreign_offer_ids_upper=initial_foreign_uppers,
         )
         if initial_local_conflicts:
             raise SkuConflictError(initial_local_conflicts)
@@ -453,13 +489,16 @@ async def reserve_sku_pool(
             account=account,
             offer_ids=candidate_offers,
             number_by_upper_offer=num_by_upper,
+            query_offer_ids=candidate_queries,
+            targets_by_query_upper=candidate_targets,
+            foreign_query_uppers=initial_foreign_uppers,
         )
         if remote_conflicts:
             raise SkuConflictError(remote_conflicts)
 
     # Phase 3: Atomic write lock (`BEGIN IMMEDIATE` / `FOR UPDATE`) + fresh re-verification
     try:
-        # Match the settings write lock order so an effective prefix cannot
+        # Match the settings write lock order so an effective prefix or digit width cannot
         # change while the verified range is being committed.
         profile_stmt = select(CategoryProfile).where(CategoryProfile.category_code == category_code)
         locked_prof = (await lock_for_write(session, profile_stmt)).scalar_one_or_none()
@@ -475,6 +514,7 @@ async def reserve_sku_pool(
             category_code=category_code,
         )
         _, locked_cat, locked_prefix = resolve_sku_prefix(locked_acc, locked_prof)
+        locked_min_digits = resolve_sku_min_digits(locked_prof)
         await _ensure_no_category_prefix_collision(
             session,
             locked_acc,
@@ -501,15 +541,26 @@ async def reserve_sku_pool(
         final_offers: list[str] = []
         final_num_by_upper: dict[str, int] = {}
         for num in range(final_start, final_end + 1):
-            off = format_sku_number(locked_prefix, num)
+            off = format_sku_number(locked_prefix, num, min_digits=locked_min_digits)
             final_offers.append(off)
             final_num_by_upper[off.upper()] = num
 
-        # If concurrent activity shifted `final_offers` beyond what `remote_checker` just verified,
+        final_queries, final_targets = _build_occupancy_lookup(
+            account=locked_acc,
+            profile=locked_prof,
+            offer_ids=final_offers,
+            number_by_upper_offer=final_num_by_upper,
+        )
+
+        # If concurrent activity shifted `final_offers` or format beyond what `remote_checker` just verified,
         # require a clean retry rather than accepting unverified remote SKUs.
         if remote_checker is not None:
-            verified_set = {o.upper() for o in candidate_offers}
-            if prefix != locked_prefix or any(o.upper() not in verified_set for o in final_offers):
+            verified_set = {o.upper() for o in candidate_queries}
+            if (
+                prefix != locked_prefix
+                or min_digits != locked_min_digits
+                or any(o.upper() not in verified_set for o in final_queries)
+            ):
                 raise SkuPoolInvalidBoundsError(
                     "Concurrent pool mutation occurred during remote Ozon verification; please retry"
                 )
@@ -520,6 +571,8 @@ async def reserve_sku_pool(
             offer_ids=final_offers,
             category_code=category_code,
             number_by_upper_offer=final_num_by_upper,
+            query_offer_ids=final_queries,
+            targets_by_query_upper=final_targets,
         )
         if locked_local_conflicts:
             raise SkuConflictError(locked_local_conflicts)

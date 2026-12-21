@@ -46,18 +46,27 @@ def _group_contiguous_allocations(
     run_start = sorted_allocs[0]
     run_prev = run_start
     run_prefix = run_start.offer_id.rstrip("0123456789")
+    prev_digits = run_start.offer_id[len(run_prefix) :]
     run_count = 1
 
     for alloc in sorted_allocs[1:]:
         prefix = alloc.offer_id.rstrip("0123456789")
-        if alloc.number == run_prev.number + 1 and prefix == run_prefix:
+        digits = alloc.offer_id[len(prefix) :]
+        # Keep natural overflow (e.g. 9999 -> 10000) in one run, but split when padding width changed.
+        same_padding_run = (
+            len(digits) == len(prev_digits)
+            or (len(digits) > len(prev_digits) and not digits.startswith("0"))
+        )
+        if alloc.number == run_prev.number + 1 and prefix == run_prefix and same_padding_run:
             run_prev = alloc
+            prev_digits = digits
             run_count += 1
         else:
             ranges.append((run_start.offer_id, run_prev.offer_id, run_count))
             run_start = alloc
             run_prev = alloc
             run_prefix = prefix
+            prev_digits = digits
             run_count = 1
 
     ranges.append((run_start.offer_id, run_prev.offer_id, run_count))

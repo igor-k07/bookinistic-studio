@@ -37,16 +37,35 @@ const separatorFields = [
   ["sku_number_separator", "Перед номером"],
 ] as const;
 
+export function formatSkuExample(
+  accountCode: string,
+  categoryPrefix: string,
+  shopSeparator: string,
+  numberSeparator: string,
+  minDigits: number,
+  sampleNumber = 42,
+): string {
+  const displayPrefix = categoryPrefix.trim().normalize("NFC").toUpperCase();
+  const width = Number.isInteger(minDigits) && minDigits >= 1 ? minDigits : 5;
+  return `${accountCode}${shopSeparator}${displayPrefix}${numberSeparator}${String(sampleNumber).padStart(width, "0")}`;
+}
+
 function SkuFormatRow({ account, category }: { account: Account; category: Category }) {
   const code = category.category_code;
   const fields = account.profile_overrides_json?.[code];
+  const minDigits = category.sku_min_digits ?? 5;
   const [prefix, setPrefix] = useState(typeof fields?.sku_code === "string" ? fields.sku_code : null);
   const [separators, setSeparators] = useState(() => ({
     sku_shop_separator: String(fields?.sku_shop_separator ?? ""),
     sku_number_separator: String(fields?.sku_number_separator ?? ""),
   }));
-  const displayPrefix = (prefix ?? category.sku_code).trim().normalize("NFC").toUpperCase();
-  const example = `${account.code}${separators.sku_shop_separator}${displayPrefix}${separators.sku_number_separator}00042`;
+  const example = formatSkuExample(
+    account.code,
+    prefix ?? category.sku_code,
+    separators.sku_shop_separator,
+    separators.sku_number_separator,
+    minDigits,
+  );
 
   return <div className="settings-sku-row" role="group" aria-label={category.display_name}>
     <h4>{category.display_name} · {code}</h4>
@@ -69,6 +88,9 @@ function SkuFormatRow({ account, category }: { account: Account; category: Categ
           {separatorOptions.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select>
       </Field>)}
+      <Field label="Минимум цифр (из профиля категории)">
+        <input value={String(minDigits)} readOnly aria-readonly="true" />
+      </Field>
     </div>
     <div className="settings-help">Пример артикула <output aria-label="Пример артикула">{example}</output></div>
   </div>;

@@ -502,3 +502,83 @@ async def test_restore_after_switching_sku_format_keeps_old_standard_or_assigns_
             assert (assigned.number, assigned.offer_id) == (expected_number, expected_offer)
     await cabinet.run(draft_id, "upload")
     assert cabinet.bodies(IMPORT)[-1]["items"][0]["offer_id"] == expected_offer
+
+
+@pytest.mark.parametrize("old_offer", ["TS-MC_00042", "LEGACY-CS-9"])
+async def test_restore_and_upload_use_four_digit_cassette_min_digits_and_keep_old_five_digit(
+    cabinet, old_offer,
+):
+    from backend.db.models import CategoryProfile, OzonAccount
+
+    async with cabinet.factory.begin() as session:
+        (await session.get(User, cabinet.user)).role = "admin"
+        account = await session.get(OzonAccount, cabinet.account)
+        account.profile_overrides_json = {
+            "CS": {
+                "sku_code": "MC",
+                "sku_shop_separator": "-",
+                "sku_number_separator": "_",
+                "sku_previous_prefixes": ["TSCS"],
+            },
+        }
+        cs = await session.get(CategoryProfile, "CS")
+        if cs is None:
+            cs = CategoryProfile(
+                category_code="CS",
+                sku_code="CS",
+                sku_min_digits=4,
+                sku_previous_min_digits_json=[5],
+                display_name="Кассеты",
+                ozon_category_id=200001485,
+                ozon_type_id=971445087,
+                template_image_url=TEMPLATE,
+            )
+            session.add(cs)
+        else:
+            cs.sku_min_digits = 4
+            cs.sku_previous_min_digits_json = [5]
+            cs.ozon_category_id = 200001485
+            cs.ozon_type_id = 971445087
+            cs.template_image_url = TEMPLATE
+
+    item_id = await cabinet.card(category_code="CS", status="archived", offer=old_offer)
+
+    if old_offer == "TS-MC_00042":
+        # Legacy 5-digit `TS-MC_00042` occupies number 42 and blocks reserving 42..43.
+        blocked_pool = await cabinet.client.post(
+            f"/api/settings/accounts/{cabinet.account}/pools/CS",
+            json={"start_number": 42, "count": 2},
+        )
+        assert blocked_pool.status_code == 409
+        pool = await cabinet.client.post(
+            f"/api/settings/accounts/{cabinet.account}/pools/CS",
+            json={"start_number": 43, "count": 2},
+        )
+        assert pool.is_success, pool.text
+        assert pool.json()["remainder_start_offer_id"] == "TS-MC_0043"
+    else:
+        pool = await cabinet.client.post(
+            f"/api/settings/accounts/{cabinet.account}/pools/CS",
+            json={"start_number": 42, "count": 2},
+        )
+        assert pool.is_success, pool.text
+        assert pool.json()["remainder_start_offer_id"] == "TS-MC_0042"
+
+    await cabinet.run(item_id, "restore")
+
+    _, listing, logs = await cabinet.state(item_id)
+    if old_offer == "TS-MC_00042":
+        assert RENAME not in cabinet.paths
+        assert listing.offer_id == "TS-MC_00042"
+        assert logs[0].operation_type == "restore_kept_sku"
+    else:
+        assert cabinet.bodies(RENAME)[0]["update_offer_id"] == [
+            {"offer_id": old_offer, "new_offer_id": "TS-MC_0042"},
+        ]
+        assert listing.offer_id == "TS-MC_0042"
+        assert logs[0].operation_type == "restore_renamed"
+
+    cabinet.product = None
+    draft_id = await cabinet.card(category_code="CS")
+    await cabinet.run(draft_id, "upload")
+    assert cabinet.bodies(IMPORT)[-1]["items"][0]["offer_id"] == "TS-MC_0043"

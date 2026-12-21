@@ -42,9 +42,13 @@ from backend.services.sku.formatting import (
     format_sku_number,
     is_standard_offer_id,
     parse_standard_offer_id,
+    resolve_sku_min_digits,
     resolve_sku_prefix,
 )
-from backend.services.sku.occupancy import _find_local_conflicts
+from backend.services.sku.occupancy import (
+    _build_occupancy_lookup,
+    _find_local_conflicts,
+)
 from backend.services.sku.pool import (
     _abort_write_safely,
     _compute_pool_state,
@@ -141,6 +145,7 @@ async def _allocate_sku_under_lock(
         populate_existing=True,
     )
     _, cat_sku_code, prefix = resolve_sku_prefix(account, profile)
+    min_digits = resolve_sku_min_digits(profile)
     await _ensure_no_category_prefix_collision(
         session,
         account,
@@ -176,14 +181,23 @@ async def _allocate_sku_under_lock(
     if next_number > MAX_SKU_NUMBER:
         raise SkuNumberOutOfBoundsError(next_number)
 
-    offer_id = format_sku_number(prefix, next_number)
+    offer_id = format_sku_number(prefix, next_number, min_digits=min_digits)
+    num_by_upper = {offer_id.upper(): next_number}
+    query_offers, targets_by_query_upper = _build_occupancy_lookup(
+        account=account,
+        profile=profile,
+        offer_ids=[offer_id],
+        number_by_upper_offer=num_by_upper,
+    )
 
     local_conflicts = await _find_local_conflicts(
         session,
         account_id=account_id,
         offer_ids=[offer_id],
         category_code=category_code,
-        number_by_upper_offer={offer_id.upper(): next_number},
+        number_by_upper_offer=num_by_upper,
+        query_offer_ids=query_offers,
+        targets_by_query_upper=targets_by_query_upper,
     )
     if local_conflicts:
         raise SkuConflictError(local_conflicts)

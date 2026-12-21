@@ -6,7 +6,11 @@ import type { Account, Category, Schema } from "./shared";
 type Pool = Schema["SkuPoolState"];
 type Summary = Schema["ShiftSummary"];
 
-export function Pools({ account, category }: { account: Account; category: Category }) {
+export function Pools({ account, category, onPoolReserved }: {
+  account: Account;
+  category: Category;
+  onPoolReserved?: () => void;
+}) {
   const base = `/accounts/${account.id}`;
   const poolPath = `${base}/pools/${encodeURIComponent(category.category_code)}`;
   const [state, setState] = useState<Pool | null>(null);
@@ -36,6 +40,7 @@ export function Pools({ account, category }: { account: Account; category: Categ
       const updated = await send<Pool>(poolPath, "POST", { count, start_number: startNumber });
       setState(updated);
       setSummary(null);
+      onPoolReserved?.();
       return `Добавлено номеров: ${updated.newly_added_count}. Сохранён остаток: ${updated.carried_over_count}.`;
     });
   }
@@ -81,6 +86,7 @@ export function Pools({ account, category }: { account: Account; category: Categ
       {!state && !loadError && <p role="status">Загружаем пул…</p>}
       {state && <dl className="pool-stats">
         <div><dt>Префикс</dt><dd>{state.prefix}</dd></div>
+        <div><dt>Минимум цифр</dt><dd>{state.min_digits ?? category.sku_min_digits ?? 5}</dd></div>
         <div><dt>Свободных номеров</dt><dd>{state.remaining_count ?? "Без лимита"}</dd></div>
         <div><dt>Доступный диапазон</dt><dd>{state.remainder_start_offer_id
           ? `${state.remainder_start_offer_id} — ${state.remainder_end_offer_id}` : "—"}</dd></div>

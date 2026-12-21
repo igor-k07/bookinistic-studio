@@ -24,6 +24,7 @@ from backend.api.settings.schemas import (
     PoolReservation,
     SettingsError,
     ShiftSummary,
+    SkuMinDigitsPoolBlocker,
 )
 from backend.db.models import CategoryProfile, OzonAccount, OzonCategoryAttribute, SkuCounter
 from backend.db.session import lock_for_write
@@ -153,6 +154,11 @@ def validate_account_profiles(
     for profile in profiles:
         override = overrides.get(profile.category_code)
         if override is not None:
+            if "sku_min_digits" in override:
+                raise HTTPException(
+                    422,
+                    "Минимальное число цифр задаётся только в общем профиле категории",
+                )
             category_fields = {key: value for key, value in override.items() if key not in SKU_SEPARATOR_FIELDS}
             separators = {key: override[key] for key in SKU_SEPARATOR_FIELDS if key in override}
             if any(value not in SKU_SEPARATORS for value in separators.values()):
@@ -218,6 +224,46 @@ async def check_reserved_prefixes(session: DbSession, account_id: int, changed: 
     ).limit(1)
     if await session.scalar(stmt) is not None:
         raise HTTPException(409, "В категории есть действующий пул Excel. Используйте остаток перед сменой префикса или разделителей")
+
+
+async def active_pool_blockers(
+    session: DbSession,
+    category_codes: list[str],
+    *,
+    lock: bool = False,
+) -> dict[str, list[SkuMinDigitsPoolBlocker]]:
+    if not category_codes:
+        return {}
+    stmt = (
+        select(SkuCounter, OzonAccount)
+        .join(OzonAccount, SkuCounter.account_id == OzonAccount.id)
+        .where(
+            SkuCounter.category_code.in_(category_codes),
+            SkuCounter.pool_mode_enabled.is_(True),
+            SkuCounter.pool_start.is_not(None),
+            SkuCounter.pool_end.is_not(None),
+            SkuCounter.pool_end > SkuCounter.last_number,
+        )
+        .order_by(OzonAccount.id, SkuCounter.category_code)
+    )
+    rows = (await lock_for_write(session, stmt)).all() if lock else (await session.execute(stmt)).all()
+    grouped: dict[str, list[SkuMinDigitsPoolBlocker]] = {}
+    for counter, account in rows:
+        if counter.pool_start is None or counter.pool_end is None:
+            continue
+        rem_start = max(counter.last_number + 1, counter.pool_start)
+        remaining = counter.pool_end - rem_start + 1
+        if remaining <= 0:
+            continue
+        grouped.setdefault(counter.category_code, []).append(
+            SkuMinDigitsPoolBlocker(
+                account_id=account.id,
+                account_code=account.code,
+                account_name=account.name,
+                remaining_count=remaining,
+            )
+        )
+    return grouped
 
 
 async def locked_profiles(session: DbSession) -> list[CategoryProfile]:
@@ -299,6 +345,17 @@ async def list_categories(session: DbSession) -> list[CategoryProfile]:
     return list(await session.scalars(stmt))
 
 
+@router.get(
+    "/categories/sku-pool-blockers",
+    response_model=dict[str, list[SkuMinDigitsPoolBlocker]],
+)
+async def list_category_sku_pool_blockers(
+    session: DbSession,
+) -> dict[str, list[SkuMinDigitsPoolBlocker]]:
+    codes = list(await session.scalars(select(CategoryProfile.category_code).order_by(CategoryProfile.category_code)))
+    return await active_pool_blockers(session, codes)
+
+
 @router.put("/categories/{category_code}", response_model=CategoryResponse)
 async def update_category(
     category_code: str, body: CategoryValues, session: DbSession, admin: AdminUser
@@ -307,15 +364,36 @@ async def update_category(
     profile = next((profile for profile in profiles if profile.category_code == category_code), None)
     if profile is None:
         raise HTTPException(404, "Категория не найдена")
-    accounts = list(await session.scalars(select(OzonAccount).order_by(OzonAccount.id)))
+    accounts = list(
+        (await lock_for_write(session, select(OzonAccount).order_by(OzonAccount.id))).scalars()
+    )
     before = {account.id: resolve_prefixes(account, profiles) for account in accounts}
     values = body.model_dump()
+    if "sku_min_digits" not in body.model_fields_set:
+        values["sku_min_digits"] = profile.sku_min_digits
     if "annotation_defect_warning" not in body.model_fields_set:
         values["annotation_defect_warning"] = profile.annotation_defect_warning
     if "field_rules_by_pair" not in body.epoch_rules_json.model_fields_set:
         # Older clients send ranges and default without the per-pair settings.
         values["epoch_rules_json"]["field_rules_by_pair"] = (profile.epoch_rules_json or {}).get(
             "field_rules_by_pair", {},
+        )
+    old_min_digits = profile.sku_min_digits
+    if values["sku_min_digits"] != old_min_digits:
+        blockers = (await active_pool_blockers(session, [category_code], lock=True)).get(category_code, [])
+        if blockers:
+            cabinets = ", ".join(
+                f"{item.account_name} ({item.account_code}, остаток {item.remaining_count} шт.)"
+                for item in blockers
+            )
+            noun = "кабинете" if len(blockers) == 1 else "кабинетах"
+            raise HTTPException(
+                409,
+                f"В категории «{profile.display_name}» есть действующий пул Excel в {noun}: {cabinets}. "
+                "Израсходуйте остаток перед сменой минимума цифр",
+            )
+        profile.sku_previous_min_digits_json = list(
+            dict.fromkeys([*(profile.sku_previous_min_digits_json or []), old_min_digits])
         )
     apply_values(profile, values)
     for account in accounts:

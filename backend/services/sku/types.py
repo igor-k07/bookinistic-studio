@@ -7,12 +7,17 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Literal, Protocol, runtime_checkable
 
-from backend.db.models.base import MAX_SKU_NUMBER as MAX_SKU_NUMBER
+from backend.db.models.base import (
+    DEFAULT_SKU_COUNTER_DIGITS as DEFAULT_SKU_COUNTER_DIGITS,
+    MAX_SKU_COUNTER_DIGITS as MAX_SKU_COUNTER_DIGITS,
+    MAX_SKU_NUMBER as MAX_SKU_NUMBER,
+    MIN_SKU_COUNTER_DIGITS as MIN_SKU_COUNTER_DIGITS,
+)
 
 if TYPE_CHECKING:
     from backend.db.models import OzonAccount
 
-SKU_COUNTER_DIGITS = 5  # Minimum width, including leading zeroes.
+SKU_COUNTER_DIGITS = DEFAULT_SKU_COUNTER_DIGITS  # Default minimum width, including leading zeroes.
 MIN_SKU_NUMBER = 1
 MAX_SKU_POOL_SIZE = 99_999  # Bound the number of offers checked in a single reservation.
 OZON_INFO_LIST_BATCH_LIMIT = 1000
@@ -107,6 +112,7 @@ class SkuPoolState:
     remainder_end_offer_id: str | None
     carried_over_count: int = 0
     newly_added_count: int = 0
+    min_digits: int = SKU_COUNTER_DIGITS
 
 
 @dataclass(slots=True, frozen=True)

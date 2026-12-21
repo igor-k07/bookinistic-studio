@@ -20,6 +20,11 @@ from pydantic import (
 )
 from typing_extensions import TypedDict
 
+from backend.db.models.base import (
+    DEFAULT_SKU_COUNTER_DIGITS,
+    MAX_SKU_COUNTER_DIGITS,
+    MIN_SKU_COUNTER_DIGITS,
+)
 from backend.services.sku.errors import InvalidSkuPrefixError
 from backend.services.sku.formatting import normalize_sku_code
 from backend.services.sku.types import MAX_SKU_NUMBER, MAX_SKU_POOL_SIZE
@@ -178,8 +183,22 @@ class SizePreset(SettingsModel):
     weight_g: PositiveInt | None = None
 
 
+SkuMinDigits = Annotated[
+    int,
+    Field(ge=MIN_SKU_COUNTER_DIGITS, le=MAX_SKU_COUNTER_DIGITS, strict=True),
+]
+
+
+class SkuMinDigitsPoolBlocker(SettingsModel):
+    account_id: int
+    account_code: str
+    account_name: str
+    remaining_count: int
+
+
 class CategoryValues(OzonTarget):
     sku_code: Annotated[str, AfterValidator(normalize_code)]
+    sku_min_digits: SkuMinDigits = DEFAULT_SKU_COUNTER_DIGITS
     display_name: Name
     epoch_rules_json: EpochRules = Field(default_factory=EpochRules)
     subtype_profiles_json: dict[str, SubtypeProfile] = Field(default_factory=dict)
