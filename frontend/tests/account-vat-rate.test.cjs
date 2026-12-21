@@ -27,7 +27,12 @@ function renderAccount(vatRate) {
     exports: {},
     require(name) {
       if (name === "./AccountSkuFormats") {
-        return { AccountSkuFormats: () => null, mergeSkuFormats: () => ({}), otherCategoryOverrides: () => ({}) };
+        return {
+          AccountSkuFormats: () => null,
+          mergeSkuFormats: () => ({}),
+          otherCategoryOverrides: () => ({}),
+          validateSkuFormData: () => ({}),
+        };
       }
       if (name === "./shared") {
         return {

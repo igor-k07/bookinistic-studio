@@ -6,6 +6,14 @@ export type Schema = components["schemas"];
 export type Account = Schema["AccountResponse"];
 export type Category = Schema["CategoryResponse"];
 
+class ApiResponseError extends Error {
+  constructor(message: string, readonly detail: unknown) {
+    super(message);
+  }
+}
+
+export type ActionNotice = { text: string; error: boolean; detail?: unknown };
+
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return apiRequest<T>(`/api/settings${path}`, options);
 }
@@ -15,7 +23,9 @@ export async function apiRequest<T>(path: string, options?: RequestInit): Promis
   const data = await response.json().catch(() => null);
   if (response.status === 401) window.dispatchEvent(new Event("session-expired"));
   if (!response.ok) {
-    throw new Error(typeof data?.detail === "string" ? data.detail : `Ошибка сервера (${response.status})`);
+    const detail = data?.detail;
+    const message = typeof detail === "string" ? detail : detail?.message;
+    throw new ApiResponseError(typeof message === "string" ? message : `Ошибка сервера (${response.status})`, detail);
   }
   return data as T;
 }
@@ -30,7 +40,7 @@ export function send<T>(path: string, method: "POST" | "PUT", body: unknown): Pr
 
 export function useAction() {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const [notice, setNotice] = useState<ActionNotice | null>(null);
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
@@ -43,6 +53,7 @@ export function useAction() {
           ? error.message
           : "Не удалось связаться с сервером",
         error: true,
+        detail: error instanceof ApiResponseError ? error.detail : undefined,
       });
     } finally {
       setBusy(false);

@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { AccountSkuFormats, mergeSkuFormats, otherCategoryOverrides } from "./AccountSkuFormats";
+import { AccountSkuFormats, mergeSkuFormats, otherCategoryOverrides, validateSkuFormData } from "./AccountSkuFormats";
 import {
   Check, Field, JsonField, Notice, Panel, formData, jsonValue, numberValue, send, textValue, useAction,
 } from "./shared";
@@ -58,6 +58,11 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
       if (overrides == null || Array.isArray(overrides) || typeof overrides !== "object"
           || Object.values(overrides).some((fields) => !fields || Array.isArray(fields) || typeof fields !== "object")) {
         throw new Error("Переопределения категорий должны содержать объекты с настройками");
+      }
+      const skuErrors = validateSkuFormData(data, account.code, categories);
+      const firstInvalid = categories.find(({ category_code }) => skuErrors[category_code]);
+      if (firstInvalid) {
+        throw new Error(`${firstInvalid.display_name}: ${skuErrors[firstInvalid.category_code]}`);
       }
       const body: Values = {
         name: textValue(data, "name"),
@@ -143,7 +148,12 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
             </div>
           </details>
         </Panel>
-        <AccountSkuFormats key={JSON.stringify(account.profile_overrides_json)} account={account} categories={categories} />
+        <AccountSkuFormats
+          key={JSON.stringify(account.profile_overrides_json)}
+          account={account}
+          categories={categories}
+          submitError={notice?.error ? notice : null}
+        />
         <Panel title="Переопределения категорий">
           <details className="settings-details">
             <summary>Поля профиля для этого кабинета</summary>

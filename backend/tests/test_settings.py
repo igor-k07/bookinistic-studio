@@ -395,11 +395,45 @@ def test_format_change_during_remote_pool_verification_requires_new_check(client
         changed = {**body, "profile_overrides_json": {"CS": {**mixed, field: value}}}
         rejected = client.put(path, json=changed)
         assert rejected.status_code == 409
-        assert "действующий пул Excel" in rejected.json()["detail"]
+        detail = rejected.json()["detail"]
+        assert detail["code"] == "sku_pool_active"
+        assert detail["category_codes"] == ["CS"]
+        assert "действующий пул Excel" in detail["message"]
     assert client.put(path, json=body).is_success
     assert client.get(pool).json()["remainder_end_offer_id"] == "TS-MC_0043"
     saved, = client.get(f"{URL}/accounts").json()
     assert saved["profile_overrides_json"] == {"CS": mixed}
+
+
+def test_account_save_reports_only_changed_formats_blocked_by_excel_pools(client, settings):
+    assert login(client, settings.app_pin).is_success
+    accounts_url = f"{URL}/accounts"
+    account, = client.get(accounts_url).json()
+    assert account["code"] == "TS"
+    path = f"{accounts_url}/{account['id']}"
+
+    class Checker:
+        async def find_existing_offer_ids(self, *, account, offer_ids):
+            return []
+
+    client.app.dependency_overrides[sku_checker] = Checker
+    for code in ("CS", "MG", "VN"):
+        assert client.post(f"{path}/pools/{code}", json={"start_number": 42, "count": 3}).is_success
+
+    rejected = client.put(path, json={
+        "name": "Несохранённое название",
+        "profile_overrides_json": {
+            "CS": {"sku_code": "MC"},
+            "MG": {"sku_number_separator": "_"},
+            "BK": {"sku_shop_separator": "-"},
+        },
+    })
+    assert rejected.status_code == 409
+    assert rejected.json()["detail"]["category_codes"] == ["CS", "MG"]
+    assert client.get(accounts_url).json() == [account]
+    cassette_pool = client.get(f"{path}/pools/CS").json()
+    assert cassette_pool["remaining_count"] == 3
+    assert cassette_pool["remainder_end_offer_id"] == "TSCS0044"
 
 
 def test_format_validation_checks_duplicate_codes_and_separator_length(client, settings):

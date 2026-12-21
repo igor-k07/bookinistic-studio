@@ -221,9 +221,14 @@ async def check_reserved_prefixes(session: DbSession, account_id: int, changed: 
         SkuCounter.category_code.in_(changed),
         SkuCounter.pool_mode_enabled.is_(True),
         SkuCounter.pool_end > SkuCounter.last_number,
-    ).limit(1)
-    if await session.scalar(stmt) is not None:
-        raise HTTPException(409, "В категории есть действующий пул Excel. Используйте остаток перед сменой префикса или разделителей")
+    ).order_by(SkuCounter.category_code)
+    blocked_codes = (await session.scalars(stmt)).all()
+    if blocked_codes:
+        raise HTTPException(409, detail={
+            "code": "sku_pool_active",
+            "category_codes": list(blocked_codes),
+            "message": "В категории есть действующий пул Excel. Используйте остаток перед сменой префикса или разделителей",
+        })
 
 
 async def active_pool_blockers(
