@@ -70,7 +70,7 @@ function sendPhoto(path: string, file: File, progress: (value: number) => void) 
   });
 }
 
-export function useDraft(employeeId: number, accountId: number, active = true) {
+export function useDraft(employeeId: number, accountId: number, active = true, defaultCategoryCode = "BK") {
   const legacyKey = `bookinistic.intake.${employeeId}.${accountId}`;
   const key = `${legacyKey}.draft.${editorId}`;
   const accountQuery = `expected_account_id=${accountId}`;
@@ -174,7 +174,7 @@ export function useDraft(employeeId: number, accountId: number, active = true) {
 
   async function ensureItem() {
     if (current.current.id) return current.current.id;
-    const requestedCategory = current.current.creationCategory ?? current.current.pending.category_code ?? "BK";
+    const requestedCategory = current.current.creationCategory ?? current.current.pending.category_code ?? defaultCategoryCode;
     const createId = current.current.createId ?? newDraftId();
     store({ ...current.current, createId, creationCategory: requestedCategory, editedAt: Date.now() });
     const body: Schema["ItemCreate"] = {

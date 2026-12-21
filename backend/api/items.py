@@ -308,6 +308,8 @@ async def create_item(body: ItemCreate, session: DbSession, user: CurrentUser) -
     profile = await session.get(CategoryProfile, body.category_code)
     if profile is None:
         raise HTTPException(422, "Категория не найдена")
+    if not profile.is_active:
+        raise HTTPException(422, "Категория отключена. Выберите активную категорию или включите её в настройках")
 
     now = utcnow()
     item = Item(
@@ -458,6 +460,9 @@ async def clone_item(item_id: UUID, body: CloneRequest, session: DbSession, user
             if existing.field_meta_json.get("cloned_from") != source.id:
                 raise HTTPException(409, "Идентификатор черновика уже используется")
             return _item_response(existing)
+
+    if not profile.is_active:
+        raise HTTPException(422, "Категория отключена. Выберите активную категорию или включите её в настройках")
 
     now = utcnow()
     item = Item(

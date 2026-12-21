@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { AccountForm } from "./Accounts";
-import { CategoryForm } from "./Categories";
+import { CategoryDuplicateForm, CategoryForm } from "./Categories";
 import { Pools } from "./Pools";
 import { PhoneConnection } from "./PhoneConnection";
 import { OzonConnection, keyNeedsAttention } from "./OzonConnection";
@@ -29,6 +29,13 @@ type SettingsLocation = {
   itemId?: string;
 };
 const categoryOrder = ["BK", "MG", "VN", "CS", "CD"];
+
+function sortCategories(rows: Category[]) {
+  return [...rows].sort((a, b) => {
+    const order = (code: string) => categoryOrder.includes(code) ? categoryOrder.indexOf(code) : categoryOrder.length;
+    return order(a.category_code) - order(b.category_code) || a.display_name.localeCompare(b.display_name);
+  });
+}
 
 function textOnColor(color: string) {
   const channels = [1, 3, 5].map((offset) => {
@@ -73,6 +80,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
   const { section, categoryCode, intake } = location;
   const [intakeBusy, setIntakeBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [categoryMode, setCategoryMode] = useState<"edit" | "create" | "duplicate">("edit");
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [skuPoolBlockers, setSkuPoolBlockers] = useState<Record<string, Schema["SkuMinDigitsPoolBlocker"][]>>({});
@@ -83,7 +91,9 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
   const leavingReview = useRef(false);
   const admin = employee.role === "admin";
   const active = accounts?.find(({ id }) => id === accountId) ?? accounts?.[0];
+  const activeCategories = categories.filter((row) => row.is_active !== false);
   const category = categories.find(({ category_code }) => category_code === categoryCode) ?? categories[0];
+  const poolCategory = activeCategories.find(({ category_code }) => category_code === categoryCode) ?? activeCategories[0];
   const [, title, description] = sections.find(([key]) => key === section) ?? sections[0];
   const attention = admin ? accounts?.filter(({ id }) => keyNeedsAttention(keyStatuses[id])) ?? [] : [];
 
@@ -115,10 +125,7 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
       .then(([nextAccounts, nextCategories]) => {
         if (controller.signal.aborted) return;
         setAccounts(nextAccounts);
-        setCategories(nextCategories.sort((a, b) => {
-          const order = (code: string) => categoryOrder.includes(code) ? categoryOrder.indexOf(code) : categoryOrder.length;
-          return order(a.category_code) - order(b.category_code) || a.display_name.localeCompare(b.display_name);
-        }));
+        setCategories(sortCategories(nextCategories));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -197,6 +204,17 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
     if (isNew) activate(saved.id);
   }
 
+  function categorySaved(saved: Category) {
+    const isNew = !categories.some(({ category_code }) => category_code === saved.category_code);
+    setCategories((rows) => sortCategories(
+      isNew ? [...rows, saved] : rows.map((row) => row.category_code === saved.category_code ? saved : row),
+    ));
+    if (isNew) {
+      setCategoryMode("edit");
+      setLocation((previous) => ({ ...previous, categoryCode: saved.category_code }));
+    }
+  }
+
   const accent = /^#[\da-f]{6}$/i.test(active?.color_hex ?? "") ? active!.color_hex : "#29365d";
   const theme = { "--account-accent": accent, "--account-contrast": textOnColor(accent) } as CSSProperties;
 
@@ -253,7 +271,11 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
           onClick={() => navigate(() => setLocation({ ...location, intake: true }))}>+ Новый товар</button>
         <nav aria-label="Разделы студии">
           {sections.map(([key, label]) => <button type="button" key={key} aria-current={section === key ? "page" : undefined}
-            onClick={() => navigate(() => { setLocation({ ...location, section: key, itemId: undefined }); setAdding(false); })}>{label}</button>)}
+            onClick={() => navigate(() => {
+              setLocation({ ...location, section: key, itemId: undefined });
+              setAdding(false);
+              setCategoryMode("edit");
+            })}>{label}</button>)}
         </nav>
       </aside>
       <main className="settings-content">
@@ -263,14 +285,32 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
           <button className="secondary" type="button" onClick={() => { setLoadError(""); setAttempt(attempt + 1); }}>Повторить</button>
         </div> : !accounts ? <p role="status">Загружаем настройки…</p> : <>
           <div className="settings-heading">
-            <div><h2>{adding ? "Новый кабинет" : section === "workspace" && location.itemId ? "Проверка карточки" : title}</h2>{description && <p>{description}</p>}</div>
+            <div>
+              <h2>
+                {adding ? "Новый кабинет"
+                  : section === "categories" && categoryMode === "create" ? "Новая категория"
+                    : section === "categories" && categoryMode === "duplicate" ? "Дублирование категории"
+                      : section === "workspace" && location.itemId ? "Проверка карточки" : title}
+              </h2>
+              {description && <p>{description}</p>}
+            </div>
             {section === "accounts" && !adding && admin && accounts.length < 4
               && <button type="button" className="secondary" onClick={() => setAdding(true)}>+ Кабинет</button>}
+            {section === "categories" && categoryMode === "edit" && admin
+              && <button type="button" className="secondary" onClick={() => setCategoryMode("create")}>+ Категория</button>}
           </div>
-          {(section === "categories" || section === "pools") && category && <div className="section-filter">
+          {section === "categories" && categoryMode === "edit" && category && <div className="section-filter">
             <Field label="Категория"><select value={category.category_code}
               onChange={(event) => setLocation({ ...location, categoryCode: event.target.value })}>
-              {categories.map((row) => <option key={row.category_code} value={row.category_code}>{row.display_name} · {row.category_code}</option>)}
+              {categories.map((row) => <option key={row.category_code} value={row.category_code}>
+                {row.display_name} · {row.category_code}{row.is_active === false ? " (отключена)" : ""}
+              </option>)}
+            </select></Field>
+          </div>}
+          {section === "pools" && poolCategory && <div className="section-filter">
+            <Field label="Категория"><select value={poolCategory.category_code}
+              onChange={(event) => setLocation({ ...location, categoryCode: event.target.value })}>
+              {activeCategories.map((row) => <option key={row.category_code} value={row.category_code}>{row.display_name} · {row.category_code}</option>)}
             </select></Field>
           </div>}
           {section === "workspace" && active && <Workspace key={active.id} account={active} accounts={accounts}
@@ -285,16 +325,36 @@ export function Settings({ employee, onSignOut, busy, signOutError }: {
               accountId={active.id} status={keyStatuses[active.id]} loadError={keyLoadError}
               onChecked={(id, status) => updateKeyStatuses({ [id]: status })} />}
             <AccountForm key={adding ? "new" : active?.id} account={adding ? null : active ?? null}
-              accounts={accounts} categories={categories} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />
+              accounts={accounts} categories={activeCategories} admin={admin} onSaved={accountSaved} onCancel={() => setAdding(false)} />
           </div>}
-          {section === "categories" && category && <CategoryForm key={category.category_code} category={category} admin={admin}
+          {section === "categories" && categoryMode === "create" && <CategoryForm
+            key="new-category"
+            category={null}
+            admin={admin}
+            onSaved={categorySaved}
+            onCancel={() => setCategoryMode("edit")}
+          />}
+          {section === "categories" && categoryMode === "duplicate" && category && <CategoryDuplicateForm
+            key={`dup-${category.category_code}`}
+            source={category}
+            admin={admin}
+            onCreated={categorySaved}
+            onCancel={() => setCategoryMode("edit")}
+          />}
+          {section === "categories" && categoryMode === "edit" && category && <CategoryForm
+            key={category.category_code}
+            category={category}
+            admin={admin}
             skuPoolBlockers={skuPoolBlockers[category.category_code] ?? []}
-            onSaved={(saved) => setCategories((rows) => rows.map((row) => row.category_code === saved.category_code ? saved : row))} />}
-          {section === "pools" && active && category && <Pools key={`${active.id}/${category.category_code}`} account={active} category={category}
+            onSaved={categorySaved}
+            onDuplicate={() => setCategoryMode("duplicate")}
+          />}
+          {section === "pools" && active && poolCategory && <Pools key={`${active.id}/${poolCategory.category_code}`} account={active} category={poolCategory}
             onPoolReserved={() => setBlockersAttempt((value) => value + 1)} />}
           {section === "phone" && <PhoneConnection />}
           {section !== "categories" && section !== "phone" && !active && !adding && <p className="settings-panel">Добавьте кабинет Ozon.</p>}
-          {(section === "categories" || section === "pools") && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}
+          {section === "categories" && categoryMode === "edit" && !category && <p className="settings-panel">Профили категорий пока отсутствуют.</p>}
+          {section === "pools" && !poolCategory && <p className="settings-panel">Нет активных категорий для бронирования пулов.</p>}
         </>}
       </main>
     </div>}

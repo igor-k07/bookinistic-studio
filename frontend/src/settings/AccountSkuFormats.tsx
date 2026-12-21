@@ -21,8 +21,24 @@ export function otherCategoryOverrides(overrides: Overrides): Overrides {
   return Object.fromEntries(entries.filter(([, fields]) => Object.keys(fields).length));
 }
 
-export function mergeSkuFormats(data: FormData, categories: Category[], overrides: Overrides): Overrides {
+export function mergeSkuFormats(
+  data: FormData,
+  categories: Category[],
+  overrides: Overrides,
+  savedOverrides: Overrides = {},
+): Overrides {
   const result = otherCategoryOverrides(overrides);
+  const visibleCodes = new Set(categories.map(({ category_code }) => category_code));
+  for (const [categoryCode, savedFields] of Object.entries(savedOverrides)) {
+    if (visibleCodes.has(categoryCode) || !savedFields) continue;
+    const preserved = { ...result[categoryCode] };
+    for (const field of skuFields) {
+      if (savedFields[field] !== undefined && savedFields[field] !== "") {
+        preserved[field] = savedFields[field];
+      }
+    }
+    if (Object.keys(preserved).length) result[categoryCode] = preserved;
+  }
   for (const { category_code } of categories) {
     const fields = { ...result[category_code] };
     for (const field of skuFields) {

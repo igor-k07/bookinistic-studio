@@ -118,7 +118,12 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
   const [limitReached, setLimitReached] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const [category, setCategory] = useState(categories.find(({ category_code }) => category_code === "BK")?.category_code ?? categories[0]?.category_code ?? "");
+  const activeCategories = categories.filter((row) => row.is_active !== false);
+  const defaultCategory = activeCategories.find(({ category_code }) => category_code === "BK")?.category_code
+    ?? activeCategories[0]?.category_code ?? "";
+  const [category, setCategory] = useState(defaultCategory);
+  const selectedCategory = activeCategories.some(({ category_code }) => category_code === category)
+    ? category : defaultCategory;
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const ready = [...new Set((rows ?? []).filter(eligible).map((item) => item.id))];
@@ -192,7 +197,7 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
     createId.current ??= newDraftId();
     try {
       const next = await workspaceRequest<Item>("/items", "POST", {
-        account_id: account.id, category_code: category, draft_id: createId.current,
+        account_id: account.id, category_code: selectedCategory, draft_id: createId.current,
       });
       createId.current = null;
       open(next.id);
@@ -226,11 +231,11 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
       </div>
       <div className="flex min-w-0 flex-wrap items-end gap-2">
         <label className="settings-field"><span>Категория новой карточки</span>
-          <select value={category} disabled={busy} onChange={(event) => { setCategory(event.target.value); createId.current = null; }}>
-            {categories.map((row) => <option key={row.category_code} value={row.category_code}>{row.display_name}</option>)}
+          <select value={selectedCategory} disabled={busy || !activeCategories.length} onChange={(event) => { setCategory(event.target.value); createId.current = null; }}>
+            {activeCategories.map((row) => <option key={row.category_code} value={row.category_code}>{row.display_name}</option>)}
           </select>
         </label>
-        <button type="button" className="primary" disabled={busy || !category} onClick={() => void create()}>+ Карточка вручную</button>
+        <button type="button" className="primary" disabled={busy || !selectedCategory} onClick={() => void create()}>+ Карточка вручную</button>
       </div>
     </div>
     {error && <div className="notice error" role="alert">{error}
@@ -255,7 +260,9 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
               const cover = coverPhoto(item);
               const thumbnail = cover ? photoUrl(cover) : null;
               const title = item.title || item.base_title || "Без названия";
-              const name = categories.find(({ category_code }) => category_code === item.category_code)?.display_name;
+              const categoryProfile = categories.find(({ category_code }) => category_code === item.category_code);
+              const name = categoryProfile?.display_name;
+              const categoryDisabled = categoryProfile?.is_active === false;
               return <li className="flex flex-wrap items-center gap-3 p-3 sm:p-4" key={item.id}>
                 {!item.deleted_at && <input type="checkbox" className="h-4 w-4" aria-label={`Выбрать · ${title}`}
                   disabled={busy || !ready.includes(item.id)} checked={checked.includes(item.id)}
@@ -281,7 +288,7 @@ export function Workspace({ account, accounts, categories, employeeId, itemId, r
                 </span>
                 {item.deleted_at ? !item.field_meta_json.restore_target_id &&
                   <button type="button" className="secondary" disabled={busy} onClick={() => void recover(item.id)}>Вернуть из корзины</button> :
-                  <CloneButton item={item} accountId={account.id} employeeId={employeeId} onCreated={open} />}
+                  !categoryDisabled && <CloneButton item={item} accountId={account.id} employeeId={employeeId} onCreated={open} />}
               </li>;
             })}
           </ul>}

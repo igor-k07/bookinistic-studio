@@ -96,7 +96,10 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
   onSettings: () => void;
   onBusy: (busy: boolean) => void;
 }) {
-  const editor = useDraft(employeeId, account.id, visible);
+  const activeCategories = categories.filter((row) => row.is_active !== false);
+  const defaultCategoryCode = activeCategories.find(({ category_code }) => category_code === "BK")?.category_code
+    ?? activeCategories[0]?.category_code ?? "";
+  const editor = useDraft(employeeId, account.id, visible, defaultCategoryCode);
   const [mediaPending, setMediaPending] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -110,7 +113,11 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
     ...(editor.item && snapshotFields(editor.item)),
     ...editor.draft.pending,
   };
-  const category = categories.find(({ category_code }) => category_code === (values.category_code ?? "BK")) ?? categories[0];
+  const currentCode = values.category_code ?? defaultCategoryCode;
+  const category = categories.find(({ category_code }) => category_code === currentCode) ?? activeCategories[0];
+  const selectableCategories = category && category.is_active === false
+    ? [category, ...activeCategories]
+    : activeCategories;
   const hasPages = isPrintedEdition(category?.category_code ?? "");
   const photos = editor.item?.photos ?? [];
   const unavailable = editor.loadMissing || editor.saveMissing || editor.saveTransferred;
@@ -264,12 +271,16 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
     {!editor.hasDraft && editor.recoveries.length > 0 && <details className="mb-3 rounded-xl border border-slate-200 bg-white p-3 text-sm">
       <summary className="cursor-pointer font-medium">Черновики из других вкладок</summary>
       <ul className="mt-2 space-y-2">
-        {editor.recoveries.map(({ key, draft }) => <li key={key}>
-          <button type="button" className={chip} onClick={() => editor.recover(key)}>
-            Открыть · {labels[draft.pending.category_code ?? draft.snapshot?.category_code ?? "BK"] ?? "Черновик"}
-            {draft.editedAt ? ` · ${new Date(draft.editedAt).toLocaleString("ru-RU")}` : ""}
-          </button>
-        </li>)}
+        {editor.recoveries.map(({ key, draft }) => {
+          const code = draft.pending.category_code ?? draft.snapshot?.category_code ?? defaultCategoryCode;
+          const label = labels[code] ?? categories.find((row) => row.category_code === code)?.display_name ?? "Черновик";
+          return <li key={key}>
+            <button type="button" className={chip} onClick={() => editor.recover(key)}>
+              Открыть · {label}
+              {draft.editedAt ? ` · ${new Date(draft.editedAt).toLocaleString("ru-RU")}` : ""}
+            </button>
+          </li>;
+        })}
       </ul>
     </details>}
     {!category ? <p>Добавьте профиль категории в настройках.</p> : <>
@@ -282,7 +293,9 @@ export function NewItem({ account, categories, employeeId, visible, onSettings, 
               if (!isPrintedEdition(category_code)) clearNumberEdits("pages");
               editor.edit({ category_code });
             }}>
-            {categories.map((row) => <option value={row.category_code} key={row.category_code}>{labels[row.category_code] ?? row.display_name}</option>)}
+            {selectableCategories.map((row) => <option value={row.category_code} key={row.category_code}>
+              {(labels[row.category_code] ?? row.display_name) + (row.is_active === false ? " (отключена)" : "")}
+            </option>)}
           </select>
         </div>
         <Photos key={editor.resetSeq} photos={photos} itemId={editor.item?.id} hint={angles[category.category_code] ?? "Снимите товар со всех сторон и отдельно покажите дефекты."}

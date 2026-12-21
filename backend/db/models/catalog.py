@@ -56,9 +56,21 @@ class CategoryProfile(Base):
         CheckConstraint("packaging_g >= 0", name="packaging_g_non_negative"),
         CheckConstraint("max_photos_single >= 1", name="max_photos_single_min_one"),
         CheckConstraint("max_photos_bundle >= 1", name="max_photos_bundle_min_one"),
+        CheckConstraint(
+            "(ozon_category_id IS NULL AND ozon_type_id IS NULL) "
+            "OR (ozon_category_id IS NOT NULL AND ozon_type_id IS NOT NULL "
+            "AND ozon_category_id > 0 AND ozon_type_id > 0)",
+            name="ozon_binding_pair",
+        ),
     )
 
     category_code: Mapped[str] = mapped_column(String(16), primary_key=True)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=sa.true(),
+    )
     sku_code: Mapped[str] = mapped_column(String(MAX_SKU_CODE_LENGTH), nullable=False)
     sku_min_digits: Mapped[int] = mapped_column(
         Integer,
@@ -71,8 +83,8 @@ class CategoryProfile(Base):
         nullable=True,
     )
     display_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    ozon_category_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    ozon_type_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    ozon_category_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    ozon_type_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     epoch_rules_json: Mapped[dict[str, Any]] = mapped_column(
         JSON,
         nullable=False,

@@ -100,6 +100,35 @@ function pair(target: Schema["OzonTarget"]) {
   return `${target.ozon_category_id}:${target.ozon_type_id}`;
 }
 
+export function resolveOzonTarget({
+  profile,
+  overrides,
+  year,
+  edition,
+  subtype,
+}: {
+  profile?: Category;
+  overrides?: Overrides;
+  year: unknown;
+  edition: string;
+  subtype: string;
+}): Schema["OzonTarget"] | undefined {
+  const epochs = overrides?.epoch_rules_json ?? profile?.epoch_rules_json;
+  const subtypes = overrides?.subtype_profiles_json ?? profile?.subtype_profiles_json ?? {};
+  const fallbackCategoryId = overrides?.ozon_category_id ?? profile?.ozon_category_id;
+  const fallbackTypeId = overrides?.ozon_type_id ?? profile?.ozon_type_id;
+  const fallbackTarget = fallbackCategoryId != null && fallbackTypeId != null
+    && fallbackCategoryId > 0 && fallbackTypeId > 0
+    ? { ozon_category_id: fallbackCategoryId, ozon_type_id: fallbackTypeId }
+    : undefined;
+  return epochs?.ranges?.find((range) => edition && pair(range) === edition)
+    ?? (subtype ? subtypes[subtype] : undefined)
+    ?? epochs?.ranges?.find((range) => typeof year === "number" && (range.min_year == null || year >= range.min_year)
+      && (range.max_year == null || year <= range.max_year))
+    ?? epochs?.default
+    ?? fallbackTarget;
+}
+
 function savedText(raw: unknown, attr?: Attribute) {
   if (!attr) return raw;
   if (attr.is_collection) return String(raw).split(/\r?\n/).map((text) => text.trim()).filter(Boolean);
@@ -125,7 +154,17 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   onClone: (item: Item, editor: Editor) => ReactNode;
   onTrash: () => void;
 }) {
-  const editor = useReview(id, account.id, employeeId, reviewRef);
+  const editor = useReview(id, account.id, employeeId, reviewRef, (currentItem) => {
+    const itemProfile = categories.find((row) => row.category_code === currentItem.category_code);
+    const itemOverrides = (account.profile_overrides_json?.[currentItem.category_code] ?? {}) as Overrides;
+    return Boolean(resolveOzonTarget({
+      profile: itemProfile,
+      overrides: itemOverrides,
+      year: currentItem.book_details?.year,
+      edition: string(currentItem.extra_attributes_json?.edition_epoch),
+      subtype: string(currentItem.extra_attributes_json?.subtype),
+    }));
+  });
   const { item } = editor;
   const [attributes, setAttributes] = useState<{ pair: string; rows: Attribute[] }>({ pair: "", rows: [] });
   const [attributeError, setAttributeError] = useState("");
@@ -152,13 +191,13 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
   const pairPending = ["category_code", "year", "extra_attributes_json.edition_epoch", "extra_attributes_json.subtype"]
     .some((name) => Object.hasOwn(editor.pending?.fields ?? {}, name));
   const review = !pairPending && dictionaryReview?.account_id === account.id ? dictionaryReview : undefined;
-  const target = epochs?.ranges?.find((range) => edition && pair(range) === edition) ?? subtypes[subtype]
-    ?? epochs?.ranges?.find((range) => typeof year === "number" && (range.min_year == null || year >= range.min_year)
-      && (range.max_year == null || year <= range.max_year))
-    ?? epochs?.default
-    ?? (profile && { ozon_category_id: overrides.ozon_category_id ?? profile.ozon_category_id,
-      ozon_type_id: overrides.ozon_type_id ?? profile.ozon_type_id });
+  const target = resolveOzonTarget({ profile, overrides, year, edition, subtype });
+  const hasOzonTarget = Boolean(target);
   const scope = review ? pair(review) : target && pair(target);
+  const activeCategories = categories.filter((row) => row.is_active !== false);
+  const selectableCategories = profile && profile.is_active === false
+    ? [profile, ...activeCategories]
+    : activeCategories;
   const attrs = attributes.pair === scope ? attributes.rows : [];
   const ruleLayers = [
     overrides.epoch_rules_json?.field_rules_by_pair?.[scope ?? ""], overrides.field_rules_json,
@@ -419,9 +458,10 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
             <span className="rounded-full bg-indigo-100 px-2.5 py-1 font-semibold text-indigo-900">Есть невыгруженные изменения</span>}
         </div>
       </div>
-      {!flight && onClone(item, editor)}
+      {!flight && profile?.is_active !== false && onClone(item, editor)}
     </header>
     {listing && <Publication item={item} editor={editor} account={account} onOpen={onOpen}
+      unboundCategory={!hasOzonTarget}
       disabled={Boolean(action) || activeJob(job) || item.workflow_status === "recognizing" || !validPages}
       onBusy={(busy) => setAction(busy ? "publication" : "")} />}
     {saveError}
@@ -452,7 +492,9 @@ export function ReviewCard({ id, account, categories, accounts, employeeId, revi
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Категория"><select value={categoryCode} disabled={!draft} onChange={(event) => {
               editor.update({ category_code: event.target.value, "extra_attributes_json.edition_epoch": null, "extra_attributes_json.subtype": null });
-            }}>{categories.map((category) => <option key={category.category_code} value={category.category_code}>{category.display_name}</option>)}</select></Field>
+            }}>{selectableCategories.map((category) => <option key={category.category_code} value={category.category_code}>
+              {category.display_name}{category.is_active === false ? " (отключена)" : ""}
+            </option>)}</select></Field>
             {!!epochs?.ranges?.length && <Field label="Эпоха">
               <select value={edition} onChange={(event) => editor.update({ "extra_attributes_json.edition_epoch": event.target.value || null })}>
                 <option value="">Автоматически по году</option>

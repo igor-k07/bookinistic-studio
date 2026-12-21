@@ -78,7 +78,7 @@ export function AccountForm({ account, accounts, categories, admin, onSaved, onC
         old_price_min_discount_pct: account.old_price_min_discount_pct ?? 5,
         old_price_high_threshold_rub: account.old_price_high_threshold_rub ?? 10000,
         old_price_high_min_diff_rub: account.old_price_high_min_diff_rub ?? 501,
-        profile_overrides_json: mergeSkuFormats(data, categories, overrides),
+        profile_overrides_json: mergeSkuFormats(data, categories, overrides, account.profile_overrides_json ?? {}),
       };
       const saved = await send<Account>(`/accounts/${account.id}`, "PUT", body);
       onSaved(saved);

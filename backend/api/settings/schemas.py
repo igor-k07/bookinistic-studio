@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+import re
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -36,6 +37,17 @@ NonNegativeInt = Annotated[int, Field(ge=0, le=2_147_483_647, strict=True)]
 PositiveInt = Annotated[NonNegativeInt, Field(gt=0)]
 OzonId = Annotated[int, Field(gt=0, le=2**53 - 1, strict=True)]
 UrlAdapter = TypeAdapter(AnyHttpUrl)
+
+
+CATEGORY_CODE_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9_-]{0,15}$")
+RESERVED_CATEGORY_CODES = frozenset({"SKU_CODES"})
+
+
+def normalize_category_code(value: str) -> str:
+    cleaned = value.strip().upper()
+    if not CATEGORY_CODE_PATTERN.fullmatch(cleaned) or cleaned in RESERVED_CATEGORY_CODES:
+        raise ValueError("Введите внутренний код категории латиницей или цифрами (1–16 символов)")
+    return cleaned
 
 
 def normalize_code(value: str) -> str:
@@ -196,7 +208,10 @@ class SkuMinDigitsPoolBlocker(SettingsModel):
     remaining_count: int
 
 
-class CategoryValues(OzonTarget):
+class CategoryValues(SettingsModel):
+    is_active: bool = True
+    ozon_category_id: OzonId | None = None
+    ozon_type_id: OzonId | None = None
     sku_code: Annotated[str, AfterValidator(normalize_code)]
     sku_min_digits: SkuMinDigits = DEFAULT_SKU_COUNTER_DIGITS
     display_name: Name
@@ -225,10 +240,26 @@ class CategoryValues(OzonTarget):
     max_photos_bundle: PositiveInt = 15
 
     @model_validator(mode="after")
-    def check_price_range(self) -> CategoryValues:
+    def check_category_constraints(self) -> CategoryValues:
+        if (self.ozon_category_id is None) != (self.ozon_type_id is None):
+            raise ValueError("Укажите одновременно ID категории и ID типа Ozon или оставьте оба поля пустыми")
         if self.price_min is not None and self.price_max is not None and self.price_min > self.price_max:
             raise ValueError("Максимальная цена должна быть не ниже минимальной")
         return self
+
+
+class CategoryCreate(CategoryValues):
+    category_code: Annotated[str, AfterValidator(normalize_category_code)]
+
+
+class CategoryDuplicate(SettingsModel):
+    category_code: Annotated[str, AfterValidator(normalize_category_code)]
+    display_name: Name
+    sku_code: Annotated[str, AfterValidator(normalize_code)]
+
+
+class CategoryStatusUpdate(SettingsModel):
+    is_active: bool
 
 
 class CategoryResponse(CategoryValues):

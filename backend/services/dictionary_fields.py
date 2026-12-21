@@ -56,6 +56,10 @@ class DictionaryReview(BaseModel):
         self.status = "red" if "red" in statuses else "yellow" if "yellow" in statuses else "green"
 
 
+class UnboundOzonCategoryError(ValueError):
+    """Raised when a category profile has no Ozon category/type binding yet."""
+
+
 @dataclass(frozen=True)
 class Target:
     pair: tuple[int, int]
@@ -96,10 +100,13 @@ def target_for(item: Item, listing: OzonListing, profile: CategoryProfile, accou
     else:
         target = epochs.get("default") or {}
 
-    pair = (
-        target.get("ozon_category_id", overrides.get("ozon_category_id", profile.ozon_category_id)),
-        target.get("ozon_type_id", overrides.get("ozon_type_id", profile.ozon_type_id)),
-    )
+    ozon_category_id = target.get("ozon_category_id", overrides.get("ozon_category_id", profile.ozon_category_id))
+    ozon_type_id = target.get("ozon_type_id", overrides.get("ozon_type_id", profile.ozon_type_id))
+    if not ozon_category_id or not ozon_type_id:
+        raise UnboundOzonCategoryError(
+            "Категория не привязана к Ozon. Настройте категорию и тип товара Ozon в профиле категории перед отправкой."
+        )
+    pair = (int(ozon_category_id), int(ozon_type_id))
     constants = {**(profile.constants_json or {}), **overrides.get("constants_json", {})}
     # A default media carrier (e.g. CD) does not apply to a film or blank cassette.
     for subtype in subtypes.values():

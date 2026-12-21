@@ -219,13 +219,19 @@ async def recognize_item(ctx: JobExecutionContext) -> None:
         else:
             pair = (overrides.get("ozon_category_id", profile.ozon_category_id),
                     overrides.get("ozon_type_id", profile.ozon_type_id))
-        needs_directions = item.category_code == "BK" or (item.category_code == "MG" and
-            await session.get(OzonCategoryAttribute, (*pair, 23273)) is not None)
+        has_pair = bool(pair[0] and pair[1])
+        needs_directions = item.category_code == "BK" or (
+            item.category_code == "MG" and has_pair
+            and await session.get(OzonCategoryAttribute, (*pair, 23273)) is not None
+        )
         media_ids = _MEDIA_IDS.get(item.category_code, set())
-        allowed_media = dict((await session.execute(select(
-            OzonCategoryAttribute.attribute_id, OzonCategoryAttribute.name,
-        ).where(OzonCategoryAttribute.ozon_category_id == pair[0], OzonCategoryAttribute.ozon_type_id == pair[1],
-                OzonCategoryAttribute.attribute_id.in_(media_ids)))).all())
+        allowed_media = (
+            dict((await session.execute(select(
+                OzonCategoryAttribute.attribute_id, OzonCategoryAttribute.name,
+            ).where(OzonCategoryAttribute.ozon_category_id == pair[0], OzonCategoryAttribute.ozon_type_id == pair[1],
+                    OzonCategoryAttribute.attribute_id.in_(media_ids)))).all())
+            if has_pair and media_ids else {}
+        )
         facts = book_facts(item)
         if mode == "annotation":
             facts["атрибуты"] = {name: item.extra_attributes_json[str(attr_id)] for attr_id, name in allowed_media.items()

@@ -65,7 +65,13 @@ function readBuffer(key: string): Pending | null {
   }
 }
 
-export function useReview(id: string, accountId: number, employeeId: number, reviewRef?: Ref<ReviewSaveHandle>) {
+export function useReview(
+  id: string,
+  accountId: number,
+  employeeId: number,
+  reviewRef?: Ref<ReviewSaveHandle>,
+  canResolve?: (item: Item) => boolean,
+) {
   const path = `/items/${id}`;
   const dictionaries = `/dictionaries/${id}`;
   const account = `account_id=${accountId}`;
@@ -120,8 +126,16 @@ export function useReview(id: string, accountId: number, employeeId: number, rev
     return accept(next);
   }
 
+  const canResolveRef = useRef(canResolve);
+  canResolveRef.current = canResolve;
+
   async function check(recheck?: number) {
     if (current.current && publicationInFlight(current.current)) return;
+    if (current.current && canResolveRef.current && !canResolveRef.current(current.current)) {
+      needsCheck.current = false;
+      if (alive.current) setCheckError("");
+      return undefined;
+    }
     needsCheck.current = false;
     if (alive.current) { setChecking(true); setCheckError(""); }
     try {

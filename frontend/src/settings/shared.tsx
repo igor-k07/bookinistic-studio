@@ -30,7 +30,7 @@ export async function apiRequest<T>(path: string, options?: RequestInit): Promis
   return data as T;
 }
 
-export function send<T>(path: string, method: "POST" | "PUT", body: unknown): Promise<T> {
+export function send<T>(path: string, method: "POST" | "PUT" | "PATCH", body: unknown): Promise<T> {
   return request<T>(path, {
     method,
     headers: { "Content-Type": "application/json" },

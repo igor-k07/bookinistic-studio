@@ -300,6 +300,18 @@ async def patch_item(
         dirty_fields,
         unlock_fields,
     )
+    if category_changing:
+        next_profile = await session.get(
+            CategoryProfile,
+            str(expanded_dirty["category_code"]),
+            populate_existing=True,
+        )
+        if next_profile is None:
+            raise InvalidPatchFieldError("Категория не найдена")
+        if not next_profile.is_active:
+            raise InvalidPatchFieldError(
+                "Категория отключена. Выберите активную категорию или включите её в настройках"
+            )
 
     current_meta: dict[str, Any] = copy.deepcopy(item.field_meta_json or {})
     prev_yellow_sig = _yellow_warning_signature(current_meta)

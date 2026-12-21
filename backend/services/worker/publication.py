@@ -3,6 +3,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db.models import utcnow
+from backend.services.dictionary_fields import UnboundOzonCategoryError, target_for
 from backend.services.ozon_sync.batches import active_ozon_items
 from backend.services.upload_payload import PublicationError
 from backend.services.upload_restore import publish
@@ -35,6 +36,10 @@ async def queue_publications(session: AsyncSession, account: int, ids: list[str]
         else:
             if pending or restoring or card.listing.ozon_status in {"archived", "processing"}:
                 raise PublicationError("Проверьте статус отправки или продолжите восстановление.")
+            try:
+                target_for(card.item, card.listing, card.profile, card.account)
+            except UnboundOzonCategoryError as exc:
+                raise PublicationError(str(exc)) from exc
             job_type = "ozon_upload"
         jobs.append(await enqueue_job(
             session, job_type=job_type, item_id=key, account_id=account,

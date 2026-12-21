@@ -19,19 +19,21 @@ function epochLabel({ min_year, max_year }: Schema["EpochRange"]) {
 }
 
 export function FieldRules({ category, rules, onChange, admin }: {
-  category: Category;
+  category: Pick<Category, "category_code" | "ozon_category_id" | "ozon_type_id" | "epoch_rules_json" | "subtype_profiles_json">;
   rules: Record<string, Rule>;
   onChange: (rules: Record<string, Rule>) => void;
   admin: boolean;
 }) {
   const id = useId();
-  const defaultPath = targetPath(category);
+  const defaultPath = category.ozon_category_id != null && category.ozon_type_id != null
+    ? `${category.ozon_category_id}/${category.ozon_type_id}` : "";
   const epochsByPath = new Map<string, string[]>();
   for (const epoch of category.epoch_rules_json?.ranges ?? []) {
     const key = targetPath(epoch);
     epochsByPath.set(key, [...(epochsByPath.get(key) ?? []), epochLabel(epoch)]);
   }
-  const options = new Map([[defaultPath, "Основная схема"]]);
+  const options = new Map<string, string>();
+  if (defaultPath) options.set(defaultPath, "Основная схема");
   for (const [key, labels] of epochsByPath) {
     options.set(key, labels.join(", "));
   }
@@ -43,9 +45,15 @@ export function FieldRules({ category, rules, onChange, admin }: {
   const [attributes, setAttributes] = useState<Schema["AttributeResponse"][]>([]);
   const [error, setError] = useState("");
   const [newKey, setNewKey] = useState("");
-  const path = options.has(selected) ? selected : defaultPath;
+  const firstPath = options.keys().next().value ?? "";
+  const path = options.has(selected) ? selected : (defaultPath || firstPath);
 
   useEffect(() => {
+    if (!path) {
+      setAttributes([]);
+      setError("");
+      return;
+    }
     const controller = new AbortController();
     void request<Schema["AttributeResponse"][]>(`/attributes/${path}`, { signal: controller.signal }).then(
       (rows) => { setAttributes(rows); setError(""); },
@@ -67,27 +75,31 @@ export function FieldRules({ category, rules, onChange, admin }: {
   }
 
   return <>
-    <div className="settings-grid">
-      <Field label="Схема Ozon">
-        <select value={path} onChange={(event) => setSelected(event.target.value)}>
-          {[...options].map(([key, label]) => <option key={key} value={key}>{label} · {key}</option>)}
-        </select>
-      </Field>
-    </div>
-    {error && <p className="settings-help" role="alert">{error}</p>}
-    <details className="settings-details">
-      <summary>Атрибуты Ozon ({attributes.length})</summary>
-      {attributes.length > 0 ? <ul className="attribute-list">
-        {attributes.map((attr) => <li key={attr.attribute_id}>
-          <span>{attr.name} <code>{attr.attribute_id}</code></span>
-          {attr.is_required && <strong>Обязательно в Ozon</strong>}
-        </li>)}
-      </ul> : <p className="settings-help">Для этой пары категории и типа нет локальной схемы.</p>}
-    </details>
+    {options.size > 0 ? <>
+      <div className="settings-grid">
+        <Field label="Схема Ozon">
+          <select value={path} onChange={(event) => setSelected(event.target.value)}>
+            {[...options].map(([key, label]) => <option key={key} value={key}>{label} · {key}</option>)}
+          </select>
+        </Field>
+      </div>
+      {error && <p className="settings-help" role="alert">{error}</p>}
+      <details className="settings-details">
+        <summary>Атрибуты Ozon ({attributes.length})</summary>
+        {attributes.length > 0 ? <ul className="attribute-list">
+          {attributes.map((attr) => <li key={attr.attribute_id}>
+            <span>{attr.name} <code>{attr.attribute_id}</code></span>
+            {attr.is_required && <strong>Обязательно в Ozon</strong>}
+          </li>)}
+        </ul> : <p className="settings-help">Для этой пары категории и типа нет локальной схемы.</p>}
+      </details>
+    </> : <p className="settings-help">
+      Привязка к Ozon пока не задана. Вы можете создавать и редактировать черновики; перед отправкой на Ozon укажите категорию и тип товара Ozon.
+    </p>}
     <div className="rule-list">
       {Object.entries(rules).map(([key, rule]) => {
         const name = attributes.find((attr) => String(attr.attribute_id) === key)?.name
-          ?? intakeFields(category).find(([field]) => field === key)?.[1];
+          ?? intakeFields(category as Category).find(([field]) => field === key)?.[1];
         const hasUploadRule = rule.requirement !== "optional" || rule.autofill !== "auto" || rule.hide_constant;
         return <div key={key} className="rule-row">
           <strong>{name ?? key}{name && <> <code>{key}</code></>}</strong>

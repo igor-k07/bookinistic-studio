@@ -12,8 +12,9 @@ const stages: Record<string, string> = {
   attributes_submitted: "Атрибуты отправлены", offer_id_updated: "Артикул подтверждён",
 };
 
-export function Publication({ item, editor, account, disabled, onOpen, onBusy }: {
+export function Publication({ item, editor, account, disabled, unboundCategory = false, onOpen, onBusy }: {
   item: Item; editor: ReturnType<typeof useReview>; account: Account; disabled: boolean;
+  unboundCategory?: boolean;
   onOpen: (id: string) => void; onBusy: (busy: boolean) => void;
 }) {
   const [message, setMessage] = useState("");
@@ -103,6 +104,9 @@ export function Publication({ item, editor, account, disabled, onOpen, onBusy }:
             onClick={() => action === "restore" ? setConfirm(true) : void perform("send")}>{label}</button>}
         </div>}
     </div>
+    {unboundCategory && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950" role="status">
+      Категория пока не привязана к Ozon. Черновик можно заполнять и сохранять; перед отправкой настройте категорию и тип товара Ozon в «Профилях категорий».
+    </p>}
     {listing.price_quarantine && <p className="rounded-lg bg-amber-100 p-3 text-amber-950">
       Карантин цен · Подтвердите цену в кабинете Ozon.</p>}
     {sharpChange(previous, price, account.price_warning_pct) && <p className="rounded-lg bg-amber-50 p-3 text-amber-950">

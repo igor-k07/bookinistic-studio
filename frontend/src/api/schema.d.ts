@@ -220,7 +220,8 @@ export interface paths {
         /** List Categories */
         get: operations["list_categories_api_settings_categories_get"];
         put?: never;
-        post?: never;
+        /** Create Category */
+        post: operations["create_category_api_settings_categories_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -242,6 +243,40 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/settings/categories/{category_code}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Category */
+        post: operations["duplicate_category_api_settings_categories__category_code__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/categories/{category_code}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Category Status */
+        patch: operations["update_category_status_api_settings_categories__category_code__status_patch"];
         trace?: never;
     };
     "/api/settings/categories/{category_code}": {
@@ -1296,12 +1331,17 @@ export interface components {
             /** Can Check Photos */
             can_check_photos: boolean;
         };
-        /** CategoryResponse */
-        CategoryResponse: {
+        /** CategoryCreate */
+        CategoryCreate: {
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
             /** Ozon Category Id */
-            ozon_category_id: number;
+            ozon_category_id?: number | null;
             /** Ozon Type Id */
-            ozon_type_id: number;
+            ozon_type_id?: number | null;
             /** Sku Code */
             sku_code: string;
             /**
@@ -1404,12 +1444,144 @@ export interface components {
             /** Category Code */
             category_code: string;
         };
+        /** CategoryDuplicate */
+        CategoryDuplicate: {
+            /** Category Code */
+            category_code: string;
+            /** Display Name */
+            display_name: string;
+            /** Sku Code */
+            sku_code: string;
+        };
+        /** CategoryResponse */
+        CategoryResponse: {
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Ozon Category Id */
+            ozon_category_id?: number | null;
+            /** Ozon Type Id */
+            ozon_type_id?: number | null;
+            /** Sku Code */
+            sku_code: string;
+            /**
+             * Sku Min Digits
+             * @default 5
+             */
+            sku_min_digits: number;
+            /** Display Name */
+            display_name: string;
+            epoch_rules_json?: components["schemas"]["EpochRules"];
+            /** Subtype Profiles Json */
+            subtype_profiles_json?: {
+                [key: string]: components["schemas"]["SubtypeProfile"];
+            };
+            /**
+             * Template Image Url
+             * @default
+             */
+            template_image_url: string;
+            /**
+             * Packaging Mm
+             * @default 10
+             */
+            packaging_mm: number;
+            /**
+             * Packaging G
+             * @default 30
+             */
+            packaging_g: number;
+            /** Size Presets Json */
+            size_presets_json?: components["schemas"]["SizePreset"][];
+            /** Price Presets Json */
+            price_presets_json?: number[];
+            /** Price Min */
+            price_min?: number | null;
+            /** Price Max */
+            price_max?: number | null;
+            /**
+             * Price Must End With
+             * @default 4
+             */
+            price_must_end_with: string | null;
+            /** Defect Chips Json */
+            defect_chips_json?: string[];
+            /** Title Rules Json */
+            title_rules_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Annotation Template
+             * @default
+             */
+            annotation_template: string;
+            /**
+             * Annotation Defect Warning
+             * @default
+             */
+            annotation_defect_warning: string;
+            /**
+             * Annotation Use Br
+             * @default false
+             */
+            annotation_use_br: boolean;
+            /**
+             * Bundle Prompt Template
+             * @default
+             */
+            bundle_prompt_template: string;
+            /** Constants Json */
+            constants_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Fallbacks Json */
+            fallbacks_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Field Rules Json */
+            field_rules_json?: {
+                [key: string]: components["schemas"]["FieldRule"];
+            };
+            /** Attribute Mapping Json */
+            attribute_mapping_json?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Append Missing Attrs To Annotation
+             * @default false
+             */
+            append_missing_attrs_to_annotation: boolean;
+            /**
+             * Max Photos Single
+             * @default 8
+             */
+            max_photos_single: number;
+            /**
+             * Max Photos Bundle
+             * @default 15
+             */
+            max_photos_bundle: number;
+            /** Category Code */
+            category_code: string;
+        };
+        /** CategoryStatusUpdate */
+        CategoryStatusUpdate: {
+            /** Is Active */
+            is_active: boolean;
+        };
         /** CategoryValues */
         CategoryValues: {
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
             /** Ozon Category Id */
-            ozon_category_id: number;
+            ozon_category_id?: number | null;
             /** Ozon Type Id */
-            ozon_type_id: number;
+            ozon_type_id?: number | null;
             /** Sku Code */
             sku_code: string;
             /**
@@ -2898,6 +3070,57 @@ export interface operations {
             };
         };
     };
+    create_category_api_settings_categories_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
     list_category_sku_pool_blockers_api_settings_categories_sku_pool_blockers_get: {
         parameters: {
             query?: never;
@@ -2916,6 +3139,112 @@ export interface operations {
                     "application/json": {
                         [key: string]: components["schemas"]["SkuMinDigitsPoolBlocker"][];
                     };
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    duplicate_category_api_settings_categories__category_code__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryDuplicate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
+                };
+            };
+            /** @description Требуется сессия */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Доступ запрещён */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+            /** @description Недопустимые параметры */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsError"];
+                };
+            };
+        };
+    };
+    update_category_status_api_settings_categories__category_code__status_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryStatusUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryResponse"];
                 };
             };
             /** @description Требуется сессия */

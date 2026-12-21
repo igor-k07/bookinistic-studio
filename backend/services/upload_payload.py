@@ -10,7 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.db.models import CategoryProfile, Item, ItemRawSnapshot, OzonAccount, OzonCategoryAttribute, OzonListing
 from backend.services.dictionaries import _check_applied_aliases
-from backend.services.dictionary_fields import BOOK_ATTRIBUTES, DictionaryReview, Target, sources, target_for
+from backend.services.dictionary_fields import (
+    BOOK_ATTRIBUTES,
+    DictionaryReview,
+    Target,
+    UnboundOzonCategoryError,
+    sources,
+    target_for,
+)
 from backend.services.item_patch import calculate_old_price
 from backend.services.item_patch.storage import _read_current_field_value
 from backend.services.item_patch.validation import (
@@ -166,7 +173,12 @@ async def build_payload(session: AsyncSession, item: Item, listing: OzonListing,
     if not re.fullmatch(r"0(?:\.\d{1,2})?|1(?:\.0{1,2})?", vat):
         raise PublicationError("Проверьте ставку НДС в настройках кабинета.")
     old_price = calculate_old_price(item.price, account)
-    target = target_for(item, listing, profile, account)
+    try:
+        target = target_for(item, listing, profile, account)
+    except UnboundOzonCategoryError as exc:
+        raise PublicationError(str(exc)) from exc
+    if "dictionaries" not in (item.field_meta_json or {}):
+        raise PublicationError("Проверьте справочники карточки перед выгрузкой.")
     review = DictionaryReview.model_validate(item.field_meta_json["dictionaries"])
     if (review.account_id != account.id or (review.ozon_category_id, review.ozon_type_id) != target.pair
             or review.settings_hash != target.settings_hash()):

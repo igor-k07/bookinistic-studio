@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+import copy
 from datetime import date
 from typing import Annotated
 
@@ -19,7 +20,10 @@ from backend.api.settings.schemas import (
     AccountResponse,
     AccountValues,
     AttributeResponse,
+    CategoryCreate,
+    CategoryDuplicate,
     CategoryResponse,
+    CategoryStatusUpdate,
     CategoryValues,
     PoolReservation,
     SettingsError,
@@ -52,7 +56,10 @@ from backend.services.sku.types import RemoteSkuChecker, SkuPoolState
 def invalid_fields(errors: list) -> HTTPException:
     # Never echo rejected input, including a credential pasted in the wrong field.
     known_fields = (
-        AccountCreate.model_fields.keys() | CategoryValues.model_fields.keys()
+        AccountCreate.model_fields.keys()
+        | CategoryCreate.model_fields.keys()
+        | CategoryDuplicate.model_fields.keys()
+        | CategoryStatusUpdate.model_fields.keys()
         | PoolReservation.model_fields.keys()
     )
     fields = ", ".join(dict.fromkeys(
@@ -361,6 +368,82 @@ async def list_category_sku_pool_blockers(
     return await active_pool_blockers(session, codes)
 
 
+async def _validate_new_category(
+    session: DbSession,
+    existing_profiles: list[CategoryProfile],
+    new_profile: CategoryProfile,
+) -> None:
+    if any(profile.category_code == new_profile.category_code for profile in existing_profiles):
+        raise HTTPException(409, "Категория с таким кодом уже существует")
+    accounts = list(
+        (await lock_for_write(session, select(OzonAccount).order_by(OzonAccount.id))).scalars()
+    )
+    all_profiles = [*existing_profiles, new_profile]
+    if not accounts and any(profile.sku_code == new_profile.sku_code for profile in existing_profiles):
+        raise HTTPException(409, "Префикс артикула уже используется другой категорией")
+    for account in accounts:
+        validate_account_profiles(account, all_profiles)
+
+
+@router.post("/categories", response_model=CategoryResponse, status_code=201)
+async def create_category(
+    body: CategoryCreate, session: DbSession, admin: AdminUser,
+) -> CategoryProfile:
+    profiles = await locked_profiles(session)
+    profile = CategoryProfile(
+        **body.model_dump(),
+        sku_previous_min_digits_json=None,
+    )
+    await _validate_new_category(session, profiles, profile)
+    session.add(profile)
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(409, "Категория с таким кодом уже существует") from None
+    return profile
+
+
+@router.post("/categories/{category_code}/duplicate", response_model=CategoryResponse, status_code=201)
+async def duplicate_category(
+    category_code: str, body: CategoryDuplicate, session: DbSession, admin: AdminUser,
+) -> CategoryProfile:
+    profiles = await locked_profiles(session)
+    source = next((profile for profile in profiles if profile.category_code == category_code), None)
+    if source is None:
+        raise HTTPException(404, "Категория не найдена")
+    copied_values = copy.deepcopy(CategoryValues.model_validate(source).model_dump())
+    copied_values["display_name"] = body.display_name
+    copied_values["sku_code"] = body.sku_code
+    copied_values["is_active"] = True
+    clone = CategoryProfile(
+        category_code=body.category_code,
+        sku_previous_min_digits_json=None,
+        **copied_values,
+    )
+    await _validate_new_category(session, profiles, clone)
+    session.add(clone)
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(409, "Категория с таким кодом уже существует") from None
+    return clone
+
+
+@router.patch("/categories/{category_code}/status", response_model=CategoryResponse)
+async def update_category_status(
+    category_code: str, body: CategoryStatusUpdate, session: DbSession, admin: AdminUser,
+) -> CategoryProfile:
+    profiles = await locked_profiles(session)
+    profile = next((profile for profile in profiles if profile.category_code == category_code), None)
+    if profile is None:
+        raise HTTPException(404, "Категория не найдена")
+    profile.is_active = body.is_active
+    await session.commit()
+    return profile
+
+
 @router.put("/categories/{category_code}", response_model=CategoryResponse)
 async def update_category(
     category_code: str, body: CategoryValues, session: DbSession, admin: AdminUser
@@ -374,6 +457,8 @@ async def update_category(
     )
     before = {account.id: resolve_prefixes(account, profiles) for account in accounts}
     values = body.model_dump()
+    if "is_active" not in body.model_fields_set:
+        values["is_active"] = profile.is_active
     if "sku_min_digits" not in body.model_fields_set:
         values["sku_min_digits"] = profile.sku_min_digits
     if "annotation_defect_warning" not in body.model_fields_set:
