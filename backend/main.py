@@ -46,7 +46,7 @@ from backend.services.worker import (
 )
 
 APP_NAME = "bookinistic-studio"
-APP_VERSION = "0.1.0"
+APP_VERSION = "1.1.0"
 
 INDEX_CACHE_CONTROL = "no-cache, no-store, must-revalidate"
 ASSETS_CACHE_CONTROL = "public, max-age=31536000, immutable"
