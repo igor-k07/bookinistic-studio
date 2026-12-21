@@ -574,6 +574,23 @@ export interface paths {
         patch: operations["patch_item_endpoint_api_items__item_id__patch"];
         trace?: never;
     };
+    "/api/items/{item_id}/assign-sku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign Item Sku */
+        post: operations["assign_item_sku_api_items__item_id__assign_sku_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/items/{item_id}/transfer": {
         parameters: {
             query?: never;
@@ -3695,6 +3712,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemPatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_item_sku_api_items__item_id__assign_sku_post: {
+        parameters: {
+            query: {
+                account_id: number;
+            };
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemResponse"];
                 };
             };
             /** @description Validation Error */

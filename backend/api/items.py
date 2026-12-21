@@ -45,7 +45,15 @@ from backend.services.item_patch.storage import (
 from backend.services.item_patch.types import ALL_DIRECT_EDITABLE_FIELDS
 from backend.services.ozon_sync.batches import active_ozon_items
 from backend.services.recognition import RecognitionMode, lookup_code
-from backend.services.sku import SkuAccountNotFoundError, SkuInvalidStateError, transfer_draft_to_account
+from backend.services.sku import (
+    SkuAccountNotFoundError,
+    SkuInvalidStateError,
+    SkuPoolExhaustedError,
+    SkuPoolNotConfiguredError,
+    SkuServiceError,
+    assign_sku_to_listing,
+    transfer_draft_to_account,
+)
 from backend.services.templates import build_title, effective_text_profile
 from backend.services.worker import cancel_active_item_jobs, enqueue_job
 from backend.services.worker.queue import invalidate_recognition
@@ -390,6 +398,23 @@ async def patch_item_endpoint(
         applied_fields=result.applied_fields,
         merged_over_newer_version=result.merged_over_newer_version,
     )
+
+
+@router.post("/{item_id}/assign-sku", response_model=ItemResponse)
+async def assign_item_sku(
+    item_id: UUID, account_id: Annotated[AccountId, Query()], session: DbSession, user: CurrentUser,
+) -> ItemResponse:
+    try:
+        await assign_sku_to_listing(
+            session, item_id=str(item_id), account_id=account_id, user_id=user.id, draft_only=True,
+        )
+    except (ItemNotFoundError, ItemDeletedError) as exc:
+        raise _item_error(exc) from exc
+    except (SkuPoolNotConfiguredError, SkuPoolExhaustedError) as exc:
+        raise HTTPException(409, "Забронируйте номера для этой категории в пуле Excel") from exc
+    except SkuServiceError as exc:
+        raise HTTPException(409, "Не удалось присвоить артикул. Проверьте кабинет, статус карточки и настройки формата") from exc
+    return await get_item(item_id, session)
 
 
 @router.post("/{item_id}/transfer", response_model=ItemResponse)

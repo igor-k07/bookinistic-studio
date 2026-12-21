@@ -21,6 +21,8 @@ export function Publication({ item, editor, account, disabled, onOpen, onBusy }:
   const [confirm, setConfirm] = useState(false);
   const listing = item.listings[0];
   const restoring = Boolean(item.field_meta_json.restoration);
+  const canAssignSku = !restoring && listing.ozon_status === "draft"
+    && listing.ozon_product_id == null && !listing.offer_id;
   const legacy = restoring && Boolean((item.field_meta_json.annotation_plot as { legacy_ozon_annotation?: boolean })?.legacy_ozon_annotation);
   const previous = Number(listing.observed_price);
   const price = Number(editor.value("price"));
@@ -53,7 +55,7 @@ export function Publication({ item, editor, account, disabled, onOpen, onBusy }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.publishing]);
 
-  async function perform(kind: "send" | "fallback" | "photos") {
+  async function perform(kind: "send" | "fallback" | "photos" | "assign-sku") {
     setError("");
     setMessage("");
     setConfirm(false);
@@ -63,6 +65,8 @@ export function Publication({ item, editor, account, disabled, onOpen, onBusy }:
         if (kind === "fallback") {
           const draft = await workspaceRequest<Item>(`/uploads/${item.id}/fallback?account_id=${account.id}`, "POST");
           onOpen(draft.id);
+        } else if (kind === "assign-sku") {
+          await workspaceRequest<Item>(`/items/${item.id}/assign-sku?account_id=${account.id}`, "POST");
         } else if (kind === "photos") {
           const result = await workspaceRequest<Schema["PhotoCheckResponse"]>(
             `/catalog/${item.id}/check-photos?account_id=${account.id}`, "POST",
@@ -90,6 +94,8 @@ export function Publication({ item, editor, account, disabled, onOpen, onBusy }:
       </div>
       {item.publishing ? <p role="status" className="text-sm font-semibold">Выполняется операция Ozon…</p> :
         <div className="flex flex-wrap gap-2">
+          {canAssignSku && <button className="secondary" type="button" disabled={busy}
+            onClick={() => void perform("assign-sku")}>Присвоить артикул</button>}
           {canCheckPhotos(item) && <button className="secondary" type="button" disabled={busy}
             onClick={() => void perform("photos")}>Проверить фото</button>}
           {!confirm && <button className="primary" type="button"

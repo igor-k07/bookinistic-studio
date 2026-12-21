@@ -13,6 +13,7 @@ import backend.api.items as items_api
 from backend.config import PROJECT_ROOT
 from backend.db.models import CategoryProfile, Item, ItemPhoto, OzonAccount, OzonCategoryAttribute, OzonListing, utcnow
 from backend.services.ozon_sync import CatalogProduct, CatalogSyncResult, batches
+from backend.services.sku import reserve_sku_pool
 from backend.services.worker import JobExecutionContext
 from backend.tests.factories import create_item_with_listing
 from backend.tests.test_media_api import create_draft, login, picture, studio, upload
@@ -24,6 +25,68 @@ async def edit(client, card, **fields):
     )
     assert response.is_success, response.text
     return response.json()
+
+
+async def test_manual_sku_assignment_uses_configured_format_and_keeps_old_sku(studio, db_env):
+    client, settings, user_id, account_id = studio
+    await login(client, settings, user_id)
+    factory = db_env[1]
+    account_query = {"account_id": account_id}
+
+    async def draft():
+        response = await client.post("/api/items", json={**account_query, "category_code": "CS"})
+        assert response.status_code == 201, response.text
+        return response.json()["id"]
+
+    async def assign(item_id):
+        return await client.post(f"/api/items/{item_id}/assign-sku", params=account_query)
+
+    async with factory.begin() as session:
+        session.add(CategoryProfile(
+            category_code="CS", display_name="Кассеты", sku_code="CS",
+            ozon_category_id=17028647, ozon_type_id=970892542,
+        ))
+    async with factory() as session:
+        await reserve_sku_pool(session, account_id=account_id, category_code="CS", start_number=41, count=1)
+    old_id = await draft()
+    old = await assign(old_id)
+    assert old.status_code == 200, old.text
+    assert old.json()["listings"][0]["offer_id"] == "TSCS00041"
+
+    async with factory.begin() as session:
+        account = await session.get(OzonAccount, account_id)
+        account.profile_overrides_json = {"CS": {
+            "sku_code": "MC", "sku_shop_separator": "-", "sku_number_separator": "_",
+            "sku_previous_prefixes": ["TSCS"],
+        }}
+        profile = await session.get(CategoryProfile, "CS")
+        profile.sku_min_digits = 4
+        profile.sku_previous_min_digits_json = [5]
+    async with factory() as session:
+        await reserve_sku_pool(session, account_id=account_id, category_code="CS", start_number=42, count=2)
+
+    item_id = await draft()
+    assignments = await asyncio.gather(assign(item_id), assign(item_id))
+    for response in assignments:
+        assert response.status_code == 200, response.text
+        listing, = response.json()["listings"]
+        assert listing["offer_id"] == "TS-MC_0042"
+        assert listing["ozon_status"] == "draft" and listing["ozon_product_id"] is None
+
+    pool = f"/api/settings/accounts/{account_id}/pools/CS"
+    assert (await client.get(pool)).json()["remainder_start_offer_id"] == "TS-MC_0043"
+    summary = await client.get(f"/api/settings/accounts/{account_id}/shift-summary")
+    assert "TS-MC_0042" in summary.json()["text"]
+    assert "TS-MC_0043" in summary.json()["text"]
+    found = await client.get("/api/catalog", params={**account_query, "q": "TSCS00041"})
+    assert [(row["id"], row["offer_id"]) for row in found.json()] == [(old_id, "TSCS00041")]
+
+    next_item = await assign(await draft())
+    assert next_item.json()["listings"][0]["offer_id"] == "TS-MC_0043"
+    empty_id = await draft()
+    assert (await assign(empty_id)).status_code == 409
+    empty = await client.get(f"/api/items/{empty_id}")
+    assert empty.json()["listings"][0]["offer_id"] is None
 
 
 async def test_clone_copies_only_selected_content_and_starts_independent_dictionary_review(studio, db_env):

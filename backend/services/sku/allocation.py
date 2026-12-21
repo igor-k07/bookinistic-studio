@@ -284,6 +284,7 @@ async def assign_sku_to_listing(
     user_id: int | None = None,
     commit: bool = True,
     publishing_job_id: int | None = None,
+    draft_only: bool = False,
 ) -> AllocatedSkuResult:
     """Assign a new SKU to an item's `OzonListing` (idempotent if `offer_id` is already set).
 
@@ -317,6 +318,14 @@ async def assign_sku_to_listing(
                 )
             target_listing = item.listings[0]
             resolved_account_id = target_listing.account_id
+
+        if draft_only and (
+            target_listing is None
+            or target_listing.ozon_status != "draft"
+            or target_listing.ozon_product_id is not None
+            or item.field_meta_json.get("restoration")
+        ):
+            raise SkuInvalidStateError("Артикул можно присвоить только черновику до выгрузки")
 
         # Idempotent fast path if `offer_id` is already assigned on this listing
         if target_listing is not None and target_listing.offer_id:
