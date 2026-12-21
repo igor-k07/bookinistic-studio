@@ -50,7 +50,7 @@ class OfflineOzon:
         else:
             self.products[pid] = {
                 "id": pid, "offer_id": offer, "is_archived": False, "price": product["price"],
-                "old_price": product["old_price"], "statuses": {"status_failed": ""},
+                "old_price": product.get("old_price", ""), "statuses": {"status_failed": ""},
                 "primary_image": [], "images": [], "availabilities": [{"reasons": [{"id": 17}]}],
             }
         self.tasks[task] = {"product_id": pid, "offer_id": offer,

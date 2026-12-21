@@ -11,6 +11,7 @@ import pytest
 
 from backend.config import Settings
 from backend.main import create_app
+from scripts.publication_fixture import OfflineOzon
 from scripts.test_server import (
     PROD_OZON_ENV_KEYS,
     build_sqlite_url,
@@ -23,6 +24,21 @@ from scripts.test_server import (
     reset_sandbox_dir,
     run_alembic_upgrade,
 )
+
+
+@pytest.mark.parametrize("offer_id", ["TSBK99001", "TSBK99002"])
+async def test_offline_import_accepts_omitted_old_price(offer_id: str) -> None:
+    ozon = OfflineOzon({"id": 1001, "offer_id": "TSBK99002", "price": "800", "old_price": "960"})
+
+    submitted = await ozon.submit_product({"offer_id": offer_id, "name": "Книга", "price": "80"})
+    task = await ozon.import_status(submitted["result"]["task_id"])
+    result, = task["result"]["items"]
+    assert result["status"] == "imported"
+    assert result["errors"] == []
+
+    product, = await ozon.product_info(offer_ids=[offer_id])
+    assert product["price"] == "80"
+    assert product["old_price"] == ""
 
 
 def test_generate_ephemeral_pin_is_four_digits() -> None:
